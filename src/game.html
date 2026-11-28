@@ -531,7 +531,6 @@
                   <h3 class="char-pane-name" id="paneName">Steven Universe</h3>
                   <span class="char-meta-sep">·</span>
                   <span class="char-role-text" id="paneRoleBadge">Defender / Healer</span>
-                  <span class="char-heal-text has-heal" id="paneHealBadge">Healing</span>
                 </div>
                 <div class="char-pane-sub-row">
                   <span class="char-pane-title" id="paneTitle">The Heart of the Crystal Gems</span>
@@ -889,16 +888,30 @@
           </div>
 
           <div class="settings-section" id="settingsPanelResolution" style="display: none;">
-            <h3 class="settings-subtitle">DISPLAY &amp; RESOLUTION</h3>
+            <h3 class="settings-subtitle">DISPLAY MODE</h3>
+            <div class="display-mode-grid" role="group" aria-label="Display Mode">
+              <button type="button" class="display-mode-btn" data-dmode="windowed" id="btnModeWindowed">
+                <span class="gfx-btn-title">WINDOWED</span>
+                <span class="gfx-btn-sub">FRAMED STAGE</span>
+              </button>
+              <button type="button" class="display-mode-btn active" data-dmode="borderless" id="btnModeBorderless">
+                <span class="gfx-btn-title">BORDERLESS</span>
+                <span class="gfx-btn-sub">EDGE-TO-EDGE</span>
+              </button>
+              <button type="button" class="display-mode-btn" data-dmode="fullscreen" id="btnModeFullscreen">
+                <span class="gfx-btn-title">FULLSCREEN</span>
+                <span class="gfx-btn-sub">EXCLUSIVE VIEW</span>
+              </button>
+            </div>
+
+            <h3 class="settings-subtitle" style="margin-top: 14px;">RESOLUTION</h3>
             <div class="res-grid">
               <button type="button" class="res-btn active" data-res="auto">AUTO FIT (RESPONSIVE)</button>
               <button type="button" class="res-btn" data-res="1280x720">1280 × 720 (HD 720p)</button>
               <button type="button" class="res-btn" data-res="1600x900">1600 × 900 (HD+ 900p)</button>
               <button type="button" class="res-btn" data-res="1920x1080">1920 × 1080 (FULL HD)</button>
             </div>
-            <div style="margin-top: 12px;">
-              <button type="button" class="toggle-btn" id="btnSettingFullscreen" style="width: 100%;">TOGGLE FULLSCREEN</button>
-            </div>
+            <p class="settings-hint" id="resModeStatus" style="font-size: 11px; color: #cbd5e1; margin-top: 10px;">Borderless mode · Auto Fit responsive resolution.</p>
           </div>
         </div>
         <div class="modal-footer">

@@ -60,6 +60,7 @@ class PlayerHero {
     this.actionType = null; // 'punch', 'throw', 'shield', 'heal', 'skill'
     this.actionTimer = 0;
     this.actionDuration = 0.28;
+    this.attackRecoveryTimer = 0; // Tekken/Genshin post-attack follow-through pause (cancelable on hit-confirm)
     // Per-swing melee hit registry (prevents duplicate frame-by-frame hits per swing)
     this._swingId = 0;
     this._swingHitSet = new Set();
@@ -435,6 +436,7 @@ class PlayerHero {
 
     // 6-Frame (~105ms) Rising-Edge Input Buffering (works seamlessly with keydown hitstop buffering)
     if (this.hitConfirmTimer > 0) this.hitConfirmTimer = Math.max(0, this.hitConfirmTimer - dt);
+    if (this.attackRecoveryTimer > 0) this.attackRecoveryTimer = Math.max(0, this.attackRecoveryTimer - dt);
     if (this.lastCancelTimer > 0) this.lastCancelTimer = Math.max(0, this.lastCancelTimer - dt);
     const prev = this.prevInputs || { attack: false, special: false, skill: false, dodge: false, jump: false };
     if (input.attack && !prev.attack) this.bufferInput('attack', 0.105);
@@ -456,12 +458,13 @@ class PlayerHero {
     }
 
     // Dodge Action Execution Check (with Hit-Confirm Dash Cancel!)
-    const canDashCancel = this.hitConfirmTimer > 0 && this.isAttacking;
+    const canDashCancel = this.hitConfirmTimer > 0 && (this.isAttacking || this.attackRecoveryTimer > 0);
     const tryDodgeDirect = input.dodge || (this.inputBuffer?.action === 'dodge' && (this.actionTimer <= 0 || canDashCancel));
     if (tryDodgeDirect && (this.dodgeCooldown <= 0 || (canDashCancel && this.dodgeCooldown <= 0.18)) && !this.isDodging && !this.isSpinDashing) {
       if (this.inputBuffer?.action === 'dodge') this.inputBuffer = null;
       if (canDashCancel) {
         this.actionTimer = 0;
+        this.attackRecoveryTimer = 0;
         this.attackCooldown = 0;
         this.dodgeCooldown = 0;
         this.hitConfirmTimer = 0;
@@ -625,6 +628,11 @@ class PlayerHero {
     const strideRate = (this.isFusion ? 11.5 : 14) * (this.isSprinting ? 1.52 : 1.0);
     if (this.isDodging) {
       // Movement velocity is handled smoothly by dodge physics
+    } else if (this.attackRecoveryTimer > 0 && this.isGrounded && !this.isSpinDashing) {
+      // Tekken / Genshin / Street Fighter post-attack follow-through pause: crisp stance commitment
+      this.vx *= Math.pow(0.002, dt);
+      if (Math.abs(this.vx) < 8) this.vx = 0;
+      this.walkAnim = 0;
     } else if (input.left) {
       this.facing = -1;
       const blend = Math.min(1, dt * (this.isGrounded ? 20 : 12));
@@ -661,12 +669,13 @@ class PlayerHero {
     }
 
     // Enhanced Jump & Double Jump System with 6-Frame Input Buffer & Hit-Confirm Jump Cancel
-    const canJumpCancel = this.hitConfirmTimer > 0 && this.isAttacking;
+    const canJumpCancel = this.hitConfirmTimer > 0 && (this.isAttacking || this.attackRecoveryTimer > 0);
     const tryJump = (input.jump && !this.jumpDebounce && !input.down) || ((this.isGrounded || canJumpCancel) && this.inputBuffer?.action === 'jump');
     if (tryJump) {
       if (this.inputBuffer?.action === 'jump') this.inputBuffer = null;
       if (canJumpCancel) {
         this.actionTimer = 0;
+        this.attackRecoveryTimer = 0;
         this.isAttacking = false;
         this.attackCooldown = Math.min(this.attackCooldown, 0.05);
         this.hitConfirmTimer = 0;
@@ -998,6 +1007,7 @@ class PlayerHero {
     this.attackArmorBreak = !!(profile.armorBreak && profile.armorBreak[this.comboStep]);
     this.actionDuration = isFinisher ? 0.34 : Math.max(0.18, profile.cadence[this.comboStep] + 0.08);
     this.actionTimer = this.actionDuration;
+    this.attackRecoveryTimer = isFinisher ? 0.21 : 0.085;
     let cd = profile.cadence[this.comboStep];
 
     // Style-specific vertical hop / vault / backstep kinematics
@@ -1287,6 +1297,7 @@ class PlayerHero {
     this.actionType = 'throw';
     this.actionDuration = 0.38;
     this.actionTimer = 0.38;
+    this.attackRecoveryTimer = 0.17;
     this._swingId = (this._swingId || 0) + 1;
     if (this._swingHitSet) this._swingHitSet.clear();
     const odMult = this.isPinkOverdrive ? (this.dualOverdrive ? 2.5 : 2.0) : 1.0;
@@ -1571,6 +1582,7 @@ class PlayerHero {
     this.skillCooldown = 3.2;
     this.isAttacking = true;
     this.attackType = 'L';
+    this.attackRecoveryTimer = 0.22;
     this._swingId = (this._swingId || 0) + 1;
     if (this._swingHitSet) this._swingHitSet.clear();
     const odMult = this.isPinkOverdrive ? (this.dualOverdrive ? 2.5 : 2.0) : 1.0;
@@ -2742,7 +2754,7 @@ class PlayerHero {
       }
     }
 
-    // Character-Specific Dodge Kinetics & Cartoon Poses
+    // Sleek High-Speed Dash-Dodge Kinetics (clean aerodynamic forward dash pose for every guardian)
     let dodgeTilt = 0;
     let dodgeLiftY = 0;
     let dodgeScaleX = 1;
@@ -2750,52 +2762,12 @@ class PlayerHero {
 
     if (this.isDodging) {
       const p = Math.min(1, Math.max(0, 1 - (this.dodgeTimer / this.dodgeDuration)));
-      const dir = this.dodgeDirection;
-
-      if (this.activeChar === 'connie') {
-        // Fencing low tumble roll & lunge recovery
-        dodgeTilt = p * Math.PI * 2 * dir;
-        dodgeLiftY = -Math.sin(p * Math.PI) * 12;
-      } else if (this.activeChar === 'jasper') {
-        // Armored shoulder ram tackle slide
-        dodgeLiftY = Math.sin(p * Math.PI) * 14;
-        dodgeTilt = Math.sin(p * Math.PI) * 0.48 * dir;
-        dodgeScaleY = 1 - Math.sin(p * Math.PI) * 0.22;
-      } else if (this.activeChar === 'steven') {
-        // Full somersault roll inside bubble
-        dodgeTilt = p * Math.PI * 2 * dir;
-        dodgeLiftY = -Math.sin(p * Math.PI) * 14;
-      } else if (this.activeChar === 'garnet') {
-        // Boxer low duck slip & weave
-        dodgeLiftY = Math.sin(p * Math.PI) * 16;
-        dodgeTilt = Math.sin(p * Math.PI) * 0.42 * dir;
-        dodgeScaleY = 1 - Math.sin(p * Math.PI) * 0.22;
-      } else if (this.activeChar === 'amethyst') {
-        // Agile gymnastic spin roll
-        dodgeTilt = p * Math.PI * 2 * dir;
-        dodgeLiftY = Math.sin(p * Math.PI) * 8;
-      } else if (this.activeChar === 'pearl') {
-        // Graceful ballet pirouette / airborne leap
-        dodgeLiftY = -Math.sin(p * Math.PI) * 25;
-        dodgeTilt = -Math.sin(p * Math.PI) * 0.5 * dir;
-      } else if (this.activeChar === 'bismuth') {
-        // Heavy armored shoulder duck & anvil skid
-        dodgeLiftY = Math.sin(p * Math.PI) * 14;
-        dodgeTilt = Math.sin(p * Math.PI) * 0.46 * dir;
-        dodgeScaleY = 1 - Math.sin(p * Math.PI) * 0.25;
-      } else if (this.activeChar === 'peridot') {
-        // Panicked thruster skitter / comedy lean
-        dodgeLiftY = Math.sin(p * Math.PI) * 10;
-        dodgeTilt = -Math.sin(p * Math.PI) * 0.45 * dir;
-      } else if (this.activeChar === 'lapis') {
-        // Fluid water-mist phase glide
-        dodgeLiftY = -Math.sin(p * Math.PI) * 16;
-        dodgeTilt = Math.sin(p * Math.PI) * 0.24 * dir;
-      } else if (this.activeChar === 'rose') {
-        // Sacred floating levitation glide & petal swirl
-        dodgeLiftY = -Math.sin(p * Math.PI) * 18;
-        dodgeTilt = Math.sin(p * Math.PI) * 0.16 * dir;
-      }
+      const arc = Math.sin(p * Math.PI);
+      const isFloaty = (this.activeChar === 'lapis' || this.activeChar === 'rose' || this.activeChar === 'pearl');
+      dodgeTilt = arc * (isFloaty ? 0.22 : 0.30);
+      dodgeLiftY = -arc * (isFloaty ? 14 : 6);
+      dodgeScaleX = 1 + arc * 0.14;
+      dodgeScaleY = 1 - arc * 0.08;
     }
 
     ctx.save();
@@ -2828,15 +2800,37 @@ class PlayerHero {
       ctx.restore();
     }
     if (this.isDodging) {
-      for (let gI = 1; gI <= 3; gI++) {
-        ctx.save();
-        ctx.globalAlpha = 0.20 - gI * 0.05;
-        ctx.fillStyle = '#a5f3fc';
+      // Sleek fighting-game Dash-Dodge wind streaks & aerodynamic slipstream cone
+      const dashCol = (typeof OVERDRIVE_THEMES !== 'undefined' && OVERDRIVE_THEMES[this.activeChar]?.color) || '#38bdf8';
+      const pDash = Math.min(1, Math.max(0, 1 - (this.dodgeTimer / this.dodgeDuration)));
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.15, (1 - pDash * 0.65) * 0.85);
+      // Slipstream aero-cone around leading edge
+      const coneGrad = ctx.createLinearGradient(24, -36, -64, -36);
+      coneGrad.addColorStop(0, '#ffffff');
+      coneGrad.addColorStop(0.35, dashCol);
+      coneGrad.addColorStop(1, 'transparent');
+      ctx.strokeStyle = coneGrad;
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(22, -38);
+      ctx.quadraticCurveTo(4, -64, -46, -68);
+      ctx.moveTo(22, -38);
+      ctx.quadraticCurveTo(4, -12, -46, -8);
+      ctx.stroke();
+      // Crisp trailing high-speed motion streaks
+      for (let sl = 0; sl < 5; sl++) {
+        const sy = -14 - sl * 13;
+        const sLen = 34 + (sl % 3) * 18;
+        ctx.strokeStyle = sl % 2 === 0 ? '#ffffff' : dashCol;
+        ctx.lineWidth = sl === 2 ? 3.0 : 1.9;
         ctx.beginPath();
-        ctx.ellipse(-this.facing * gI * 16, -38, 16, 34, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        ctx.moveTo(-12 - sl * 4, sy);
+        ctx.lineTo(-12 - sl * 4 - sLen, sy);
+        ctx.stroke();
       }
+      ctx.restore();
     }
     ctx.rotate(actionTorsoTilt + dodgeTilt + motion.torsoTilt);
 

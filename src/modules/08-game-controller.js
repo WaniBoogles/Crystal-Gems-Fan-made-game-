@@ -130,6 +130,12 @@ class StevenUniverseGame {
     this.creditsActive = false;
     this.creditsSpeed = 1;
     this.resolutionPreset = SafeStorage.getItem('su_resolutionPreset') || 'auto';
+    const savedDMode = SafeStorage.getItem('su_displayMode');
+    this.displayMode = ['windowed', 'borderless', 'fullscreen'].includes(savedDMode) ? savedDMode : 'borderless';
+    this.logicalWidth = 1280;
+    this.logicalHeight = 720;
+    this.renderScale = 1.0;
+    this.currentFps = 60;
     const savedGfx = SafeStorage.getItem('su_graphicsQuality');
     this.graphicsQuality = ['low', 'medium', 'high'].includes(savedGfx) ? savedGfx : 'high';
     const savedFps = parseInt(SafeStorage.getItem('su_targetFps') || '0', 10);
@@ -155,7 +161,8 @@ class StevenUniverseGame {
     this.initInteractiveHoverPhysics();
     this.applyGraphicsPreset(this.graphicsQuality, { persist: false });
     this.setTargetFps(this.targetFps, { persist: false });
-    this.applyResolution(this.resolutionPreset);
+    this.applyDisplayMode(this.displayMode, { persist: false, skipFullscreenRequest: true });
+    this.applyResolution(this.resolutionPreset, { persist: false });
     this.updateLobbyGuardian();
     this.updateLobbyDifficulty();
     this.updateHUD();
@@ -789,10 +796,7 @@ class StevenUniverseGame {
 
     if (passive) {
       if (roleEl) roleEl.textContent = passive.role || 'Guardian';
-      if (healEl) {
-        healEl.className = `char-heal-text ${passive.hasHeal ? 'has-heal' : 'no-heal'}`;
-        healEl.textContent = passive.hasHeal ? 'Healing' : 'No Heal';
-      }
+      if (healEl) healEl.style.display = 'none';
       if (pTitle) pTitle.textContent = `PASSIVE — ${passive.name}`;
       if (pStyle) pStyle.textContent = comboProf ? comboProf.label : 'Combo Chain';
       if (pDesc) pDesc.textContent = passive.desc;
@@ -951,15 +955,15 @@ class StevenUniverseGame {
   }
 
   triggerHitstop(duration = 0.045, shake = 3.5, dirX = 0, dirY = 0) {
-    // Allow heavier finishers/crits to upgrade a shorter active hitstop without chain-locking
-    const clampedDur = Math.min(0.095, Math.max(0.012, duration));
+    // Allow heavier finishers/crits to upgrade a shorter active hitstop without chain-locking or excessive shake
+    const clampedDur = Math.min(0.082, Math.max(0.012, duration));
     if (clampedDur > this.hitstopTimer) {
       this.hitstopTimer = clampedDur;
     }
-    this.hitShake = Math.max(this.hitShake, Math.min(8.5, shake));
+    this.hitShake = Math.max(this.hitShake, Math.min(5.0, shake));
     if (dirX || dirY) {
-      this.shakeDirX = Math.max(-14, Math.min(14, (this.shakeDirX || 0) * 0.4 + dirX));
-      this.shakeDirY = Math.max(-10, Math.min(10, (this.shakeDirY || 0) * 0.4 + dirY));
+      this.shakeDirX = Math.max(-8, Math.min(8, (this.shakeDirX || 0) * 0.35 + dirX * 0.72));
+      this.shakeDirY = Math.max(-5, Math.min(5, (this.shakeDirY || 0) * 0.35 + dirY * 0.72));
     }
   }
 
@@ -2119,12 +2123,12 @@ class StevenUniverseGame {
 
   gameLoop(currentTime) {
     try {
-      // Frame Rate Limit enforcement (30 / 60 / 120 FPS, or 0 = UNLIMITED)
-      if (this.targetFps > 0 && this.state === 'playing') {
+      // Frame Rate Limit enforcement (30 / 60 / 120 FPS, or 0 = UNLIMITED) across all active views
+      if (this.targetFps > 0) {
         const minFrameMs = 1000 / this.targetFps;
         if (!this._lastRenderedFrameTime) this._lastRenderedFrameTime = currentTime;
         const elapsedMs = currentTime - this._lastRenderedFrameTime;
-        if (elapsedMs < minFrameMs * 0.92) {
+        if (elapsedMs < minFrameMs * 0.88) {
           requestAnimationFrame((t) => this.gameLoop(t));
           return;
         }
@@ -2136,6 +2140,9 @@ class StevenUniverseGame {
       if (!this.lastTime) this.lastTime = currentTime;
       const rawDt = (currentTime - this.lastTime) / 1000;
       this.lastTime = currentTime;
+      if (rawDt > 0.001 && rawDt < 0.5) {
+        this.currentFps = Math.round((this.currentFps || 60) * 0.88 + (1 / rawDt) * 0.12);
+      }
       const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
 
       // Coordinate and Camera Sanity Guards (Prevent NaN physics explosion)
@@ -2286,12 +2293,13 @@ class StevenUniverseGame {
     }
 
     // Update Smooth Dynamic Camera tracking player & dynamic zoom (Reference: samplemap.mp4)
+    const viewW = this.logicalWidth || 1280;
     const targetCamX = (this.playerMode === '2p' && this.player2)
-      ? ((this.player.x + this.player2.x) / 2) - (this.canvas.width / 2)
-      : this.player.x - (this.canvas.width / 2);
+      ? ((this.player.x + this.player2.x) / 2) - (viewW / 2)
+      : this.player.x - (viewW / 2);
 
     this.cameraX += (targetCamX - this.cameraX) * Math.min(1, dt * 6.5);
-    this.cameraX = Math.max(0, Math.min(this.stageWidth - this.canvas.width, this.cameraX));
+    this.cameraX = Math.max(0, Math.min(this.stageWidth - viewW, this.cameraX));
 
     // Dynamic Camera Zooming (Genshin / Tekken spicy zoom-in & smooth zoom-out)
     if (this.zoomImpulseTimer > 0) {
@@ -3325,15 +3333,22 @@ class StevenUniverseGame {
   }
 
   render() {
-    // Low-health boss: the whole arena trembles while it is about to break.
+    const rs = this.renderScale || 1;
+    const cw = this.logicalWidth || 1280;
+    const ch = this.logicalHeight || 720;
+    if (this.ctx && typeof this.ctx.setTransform === 'function') {
+      this.ctx.setTransform(rs, 0, 0, rs, 0, 0);
+    }
+
+    // Low-health boss: subtle arena rumble while it is about to break.
     const boss = this.enemyManager.enemies.find(en => en.isBoss && !en.isPoofed && !en.isImmortalDummy);
     let shakeX = 0;
     let shakeY = 0;
     const shakeAllowed = (this.screenShakeEnabled !== false);
     if (shakeAllowed) {
       if (this.hitShake && this.hitShake > 0) {
-        shakeX += (Math.random() - 0.5) * this.hitShake * 2.1;
-        shakeY += (Math.random() - 0.5) * this.hitShake * 2.1;
+        shakeX += (Math.random() - 0.5) * this.hitShake * 1.65;
+        shakeY += (Math.random() - 0.5) * this.hitShake * 1.65;
       }
       if (this.shakeDirX || this.shakeDirY) {
         shakeX += (this.shakeDirX || 0);
@@ -3341,10 +3356,10 @@ class StevenUniverseGame {
       }
       if (boss && boss.maxHp > 0 && boss.hp / boss.maxHp < 0.3) {
         const frac = Math.min(1, (1 - (boss.hp / boss.maxHp) / 0.3));
-        const amp = 1.4 + 4.2 * frac;
-        const t = Date.now() / 42;
+        const amp = 0.8 + 2.4 * frac;
+        const t = Date.now() / 46;
         shakeX += Math.sin(t) * amp;
-        shakeY += Math.cos(t * 1.7) * amp * 0.7;
+        shakeY += Math.cos(t * 1.7) * amp * 0.65;
       }
     }
     this.ctx.save();
@@ -3356,8 +3371,6 @@ class StevenUniverseGame {
     // 2. World Space Elements (Safe Clamped Zoom-In / Zoom-Out without edge bleed or ground drift)
     this.ctx.save();
     const z = Math.max(0.84, Math.min(1.18, this.cameraZoom || 1.0));
-    const cw = this.canvas.width;
-    const ch = this.canvas.height;
     const visW = cw / z;
     const visH = ch / z;
     const focusX = (typeof this.camFocusX === 'number' && !isNaN(this.camFocusX)) ? this.camFocusX : (this.cameraX + cw / 2);
@@ -3406,7 +3419,7 @@ class StevenUniverseGame {
 
   drawCombatClarityOverlay(boss) {
     const ctx = this.ctx;
-    const cw = this.canvas.width;
+    const cw = this.logicalWidth || 1280;
     ctx.save();
 
     // A. Boss 20% Combo-Breakout Warning Meter (surfaces hidden anti-stunlock mechanic clearly)
@@ -6860,6 +6873,13 @@ class StevenUniverseGame {
       });
     });
 
+    document.querySelectorAll('.display-mode-btn[data-dmode]').forEach(modeBtn => {
+      modeBtn.addEventListener('click', () => {
+        this.audio.playSfx('menuTap');
+        this.applyDisplayMode(modeBtn.dataset.dmode || 'borderless');
+      });
+    });
+
     document.querySelectorAll('.res-btn[data-res]').forEach(resBtn => {
       resBtn.addEventListener('click', () => {
         this.audio.playSfx('menuTap');
@@ -6869,13 +6889,8 @@ class StevenUniverseGame {
 
     safeClick('btnSettingFullscreen', () => {
       this.audio.playSfx('menuTap');
-      try {
-        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-          document.documentElement.requestFullscreen().catch(() => {});
-        } else if (document.fullscreenElement && document.exitFullscreen) {
-          document.exitFullscreen().catch(() => {});
-        }
-      } catch (e) {}
+      const nextMode = document.fullscreenElement ? 'borderless' : 'fullscreen';
+      this.applyDisplayMode(nextMode);
     });
 
     safeClick('btnCloseSettings', () => {
@@ -7209,6 +7224,7 @@ class StevenUniverseGame {
       SafeStorage.setItem('su_graphicsQuality', valid);
       SafeStorage.setItem('su_fastPerf', this.fastPerfMode ? '1' : '0');
     }
+    this.updateCanvasResolution();
     this.syncGraphicsUI();
   }
 
@@ -7223,17 +7239,77 @@ class StevenUniverseGame {
     this.syncGraphicsUI();
   }
 
+  updateCanvasResolution() {
+    if (!this.canvas) return;
+    const preset = this.resolutionPreset || 'auto';
+    const qScale = this.graphicsQuality === 'low' ? 0.75 : (this.graphicsQuality === 'medium' ? 1.0 : Math.min(1.25, Math.max(1.0, window.devicePixelRatio || 1)));
+    let resScale = qScale;
+    if (preset === '1280x720') resScale = this.graphicsQuality === 'low' ? 0.75 : 1.0;
+    else if (preset === '1600x900') resScale = this.graphicsQuality === 'low' ? 0.9 : 1.25;
+    else if (preset === '1920x1080') resScale = this.graphicsQuality === 'low' ? 1.0 : 1.5;
+
+    this.renderScale = resScale;
+    const targetW = Math.round(1280 * resScale);
+    const targetH = Math.round(720 * resScale);
+    if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
+      this.canvas.width = targetW;
+      this.canvas.height = targetH;
+    }
+    if (this.ctx) {
+      this.ctx.imageSmoothingEnabled = (this.graphicsQuality !== 'low');
+    }
+    this.syncResolutionUI();
+  }
+
   syncResolutionUI() {
     document.querySelectorAll('.res-btn[data-res]').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.res === (this.resolutionPreset || 'auto'));
     });
+    document.querySelectorAll('.display-mode-btn[data-dmode]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.dmode === (this.displayMode || 'borderless'));
+    });
+    const statusEl = document.getElementById('resModeStatus');
+    if (statusEl) {
+      const mLabel = (this.displayMode || 'borderless').toUpperCase();
+      const rLabel = (this.resolutionPreset === 'auto') ? 'AUTO FIT' : this.resolutionPreset;
+      const bufW = this.canvas ? this.canvas.width : 1280;
+      const bufH = this.canvas ? this.canvas.height : 720;
+      statusEl.textContent = `${mLabel} mode · ${rLabel} (Render buffer: ${bufW}×${bufH})`;
+    }
   }
 
-  applyResolution(preset = 'auto') {
+  applyDisplayMode(mode = 'borderless', opts = {}) {
+    const valid = ['windowed', 'borderless', 'fullscreen'].includes(mode) ? mode : 'borderless';
+    this.displayMode = valid;
+    if (opts.persist !== false) {
+      SafeStorage.setItem('su_displayMode', valid);
+    }
+    if (typeof window !== 'undefined') window.__suDisplayMode = valid;
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.remove('display-mode-windowed', 'display-mode-borderless', 'display-mode-fullscreen');
+      document.body.classList.add(`display-mode-${valid}`);
+    }
+    try {
+      if (valid === 'fullscreen' && !opts.skipFullscreenRequest) {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        }
+      } else if (valid !== 'fullscreen' && document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    } catch (e) {}
+    if (typeof fitGameToViewport === 'function') fitGameToViewport();
+    this.syncResolutionUI();
+  }
+
+  applyResolution(preset = 'auto', opts = {}) {
     const valid = ['auto', '1280x720', '1600x900', '1920x1080'].includes(preset) ? preset : 'auto';
     this.resolutionPreset = valid;
-    SafeStorage.setItem('su_resolutionPreset', valid);
+    if (opts.persist !== false) {
+      SafeStorage.setItem('su_resolutionPreset', valid);
+    }
     if (typeof window !== 'undefined') window.__suResolutionPreset = valid;
+    this.updateCanvasResolution();
     if (typeof fitGameToViewport === 'function') fitGameToViewport();
     this.syncResolutionUI();
   }
@@ -8481,11 +8557,13 @@ function fitGameToViewport() {
   const w = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 1280;
   const h = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 720;
   const preset = (typeof window !== 'undefined' && window.__suResolutionPreset) || 'auto';
-  let scale = Math.max(0.35, Math.min(w / 1280, h / 720));
-  if (preset !== 'auto' && preset.includes('x')) {
+  const dmode = (typeof window !== 'undefined' && window.__suDisplayMode) || 'borderless';
+  const padMult = (dmode === 'windowed') ? 0.88 : 1.0;
+  let scale = Math.max(0.35, Math.min((w * padMult) / 1280, (h * padMult) / 720));
+  if (dmode === 'windowed' && preset !== 'auto' && preset.includes('x')) {
     const [rw, rh] = preset.split('x').map(n => parseInt(n, 10) || 0);
     if (rw > 0 && rh > 0) {
-      scale = Math.max(0.35, Math.min(w / 1280, h / 720, rw / 1280, rh / 720));
+      scale = Math.max(0.35, Math.min((w * padMult) / 1280, (h * padMult) / 720, rw / 1280, rh / 720));
     }
   }
   document.documentElement.style.setProperty('--gc-scale', String(scale));

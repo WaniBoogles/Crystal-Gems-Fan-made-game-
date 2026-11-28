@@ -76,8 +76,8 @@ class GemAudioEngine {
             if (typeof this.ctx.createBiquadFilter === 'function') {
               this.sfxWarmFilter = this.ctx.createBiquadFilter();
               this.sfxWarmFilter.type = 'lowpass';
-              this.sfxWarmFilter.frequency.setValueAtTime(5800, this.ctx.currentTime);
-              this.sfxWarmFilter.Q.setValueAtTime(0.7, this.ctx.currentTime);
+              this.sfxWarmFilter.frequency.setValueAtTime(4200, this.ctx.currentTime);
+              this.sfxWarmFilter.Q.setValueAtTime(0.65, this.ctx.currentTime);
               this.sfxWarmFilter.connect(sfxOut);
               sfxOut = this.sfxWarmFilter;
             }
@@ -482,7 +482,7 @@ class GemAudioEngine {
     }
     this._lastSfxTime[targetKey] = nowMs;
 
-    if (targetKey !== 'jump' && targetKey !== 'coin' && targetKey !== 'gem' && targetKey !== 'pickup' && this.sfxBuffers && this.sfxBuffers[targetKey]) {
+    if (targetKey !== 'jump' && targetKey !== 'land' && targetKey !== 'coin' && targetKey !== 'gem' && targetKey !== 'pickup' && this.sfxBuffers && this.sfxBuffers[targetKey]) {
       try {
         const src = this.ctx.createBufferSource();
         src.buffer = this.sfxBuffers[targetKey];
@@ -514,14 +514,26 @@ class GemAudioEngine {
 
       switch (type) {
         case 'menuTap':
-          // Soft, gentle UI chime (single warm 587Hz D5 sine note, whisper volume, fast silky decay)
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(587.33, t);
-          osc.frequency.exponentialRampToValueAtTime(880.00, t + 0.06);
-          gain.gain.setValueAtTime(0.04, t);
-          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+          // Warm, mellow, non-shrill UI tap (soft D4 -> G4 wooden-crystal click)
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(293.66, t);
+          osc.frequency.exponentialRampToValueAtTime(392.00, t + 0.045);
+          gain.gain.setValueAtTime(0.065, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.068);
           osc.start(t);
-          osc.stop(t + 0.08);
+          osc.stop(t + 0.07);
+          break;
+
+        case 'land':
+          // Deep, grounded bass impact thud (zero high-pitch hiss on fast-fall or jump landing)
+          this._playSubDrop(t, 122, 34, 0.16, 0.36, 'sine');
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(145, t);
+          osc.frequency.exponentialRampToValueAtTime(48, t + 0.11);
+          gain.gain.setValueAtTime(0.18, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+          osc.start(t);
+          osc.stop(t + 0.125);
           break;
 
         case 'parry':
@@ -588,18 +600,18 @@ class GemAudioEngine {
         case 'coin':
         case 'gem':
         case 'pickup':
-          // Pure, sparkling Steven Universe crystal gem chime (3 shimmering ascending notes)
-          [1318.51, 1760.00, 2637.02].forEach((freq, idx) => {
+          // Warm, mellow crystal marimba triad (A4 -> C#5 -> E5, pleasant & never piercing)
+          [440.00, 554.37, 659.25].forEach((freq, idx) => {
             const cOsc = this.ctx.createOscillator();
             const cGain = this.ctx.createGain();
-            cOsc.type = 'sine';
+            cOsc.type = idx === 0 ? 'triangle' : 'sine';
             cOsc.frequency.setValueAtTime(freq, t + idx * 0.045);
-            cGain.gain.setValueAtTime(0.16, t + idx * 0.045);
-            cGain.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.045 + 0.28);
+            cGain.gain.setValueAtTime(0.13 / (1 + idx * 0.15), t + idx * 0.045);
+            cGain.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.045 + 0.22);
             cOsc.connect(cGain);
             cGain.connect(this.getSfxDestination());
             cOsc.start(t + idx * 0.045);
-            cOsc.stop(t + idx * 0.045 + 0.28);
+            cOsc.stop(t + idx * 0.045 + 0.23);
           });
           return;
 
@@ -879,47 +891,50 @@ class GemAudioEngine {
           break;
 
         case 'poof':
+          this._playSubDrop(t, 130, 42, 0.16, 0.28, 'sine');
           if (this.ctx && typeof this.ctx.createBuffer === 'function' && this.ctx.sampleRate) {
             try {
-              const bufferSize = Math.floor(this.ctx.sampleRate * 0.25);
+              const bufferSize = Math.floor(this.ctx.sampleRate * 0.22);
               const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
               const data = buffer.getChannelData(0);
               for (let i = 0; i < bufferSize; i++) {
-                data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.28));
+                data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.26));
               }
               const noise = this.ctx.createBufferSource();
               noise.buffer = buffer;
               const filter = this.ctx.createBiquadFilter();
               filter.type = 'lowpass';
-              filter.frequency.setValueAtTime(900, t);
-              filter.frequency.exponentialRampToValueAtTime(140, t + 0.25);
+              filter.frequency.setValueAtTime(620, t);
+              filter.frequency.exponentialRampToValueAtTime(110, t + 0.22);
               noise.connect(filter);
               filter.connect(gain);
-              gain.gain.setValueAtTime(0.38, t);
-              gain.gain.exponentialRampToValueAtTime(0.01, t + 0.25);
+              gain.gain.setValueAtTime(0.28, t);
+              gain.gain.exponentialRampToValueAtTime(0.01, t + 0.22);
               noise.start(t);
               break;
             } catch (bufErr) {}
           }
           // Synth fallback
           osc.type = 'triangle';
-          osc.frequency.setValueAtTime(180, t);
-          osc.frequency.exponentialRampToValueAtTime(30, t + 0.22);
-          gain.gain.setValueAtTime(0.35, t);
-          gain.gain.exponentialRampToValueAtTime(0.01, t + 0.22);
+          osc.frequency.setValueAtTime(160, t);
+          osc.frequency.exponentialRampToValueAtTime(34, t + 0.20);
+          gain.gain.setValueAtTime(0.30, t);
+          gain.gain.exponentialRampToValueAtTime(0.01, t + 0.20);
           osc.start(t);
-          osc.stop(t + 0.22);
+          osc.stop(t + 0.20);
           break;
 
         case 'powerup':
         case 'bubble':
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(340, t);
-          osc.frequency.exponentialRampToValueAtTime(680, t + 0.14);
-          gain.gain.setValueAtTime(0.14, t);
-          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+          // Warm bass-padded gem shield resonance (zero high-pitched squeak)
+          this._playSubDrop(t, 135, 52, 0.14, 0.26, 'sine');
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(210, t);
+          osc.frequency.exponentialRampToValueAtTime(390, t + 0.13);
+          gain.gain.setValueAtTime(0.13, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.20);
           osc.start(t);
-          osc.stop(t + 0.24);
+          osc.stop(t + 0.21);
           break;
 
         case 'fusion':
