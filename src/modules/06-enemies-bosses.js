@@ -1,3 +1,37 @@
+// Hoisted O(1) projectile classification sets (zero per-frame allocation)
+const PERSISTENT_AOE_TYPES = new Set([
+  'purpleGeyser', 'tidalWave', 'moltenShockwave',
+  'seismicShockwave', 'giantGauntletSlam', 'bubbleShockwave',
+  'roseShockwave', 'magneticVortex', 'connieShadowSlash',
+  'amethystSpinDashHit', 'jasperSpinDashHit', 'flaskRobonoid',
+  'fusionRoseSwordWave', 'fusionCyclone', 'fusionPrismCannon',
+  'fusionSupernova', 'fusionFlailCataclysm', 'fusionShowstopper',
+  'fusionTsunamiCage', 'fusionPrismRose',
+  // All 9 Fusion Hyper/Ultimate waves (persist through crowds on 320ms hitMap)
+  'hyperRoseSwordWave', 'hyperYoYoCyclone', 'hyperPrismaticLaser',
+  'hyperSunGauntlet', 'hyperSeismicFlail', 'hyperWarHammerDrill',
+  'hyperOpalLightArrow', 'hyperGlacialFist', 'hyperRoseMandala',
+  // AoE Combo Finisher waves (cleave cleanly with single-zoom protection)
+  'comboRosePulse', 'comboGauntletQuake', 'comboWhipCyclone',
+  'comboAnvilEcho', 'comboMagneticBurst', 'comboTidalLash',
+  'comboRoseThorn', 'comboCrescentSlash', 'comboSeismicSlam',
+  'comboSwordStarWave', 'comboYoYoStar', 'comboPrismBeam',
+  'comboSolarWave', 'comboFlailQuake', 'comboShowtimeWave',
+  'comboGlacialClaw', 'comboRainbowVeil'
+]);
+
+const MAGIC_PROJ_TYPES = new Set([
+  'hydroFist', 'tidalWave', 'spearBeam', 'pearlLaser', 'holoPearl',
+  'scrapSalvo', 'metalGirder', 'scrapGear', 'trashLid', 'flaskRobonoid',
+  'magneticVortex', 'purpleGeyser', 'bubbleShockwave', 'roseShockwave', 'roseSwordWave',
+  'fusionCyclone', 'fusionPrismCannon', 'fusionSupernova', 'fusionTsunamiCage',
+  'fusionShowstopper', 'fusionPrismRose', 'fusionLightRain', 'fusionCelestialRain',
+  'fusionArrow', 'fusionOpalArrow', 'fusionRoseSwordWave',
+  'comboRosePulse', 'comboSpearFlurry', 'comboMagneticBurst', 'comboTidalLash',
+  'comboRoseThorn', 'comboPrismBeam', 'comboShowtimeWave', 'comboGlacialClaw', 'comboRainbowVeil',
+  'hyperPrismaticLaser', 'hyperOpalLightArrow', 'hyperRoseMandala', 'hyperRoseSwordWave'
+]);
+
 const EPISODE_WAVES = {
   1: {
     waves: [
@@ -1987,15 +2021,7 @@ class EnemyManager {
         }
 
       // 2. Throttle persistent / multi-frame AoE projectiles so they NEVER hit every frame at 60Hz
-      const isPersistentAoE = (
-        p.type === 'purpleGeyser' || p.type === 'tidalWave' || p.type === 'moltenShockwave' ||
-        p.type === 'seismicShockwave' || p.type === 'giantGauntletSlam' || p.type === 'bubbleShockwave' ||
-        p.type === 'roseShockwave' || p.type === 'magneticVortex' || p.type === 'connieShadowSlash' ||
-        p.type === 'amethystSpinDashHit' || p.type === 'jasperSpinDashHit' || p.type === 'flaskRobonoid' ||
-        p.type === 'fusionRoseSwordWave' || p.type === 'fusionCyclone' || p.type === 'fusionPrismCannon' ||
-        p.type === 'fusionSupernova' || p.type === 'fusionFlailCataclysm' || p.type === 'fusionShowstopper' ||
-        p.type === 'fusionTsunamiCage' || p.type === 'fusionPrismRose'
-      );
+      const isPersistentAoE = PERSISTENT_AOE_TYPES.has(p.type);
       if (isPersistentAoE) {
         if (p.type === 'amethystSpinDashHit' || p.type === 'jasperSpinDashHit') {
           if (nowMs - (e._spinDashAt || 0) < 300) continue;
@@ -2013,13 +2039,7 @@ class EnemyManager {
       }
 
       // 3. Confirmed Hit! Apply Attack/Magic lore stat scaling & Critical Chance/Damage
-      const magicProjTypes = new Set([
-        'hydroFist', 'tidalWave', 'spearBeam', 'pearlLaser', 'holoPearl', 'scrapSalvo', 'metalGirder', 'scrapGear', 'trashLid', 'flaskRobonoid',
-        'magneticVortex', 'purpleGeyser', 'bubbleShockwave', 'roseShockwave', 'roseSwordWave',
-        'fusionCyclone', 'fusionPrismCannon', 'fusionSupernova', 'fusionTsunamiCage',
-        'fusionShowstopper', 'fusionPrismRose', 'fusionLightRain', 'fusionCelestialRain', 'fusionArrow', 'fusionOpalArrow', 'fusionRoseSwordWave'
-      ]);
-      const projStatScale = magicProjTypes.has(p.type)
+      const projStatScale = MAGIC_PROJ_TYPES.has(p.type)
         ? (0.20 * physMult + 0.80 * magicMult)
         : (0.75 * physMult + 0.25 * magicMult);
       const scaledProjDmg = Math.max(1, Math.round((p.damage || 25) * projStatScale));
