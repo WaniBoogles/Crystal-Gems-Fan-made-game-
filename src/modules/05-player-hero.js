@@ -1,3 +1,25 @@
+// Hoisted zero-allocation hero visual theme tables
+const HERO_AFTERIMAGE_THEMES = {
+  steven: { fill: 'rgba(255, 20, 147, 0.35)', stroke: 'rgba(255, 105, 180, 0.6)' },
+  garnet: { fill: 'rgba(239, 68, 68, 0.35)', stroke: 'rgba(56, 189, 248, 0.6)' },
+  amethyst: { fill: 'rgba(168, 85, 247, 0.35)', stroke: 'rgba(233, 213, 255, 0.6)' },
+  pearl: { fill: 'rgba(34, 211, 238, 0.35)', stroke: 'rgba(255, 255, 255, 0.7)' },
+  bismuth: { fill: 'rgba(249, 115, 22, 0.35)', stroke: 'rgba(250, 204, 21, 0.6)' },
+  peridot: { fill: 'rgba(34, 197, 94, 0.35)', stroke: 'rgba(163, 230, 53, 0.6)' },
+  lapis: { fill: 'rgba(14, 165, 233, 0.35)', stroke: 'rgba(224, 242, 254, 0.7)' },
+  rose: { fill: 'rgba(244, 114, 182, 0.35)', stroke: 'rgba(255, 228, 230, 0.7)' },
+  connie: { fill: 'rgba(244, 114, 182, 0.45)', stroke: 'rgba(56, 189, 248, 0.8)' },
+  jasper: { fill: 'rgba(234, 88, 12, 0.45)', stroke: 'rgba(251, 191, 36, 0.8)' }
+};
+
+const HERO_RIM_COLORS = {
+  steven: 'rgba(244,114,182,0.16)', garnet: 'rgba(225,29,72,0.16)',
+  amethyst: 'rgba(168,85,247,0.18)', pearl: 'rgba(56,189,248,0.16)',
+  bismuth: 'rgba(251,146,60,0.18)', peridot: 'rgba(74,222,128,0.18)',
+  lapis: 'rgba(59,130,246,0.19)', rose: 'rgba(251,113,133,0.18)',
+  connie: 'rgba(249,168,212,0.16)', jasper: 'rgba(245,158,11,0.18)'
+};
+
 class PlayerHero {
   constructor(groundY, playerId = 'p1', stageWidth = 2600) {
     this.groundY = (typeof groundY === 'number' && !isNaN(groundY)) ? groundY : 600;
@@ -716,8 +738,10 @@ class PlayerHero {
       gravity = 4200; // Double the pace of going down!
       if (this.vy < 700) this.vy = 700;
       this.isFastFalling = true;
-      if (particles && Math.random() < 0.28) {
-        particles.addSparkle(this.x + (Math.random() * 20 - 10), this.y - 20, '#ffffff', 2, 1.5);
+      this._fastFallVfxTimer = (this._fastFallVfxTimer || 0) + dt;
+      if (particles && this._fastFallVfxTimer >= 0.085) {
+        this._fastFallVfxTimer = 0;
+        particles.addSparkle(this.x + (Math.random() * 18 - 9), this.y - 20, '#ffffff', 2, 1.5);
       }
     } else if (this.isGrounded) {
       this.isFastFalling = false;
@@ -729,8 +753,10 @@ class PlayerHero {
     this.vy += gravity * dt;
     if (!this.isGrounded && this.activeChar === 'lapis' && !this.isFusion && input.jump && this.vy > 95 && !this.isFastFalling) {
       this.vy = 95;
-      if (particles && Math.random() < 0.25) {
-        particles.addSparkle(this.x + (Math.random() * 26 - 13), this.y - 45, '#bae6fd', 2, 1.8);
+      this._glideVfxTimer = (this._glideVfxTimer || 0) + dt;
+      if (particles && this._glideVfxTimer >= 0.095) {
+        this._glideVfxTimer = 0;
+        particles.addSparkle(this.x + (Math.random() * 24 - 12), this.y - 45, '#bae6fd', 2, 1.8);
       }
     }
     this.x += this.vx * dt;
@@ -834,8 +860,10 @@ class PlayerHero {
     if (!this.isGrounded && isAtStageWall && this.vy > 80) {
       this.isWallSliding = true;
       this.vy = Math.min(180, this.vy); // Wall friction slows descent
-      if (particles && Math.random() < 0.3) {
-        particles.addPoof(this.x, this.y - 15, '#cbd5e1');
+      this._wallSlideVfxTimer = (this._wallSlideVfxTimer || 0) + dt;
+      if (particles && this._wallSlideVfxTimer >= 0.14) {
+        this._wallSlideVfxTimer = 0;
+        particles.addSparkle(this.x, this.y - 16, '#cbd5e1', 3, 2.2);
       }
       if (input.jump && !this.jumpDebounce) {
         this.jumpDebounce = true;
@@ -845,25 +873,10 @@ class PlayerHero {
         this.facing = kickDir;
         this.canDoubleJump = true;
         if (audioEngine) audioEngine.playSfx('jump');
-        if (particles) particles.addSparkle(this.x, this.y - 20, '#38bdf8', 14, 4);
+        if (particles) particles.addSparkle(this.x, this.y - 20, '#38bdf8', 10, 4);
       }
     } else {
       this.isWallSliding = false;
-    }
-
-    // Motion blur ghost afterimages during evasive dodge
-    if (this.isDodging) {
-      this.dodgeAfterimageTimer = (this.dodgeAfterimageTimer || 0) + dt;
-      if (this.dodgeAfterimageTimer >= 0.05 && this.afterimages.length < 5) {
-        this.dodgeAfterimageTimer = 0;
-        this.afterimages.push({
-          x: this.x,
-          y: this.y,
-          facing: this.facing,
-          life: 0.22,
-          maxLife: 0.22
-        });
-      }
     }
 
     // Attack Triggers (J, K, L) with 5-Frame Input Buffering
@@ -1145,109 +1158,136 @@ class PlayerHero {
         }
         return;
       }
-      else if (f.id === 'stevonnie' || f.id === 'rainbowClassic' || f.id === 'rainbow2') {
+      else if (f.id === 'stevonnie') {
         audioEngine.playSfx('sword');
-        particles.addSlashArc(this.x + this.facing * 55, this.y - 50, this.facing, f.color || '#ec4899');
-        if (particles) particles.addThrustPierce(this.x + this.facing * 50, this.y - 45, this.facing, f.color || '#ec4899');
+        particles.addCelSlashSmear(this.x + this.facing * 42, this.y - 46, isFinisher ? 82 : 64, -1.35, 1.1, '#ec4899', '#fde047', this.facing);
+        particles.addRosePetals(this.x + this.facing * 52, this.y - 44, isFinisher ? 9 : 4);
+        if (isFinisher) particles.addEnergyRibbon(this.x + this.facing * 48, this.y - 44, this.facing, '#f472b6', '#ffffff', 4);
+      }
+      else if (f.id === 'rainbow2') {
+        audioEngine.playSfx('sword');
+        particles.addCelSlashSmear(this.x + this.facing * 46, this.y - 46, isFinisher ? 78 : 60, -1.2, 1.0, '#38bdf8', '#fde047', this.facing);
+        particles.addEnergyRibbon(this.x + this.facing * 44, this.y - 44, this.facing, '#f472b6', '#38bdf8', isFinisher ? 5 : 3);
+      }
+      else if (f.id === 'rainbowClassic') {
+        audioEngine.playSfx('sword');
+        particles.addCelSlashSmear(this.x + this.facing * 46, this.y - 48, isFinisher ? 82 : 62, -1.45, 1.15, '#f472b6', '#67e8f9', this.facing);
+        particles.addEnergyRibbon(this.x + this.facing * 48, this.y - 46, this.facing, '#c084fc', '#fde047', isFinisher ? 5 : 3);
       }
       else if (f.id === 'smoky') {
         audioEngine.playSfx('whip');
-        if (particles) particles.addWhipSnap(this.x + this.facing * 55, this.y - 35, this.facing, '#a855f7');
+        particles.addWhipSnap(this.x + this.facing * 56, this.y - 36, this.facing, '#a855f7');
+        particles.addCelSlashSmear(this.x + this.facing * 48, this.y - 38, isFinisher ? 76 : 56, -1.1, 1.25, '#c084fc', '#fde047', this.facing);
       }
       else if (f.id === 'malachite') {
         audioEngine.playSfx('water');
-        if (particles) particles.addWaterStream(this.x + this.facing * 50, this.y - 35, this.facing, '#2dd4bf');
+        particles.addWaterStream(this.x + this.facing * 52, this.y - 38, this.facing, '#2dd4bf');
+        particles.addCelSlashSmear(this.x + this.facing * 48, this.y - 42, isFinisher ? 86 : 66, -1.4, 1.05, '#0d9488', '#ccfbf1', this.facing);
+        if (isFinisher) particles.addGroundCrater(this.x + this.facing * 64, this.groundY, '#2dd4bf', 76);
       }
-      else if (f.id === 'sugilite' || f.id === 'sardonyx') {
+      else if (f.id === 'sugilite') {
         audioEngine.playSfx('explosion');
-        particles.addExplosion(this.x + this.facing * 60, this.groundY - 15, f.color || '#fbbf24', 20);
-        if (particles) particles.addHammerQuake(this.x + this.facing * 55, this.groundY, f.color || '#fbbf24');
+        particles.addCelSlashSmear(this.x + this.facing * 52, this.y - 42, isFinisher ? 92 : 70, -1.5, 1.2, '#9333ea', '#fde047', this.facing);
+        particles.addGroundCrater(this.x + this.facing * 62, this.groundY, '#a855f7', isFinisher ? 84 : 58);
+      }
+      else if (f.id === 'sardonyx') {
+        audioEngine.playSfx('explosion');
+        particles.addCelSlashSmear(this.x + this.facing * 50, this.y - 44, isFinisher ? 86 : 66, -1.3, 1.2, '#e11d48', '#fde047', this.facing);
+        particles.addGroundCrater(this.x + this.facing * 58, this.groundY, '#fde047', isFinisher ? 76 : 52);
       }
       else {
         audioEngine.playSfx('punch');
-        if (f.id === 'sunstone' && particles) particles.addFireRing(this.x + this.facing * 45, this.groundY, '#ea580c');
+        particles.addCelSlashSmear(this.x + this.facing * 46, this.y - 42, isFinisher ? 82 : 62, -1.25, 1.15, '#ea580c', '#fde047', this.facing);
+        if (f.id === 'sunstone') {
+          particles.addFireRing(this.x + this.facing * 45, this.groundY, '#ea580c');
+          if (isFinisher) particles.addGroundCrater(this.x + this.facing * 56, this.groundY, '#f97316', 74);
+        }
       }
 
-      particles.addSparkle(this.x + this.facing * 55, this.y - 35, f.glowColor || '#ffffff', 20, 6);
+      particles.addSparkle(this.x + this.facing * 55, this.y - 35, f.glowColor || '#ffffff', 12, 6);
       return;
     }
 
     if (this.activeChar === 'steven') {
       audioEngine.playSfx('shield');
-      particles.addRosePetals(this.x + this.facing * 40, this.y - 35, 5);
-      particles.addSparkle(this.x + this.facing * 35, this.y - 30, '#ff94ba', 8, 3);
+      particles.addCelSlashSmear(this.x + this.facing * 32, this.y - 36, isFinisher ? 64 : 48, -1.2, 1.05, '#ff6097', '#ffffff', this.facing);
+      particles.addRosePetals(this.x + this.facing * 40, this.y - 35, isFinisher ? 8 : 4);
+      if (isFinisher) particles.addShockwaveRing(this.x + this.facing * 44, this.y - 32, 68, '#ff94ba', 3.4);
+      particles.addSparkle(this.x + this.facing * 35, this.y - 30, '#ff94ba', 7, 3);
     } else if (this.activeChar === 'garnet') {
       if (isFinisher) {
         audioEngine.playSfx('explosion');
-        particles.addExplosion(this.x + this.facing * 45, this.groundY - 15, '#ef4444', 16);
-        particles.addHammerQuake(this.x + this.facing * 45, this.groundY, '#ef4444');
-        particles.addLightningArc(this.x + this.facing * 20, this.groundY, this.x + this.facing * 65, this.groundY, '#fbbf24');
+        particles.addGroundCrater(this.x + this.facing * 52, this.groundY, '#ef4444', 72);
+        particles.addLightningArc(this.x + this.facing * 20, this.groundY, this.x + this.facing * 68, this.groundY, '#fbbf24');
       } else {
         audioEngine.playSfx('punch');
       }
-      particles.addSparkle(this.x + this.facing * 45, this.y - 35, '#fbbf24', 12, 5);
+      const isUppercut = (this.comboStep === 2);
+      particles.addCelSlashSmear(this.x + this.facing * 36, this.y - (isUppercut ? 50 : 38), isFinisher ? 68 : 52, isUppercut ? 0.5 : -1.25, isUppercut ? -1.45 : 1.0, '#e11d48', '#fde047', this.facing);
+      particles.addSparkle(this.x + this.facing * 45, this.y - 35, '#fbbf24', 9, 5);
     } else if (this.activeChar === 'amethyst') {
       // Spiked Dual Whip Flurry
       audioEngine.playSfx('whip');
       particles.addWhipSnap(this.x + this.facing * 60, this.y - 35, this.facing, '#c084fc');
-      particles.addSparkle(this.x + this.facing * 60, this.y - 35, '#c084fc', 14, 5);
+      particles.addCelSlashSmear(this.x + this.facing * 46, this.y - 36, isFinisher ? 72 : 54, -1.3, 1.25, '#a855f7', '#f0abfc', this.facing);
+      particles.addEnergyRibbon(this.x + this.facing * 48, this.y - 35, this.facing, '#c084fc', '#ffffff', isFinisher ? 4 : 2);
     } else if (this.activeChar === 'pearl') {
       audioEngine.playSfx('spear');
-      particles.addSlashArc(this.x + this.facing * 50, this.y - 42, this.facing, '#38bdf8');
-      if (this.comboStep === 0) {
+      particles.addCelSlashSmear(this.x + this.facing * 44, this.y - 42, isFinisher ? 68 : 52, -1.25, 1.05, '#38bdf8', '#ffffff', this.facing);
+      particles.addEnergyRibbon(this.x + this.facing * 46, this.y - 42, this.facing, '#67e8f9', '#fef08a', isFinisher ? 4 : 2);
+      if (this.comboStep === 0 || isFinisher) {
         particles.addThrustPierce(this.x + this.facing * 50, this.y - 42, this.facing, '#38bdf8');
       }
-      particles.addSparkle(this.x + this.facing * 55, this.y - 42, '#38bdf8', 9, 5);
     } else if (this.activeChar === 'bismuth') {
       if (isFinisher) {
         audioEngine.playSfx('explosion');
-        particles.addExplosion(this.x + this.facing * 45, this.y - 15, '#f97316', 16);
-        particles.addHammerQuake(this.x + this.facing * 45, this.y, '#f97316');
+        particles.addGroundCrater(this.x + this.facing * 52, this.groundY, '#f97316', 76);
       } else {
         audioEngine.playSfx('hammer');
       }
-      particles.addSparkle(this.x + this.facing * 50, this.y - 35, '#f59e0b', 14, 5);
+      particles.addCelSlashSmear(this.x + this.facing * 42, this.y - 38, isFinisher ? 74 : 56, -1.4, 1.15, '#ea580c', '#fde047', this.facing);
+      particles.addSparkle(this.x + this.facing * 50, this.y - 35, '#f59e0b', 10, 5);
     } else if (this.activeChar === 'peridot') {
-      // Ferrokinetic Metal Claws
+      // Ferrokinetic Metal Claws + Lime Energy Arcs
       audioEngine.playSfx('metal');
+      particles.addCelSlashSmear(this.x + this.facing * 42, this.y - 38, isFinisher ? 64 : 48, -1.15, 1.05, '#84cc16', '#ecfccb', this.facing);
       if (isFinisher) {
-        particles.addLightningArc(this.x + this.facing * 20, this.y - 38, this.x + this.facing * 60, this.y - 38, '#84cc16');
+        particles.addLightningArc(this.x + this.facing * 20, this.y - 38, this.x + this.facing * 64, this.y - 38, '#a3e635');
       }
-      particles.addSparkle(this.x + this.facing * 50, this.y - 38, '#84cc16', 14, 5);
+      particles.addSparkle(this.x + this.facing * 50, this.y - 38, '#84cc16', 10, 5);
     } else if (this.activeChar === 'lapis') {
       audioEngine.playSfx('water');
       particles.addWaterStream(this.x + this.facing * 55, this.y - 36, this.facing, '#38bdf8');
-      particles.addSparkle(this.x + this.facing * 55, this.y - 36, '#38bdf8', 12, 5);
+      particles.addCelSlashSmear(this.x + this.facing * 46, this.y - 38, isFinisher ? 74 : 56, -1.35, 1.1, '#0ea5e9', '#e0f2fe', this.facing);
+      particles.addEnergyRibbon(this.x + this.facing * 48, this.y - 36, this.facing, '#38bdf8', '#ffffff', isFinisher ? 4 : 2);
     } else if (this.activeChar === 'rose') {
       audioEngine.playSfx('sword');
-      particles.addSlashArc(this.x + this.facing * 45, this.y - 40, this.facing, '#fbcfe8');
-      particles.addRosePetals(this.x + this.facing * 45, this.y - 40, 6);
+      particles.addCelSlashSmear(this.x + this.facing * 42, this.y - 40, isFinisher ? 72 : 54, -1.35, 1.1, '#f43f5e', '#fbcfe8', this.facing);
+      particles.addRosePetals(this.x + this.facing * 45, this.y - 40, isFinisher ? 9 : 5);
       if (isFinisher) {
         particles.addHolyHeal(this.x + this.facing * 45, this.y - 40, '#fbcfe8');
       }
-      particles.addSparkle(this.x + this.facing * 45, this.y - 35, '#fbcfe8', 10, 4);
     } else if (this.activeChar === 'connie') {
-      // Knight's Fencing Combo: Lunge Thrust -> Crescent Slash -> Overhead Cleave!
+      // Knight's Iaido 5-Hit Swordsmanship: Quick-Draw -> Rising Cross -> Crescent -> Vault -> Helm-Splitter!
       audioEngine.playSfx('sword');
-      particles.addSlashArc(this.x + this.facing * 45, this.y - 38, this.facing, '#f472b6');
+      particles.addCelSlashSmear(this.x + this.facing * 44, this.y - 40, isFinisher ? 74 : 54, -1.4, 1.15, '#f472b6', '#ffffff', this.facing);
       if (this.comboStep === 0) {
-        particles.addThrustPierce(this.x + this.facing * 45, this.y - 38, this.facing, '#f472b6');
+        particles.addThrustPierce(this.x + this.facing * 46, this.y - 38, this.facing, '#f472b6');
       } else if (isFinisher) {
-        particles.addHammerQuake(this.x + this.facing * 55, this.y, '#f43f5e');
+        particles.addGroundCrater(this.x + this.facing * 56, this.groundY, '#f43f5e', 66);
       }
-      particles.addSparkle(this.x + this.facing * 50, this.y - 36, '#f472b6', 14, 5);
+      particles.addEnergyRibbon(this.x + this.facing * 44, this.y - 38, this.facing, '#f472b6', '#fde047', 2);
     } else if (this.activeChar === 'jasper') {
-      // Beta Quartz Brawler Combo: Gut Punch -> Hammer Fist -> Seismic Haymaker!
+      // Beta Quartz Brawler Combo: Gut Punch -> Hammer Fist -> Seismic Helmet Crash!
       if (isFinisher) {
         audioEngine.playSfx('explosion');
-        particles.addExplosion(this.x + this.facing * 50, this.y - 15, '#ea580c', 18);
-        particles.addHammerQuake(this.x + this.facing * 50, this.y, '#ea580c');
+        particles.addGroundCrater(this.x + this.facing * 54, this.groundY, '#ea580c', 80);
         particles.addFireRing(this.x + this.facing * 50, this.y, '#ea580c');
       } else {
         audioEngine.playSfx('punch');
       }
-      particles.addSparkle(this.x + this.facing * 50, this.y - 32, '#ea580c', 16, 6);
-      particles.addSparkle(this.x + this.facing * 50, this.y - 5, '#fbbf24', 12, 4);
+      particles.addCelSlashSmear(this.x + this.facing * 44, this.y - 38, isFinisher ? 76 : 56, -1.35, 1.15, '#ea580c', '#fde047', this.facing);
+      particles.addSparkle(this.x + this.facing * 50, this.y - 32, '#fbbf24', 10, 5);
     }
   }
 
@@ -1408,9 +1448,9 @@ class PlayerHero {
       }
       particles.addSparkle(this.x + this.facing * 40, this.y - 44, '#67e8f9', 14, 5);
     } else if (this.activeChar === 'bismuth') {
-      // Lore-Accurate Molten Hammer Leap Slam (Close-Range Armored Vault & Ground Smash — NO detached ranged shot!)
+      // Lore-Accurate Molten Hammer Leap Slam (preserves actionType='throw' so isAnvilThrow pose renders!)
       audioEngine.playSfx('hammer');
-      this.actionType = 'punch';
+      this.actionType = 'throw';
       this.actionDuration = 0.44;
       this.actionTimer = 0.44;
       this.comboImpulseVx = this.facing * 430;
@@ -2548,21 +2588,9 @@ class PlayerHero {
       return;
     }
 
-    // 1. Draw Overdrive Afterimages (Custom colored per character)
+    // 1. Draw Overdrive / Dodge Afterimages (Zero-alloc hoisted theme map)
     if (this.afterimages && this.afterimages.length > 0) {
-      const charThemes = {
-        steven: { fill: 'rgba(255, 20, 147, 0.35)', stroke: 'rgba(255, 105, 180, 0.6)' },
-        garnet: { fill: 'rgba(239, 68, 68, 0.35)', stroke: 'rgba(56, 189, 248, 0.6)' },
-        amethyst: { fill: 'rgba(168, 85, 247, 0.35)', stroke: 'rgba(233, 213, 255, 0.6)' },
-        pearl: { fill: 'rgba(34, 211, 238, 0.35)', stroke: 'rgba(255, 255, 255, 0.7)' },
-        bismuth: { fill: 'rgba(249, 115, 22, 0.35)', stroke: 'rgba(250, 204, 21, 0.6)' },
-        peridot: { fill: 'rgba(34, 197, 94, 0.35)', stroke: 'rgba(163, 230, 53, 0.6)' },
-        lapis: { fill: 'rgba(14, 165, 233, 0.35)', stroke: 'rgba(224, 242, 254, 0.7)' },
-        rose: { fill: 'rgba(244, 114, 182, 0.35)', stroke: 'rgba(255, 228, 230, 0.7)' },
-        connie: { fill: 'rgba(244, 114, 182, 0.45)', stroke: 'rgba(56, 189, 248, 0.8)' },
-        jasper: { fill: 'rgba(234, 88, 12, 0.45)', stroke: 'rgba(251, 191, 36, 0.8)' }
-      };
-      const theme = charThemes[this.activeChar] || charThemes.steven;
+      const theme = HERO_AFTERIMAGE_THEMES[this.activeChar] || HERO_AFTERIMAGE_THEMES.steven;
       for (const img of this.afterimages) {
         ctx.save();
         ctx.translate(img.x, img.y);
@@ -2807,26 +2835,28 @@ class PlayerHero {
       ctx.restore();
     }
     if (this.isDodging) {
-      // Sleek fighting-game Dash-Dodge wind streaks & aerodynamic slipstream cone
+      // Zero-alloc fighting-game Dash-Dodge wind streaks & aerodynamic slipstream cone
       const dashCol = (typeof OVERDRIVE_THEMES !== 'undefined' && OVERDRIVE_THEMES[this.activeChar]?.color) || '#38bdf8';
       const pDash = Math.min(1, Math.max(0, 1 - (this.dodgeTimer / this.dodgeDuration)));
       ctx.save();
       ctx.globalAlpha = Math.max(0.15, (1 - pDash * 0.65) * 0.85);
-      // Slipstream aero-cone around leading edge
-      const coneGrad = ctx.createLinearGradient(24, -36, -64, -36);
-      coneGrad.addColorStop(0, '#ffffff');
-      coneGrad.addColorStop(0.35, dashCol);
-      coneGrad.addColorStop(1, 'transparent');
-      ctx.strokeStyle = coneGrad;
+      ctx.strokeStyle = dashCol;
       ctx.lineCap = 'round';
-      ctx.lineWidth = 3.2;
+      ctx.lineWidth = 3.4;
       ctx.beginPath();
       ctx.moveTo(22, -38);
       ctx.quadraticCurveTo(4, -64, -46, -68);
       ctx.moveTo(22, -38);
       ctx.quadraticCurveTo(4, -12, -46, -8);
       ctx.stroke();
-      // Crisp trailing high-speed motion streaks
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(22, -38);
+      ctx.quadraticCurveTo(8, -56, -24, -60);
+      ctx.moveTo(22, -38);
+      ctx.quadraticCurveTo(8, -20, -24, -16);
+      ctx.stroke();
       for (let sl = 0; sl < 5; sl++) {
         const sy = -14 - sl * 13;
         const sLen = 34 + (sl % 3) * 18;
@@ -2850,28 +2880,16 @@ class PlayerHero {
     const isMoving = motion.isMoving;
     const bob = motion.bob;
 
-    // 2. Character Overdrive Aura & Power-Up Visuals + Crisp Cel Rim Light Glow
+    // 2. Character Overdrive Aura & Zero-Alloc Crisp Cel Rim Halo
     if (this.isPinkOverdrive) {
       this.drawCharacterOverdriveAura(ctx, this.activeChar, bob);
     } else {
-      // Subtle character-themed rim aura so every hero pops crisply off dark & bright arenas
-      const rimMap = {
-        steven: 'rgba(244,114,182,0.18)', garnet: 'rgba(225,29,72,0.18)',
-        amethyst: 'rgba(168,85,247,0.20)', pearl: 'rgba(56,189,248,0.18)',
-        bismuth: 'rgba(251,146,60,0.20)', peridot: 'rgba(74,222,128,0.20)',
-        lapis: 'rgba(59,130,246,0.22)', rose: 'rgba(251,113,133,0.20)',
-        connie: this.isPinkRevived ? 'rgba(244,114,182,0.34)' : 'rgba(249,168,212,0.18)',
-        jasper: 'rgba(245,158,11,0.20)'
-      };
-      ctx.save();
-      const rimG = ctx.createRadialGradient(0, -40 + bob, 6, 0, -40 + bob, 44);
-      rimG.addColorStop(0, rimMap[this.activeChar] || 'rgba(244,114,182,0.18)');
-      rimG.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = rimG;
+      ctx.fillStyle = (this.activeChar === 'connie' && this.isPinkRevived)
+        ? 'rgba(244,114,182,0.28)'
+        : (HERO_RIM_COLORS[this.activeChar] || HERO_RIM_COLORS.steven);
       ctx.beginPath();
-      ctx.arc(0, -40 + bob, 44, 0, Math.PI * 2);
+      ctx.arc(0, -40 + bob, 36, 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
     }
 
 
@@ -3616,7 +3634,7 @@ class PlayerHero {
    */
   getCharacterMotionState() {
     const t = this.animTime || 0;
-    const id = (this.activeFusion && !this.activeFusion.ended) ? this.activeFusion.id : (this.activeChar || 'steven');
+    const id = (this.isFusion && this.fusionData) ? this.fusionData.id : (this.activeChar || 'steven');
     const isMoving = Math.abs(this.vx) > 22;
     const grounded = this.isGrounded !== false;
     const runSpeed = Math.min(1.4, Math.abs(this.vx) / 280);
@@ -4921,18 +4939,22 @@ class PlayerHero {
       this.drawArticulatedArm(ctx, 14, -62 + bob, 4, -56 + bob, -2, -52 + bob, '#9d3b7d', '#9d3b7d', 6, 5.2);
       drawArmoredGauntlet(2, -52 + bob, -0.2, false);
     } else if (isRocketLaunched) {
-      this.drawArticulatedArm(ctx, 14, -62 + bob, 20, -56 + bob, 26, -54 + bob, '#9d3b7d', '#78350f', 6, 5.2);
-      ctx.fillStyle = '#f59e0b';
-      ctx.fillRect(18, -60 + bob, 14, 12);
-      ctx.fillStyle = '#ef4444';
+      // Sleek twin wrist-rocket jet recoil + glowing ruby/sapphire launch flare
+      this.drawArticulatedArm(ctx, 14, -62 + bob, 20, -56 + bob, 26, -54 + bob, '#9d3b7d', '#78350f', 6.2, 5.4);
+      ctx.fillStyle = '#f97316';
       ctx.beginPath();
-      ctx.moveTo(32, -60 + bob); ctx.lineTo(46, -54 + bob); ctx.lineTo(32, -48 + bob);
+      ctx.moveTo(24, -61 + bob); ctx.lineTo(48, -54 + bob); ctx.lineTo(24, -47 + bob);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.moveTo(24, -57 + bob); ctx.lineTo(39, -54 + bob); ctx.lineTo(24, -51 + bob);
       ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.arc(36, -54 + bob, 9, 0, Math.PI * 2);
+      ctx.ellipse(34, -54 + bob, 5, 12, 0, 0, Math.PI * 2);
       ctx.stroke();
     } else if (isPunch) {
       if (combo === 0) {
@@ -4945,7 +4967,24 @@ class PlayerHero {
         const gy = -50 + bob - Math.max(0, strike) * 12;
         this.drawArticulatedArm(ctx, 14, -62 + bob, 18 + hook * 0.45, -48 + bob, 22 + hook, gy, '#9d3b7d', '#9d3b7d', 6.2, 5.5);
         drawArmoredGauntlet(26 + hook, gy, -0.28 * Math.max(0, strike), false);
+      } else if (combo === 2) {
+        // Hit 3: SHORYU UPPERCUT! Skyward rising golden-spark dragon punch!
+        const rise = Math.max(0, strike) * 34;
+        const ux = 22 + rise * 0.45;
+        const uy = -56 + bob - rise * 1.15;
+        this.drawArticulatedArm(ctx, -12, -62 + bob, -16, -48 + bob, -6, -44 + bob, '#9d3b7d', '#9d3b7d', 5.8, 5.2);
+        drawArmoredGauntlet(-4, -44 + bob, 0.35, true);
+        this.drawArticulatedArm(ctx, 14, -62 + bob, 18 + rise * 0.2, -56 + bob - rise * 0.45, ux, uy, '#9d3b7d', '#9d3b7d', 6.4, 5.6);
+        drawArmoredGauntlet(ux + 2, uy - 4, -Math.PI * 0.44, false);
+        if (strike > 0.15) {
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(ux + 2, uy - 6, 18, -Math.PI * 0.85, -Math.PI * 0.15);
+          ctx.stroke();
+        }
       } else {
+        // Hit 4: GAUNTLET QUAKE — Two-Handed Overhead Double-Slam!
         const arcP = animP < 0.35 ? -1 + (animP / 0.35) : 1;
         const reach = Math.max(0, strike) * 34;
         const smashY = animP < 0.32 ? (-88 + bob) : (-88 + bob + Math.min(1, (animP - 0.32) / 0.28) * 52);
@@ -5258,12 +5297,37 @@ class PlayerHero {
         this.drawArticulatedArm(ctx, 10, -46 + bob, 14 + lash * 0.18, -40 + bob, hx, hy, '#d8b4fe', '#d8b4fe', 8.5, 7, '#d8b4fe', 5);
         const sweepY = -12 + bob - animP * 44;
         drawQuartzWhip(hx, hy, hx + 16 + lash * 0.3, -10 + bob, hx + 30 + lash * 0.7, sweepY + 12, 36 + lash * 1.15, sweepY, 1.0);
-      } else {
-        // Hit 3: Right Whip of Dual-Whip Twin X-Cleave (Slashes from low-to-high crossing Left Whip!)
+      } else if (combo === 2) {
+        // Hit 3: Dual-Whip Twin X-Cleave!
         const hx = 20 + lash * 0.4;
         const hy = -42 + bob;
         this.drawArticulatedArm(ctx, 10, -48 + bob, 15 + lash * 0.2, -42 + bob, hx, hy, '#d8b4fe', '#d8b4fe', 8.5, 7, '#d8b4fe', 5);
         drawQuartzWhip(hx, hy, 32 + lash * 0.65, -14 + bob, 48 + lash * 0.9, -58 + bob, 60 + lash * 1.18, -64 + bob, 1.05);
+      } else if (combo === 3) {
+        // Hit 4: CARTWHEEL HEEL KICK! High-arcing acrobatic flip-kick + trailing violet whip crescent!
+        const kick = Math.max(0, strike);
+        this.drawArticulatedArm(ctx, -8, -46 + bob, -18, -32 + bob, -14, -18 + bob, '#d8b4fe', '#d8b4fe', 8, 6.8, '#d8b4fe', 4.6);
+        this.drawArticulatedArm(ctx, 10, -48 + bob, 18, -60 + bob, 10, -68 + bob, '#d8b4fe', '#d8b4fe', 8, 6.8, '#d8b4fe', 4.6);
+        // Extended high-kick boot arc!
+        ctx.save();
+        ctx.translate(6, -34 + bob);
+        ctx.rotate(-1.25 + kick * 1.15);
+        this.drawCelTaperedLimb(ctx, 0, 0, 26, -6, 6.2, 4.5, '#1e1b4b', '#0f172a', 1);
+        this.drawCelBoot(ctx, 28, -5, 11, 6.4, '#f8fafc', '#e2e8f0', '#94a3b8');
+        ctx.restore();
+        this.drawCrescentSlash(ctx, 22, -40 + bob, 36 + kick * 14, -1.5, 0.9, 'rgba(168, 85, 247, 0.45)', '#e879f9', '#ffffff', 12);
+      } else {
+        // Hit 5: WHIP CYCLONE FINISHER — 360° Twin Swirling Spiked Whip Vortex!
+        const spin = animP * Math.PI * 3.5;
+        const hx = 18 + Math.cos(spin) * 12;
+        const hy = -44 + bob + Math.sin(spin) * 8;
+        this.drawArticulatedArm(ctx, 10, -48 + bob, 16, -46 + bob, hx, hy, '#d8b4fe', '#d8b4fe', 8.5, 7, '#d8b4fe', 5);
+        drawQuartzWhip(hx, hy, 44 + lash * 0.5, -70 + bob, 66 + lash * 0.8, -14 + bob, 24 + Math.cos(spin) * 48, -40 + bob + Math.sin(spin) * 28, 1.1);
+        ctx.strokeStyle = '#f0abfc';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.ellipse(24, -40 + bob, 52, 22, 0, spin, spin + Math.PI * 1.45);
+        ctx.stroke();
       }
     } else {
       // Idle / Walking Ready Spiked Whip with continuous motion
@@ -6523,16 +6587,23 @@ class PlayerHero {
       ctx.stroke();
       this.drawMiniStar(ctx, 0, -98 + bob, 8.5);
     } else if (isThrow) {
-      const throwReach = Math.max(0, strike) * 26;
+      // Surging Hydro-Fist Launch Pose with pressurized water vortex sleeve!
+      const throwReach = Math.max(0, strike) * 28;
       const hx = 20 + throwReach;
       const hy = -54 + bob;
+      this.drawArticulatedArm(ctx, -6, -56 + bob, -14, -48 + bob, -18, -42 + bob, skinShade, skinShade, 4.4, 3.8, skinShade, 3.2);
       this.drawArticulatedArm(ctx, 7, -56 + bob, 13 + throwReach * 0.45, -55 + bob, hx, hy, skin, skin, 4.8, 4.2, '#bae6fd', 4);
-      ctx.fillStyle = 'rgba(14, 165, 233, 0.85)';
-      ctx.strokeStyle = '#e0f2fe';
+      ctx.fillStyle = 'rgba(14, 165, 233, 0.88)';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(hx + 10, hy, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#bae6fd';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(hx + 8, hy, 13, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.ellipse(hx + 2, hy, 6, 18, 0, 0, Math.PI * 2);
       ctx.stroke();
     } else if (isPunch) {
       const reach = Math.max(0, strike) * 30;
@@ -6551,7 +6622,22 @@ class PlayerHero {
         ctx.arc(28 + reach * 0.5, -64 + bob - lift, 15, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+      } else if (combo === 2) {
+        // Hit 3: RISING WATER GEYSER! Twin uplifted hydro-summon arms erupting a vertical spire!
+        const surge = Math.max(0, strike);
+        this.drawArticulatedArm(ctx, -6, -56 + bob, -12, -68 + bob, -6, -80 + bob - surge * 8, skin, skin, 4.6, 4.0, '#bae6fd', 3.8);
+        this.drawArticulatedArm(ctx, 7, -56 + bob, 14, -68 + bob, 12, -80 + bob - surge * 8, skin, skin, 4.8, 4.2, '#bae6fd', 3.8);
+        const gh = 34 + surge * 58;
+        ctx.fillStyle = 'rgba(14, 165, 233, 0.78)';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(28, 0); ctx.lineTo(38, -gh); ctx.lineTo(52, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
       } else {
+        // Hit 4: OCEAN DRAGON LASH! Twin coiled sea-serpent tendrils!
         this.drawArticulatedArm(ctx, -6, -56 + bob, 6, -62 + bob, 18 + reach * 0.4, -58 + bob, skin, skin, 4.6, 4.0);
         this.drawArticulatedArm(ctx, 7, -56 + bob, 14, -48 + bob, 22 + reach * 0.45, -44 + bob, skin, skin, 4.8, 4.2);
         ctx.strokeStyle = 'rgba(14, 165, 233, 0.92)';
@@ -6828,12 +6914,21 @@ class PlayerHero {
         shieldX = 10 + reach * 0.4;
         shieldY = -42 + bob;
       }
+    } else if (isThrow) {
+      // Dedicated Rose Shield-Throw Discus Follow-Through Pose!
+      const hurl = Math.max(0, strike) * 30;
+      shieldX = 10 + hurl;
+      shieldY = -54 + bob;
+      swordX = -12 - hurl * 0.25;
+      swordY = -44 + bob;
+      swordAngle = -0.65;
     } else if (isHeal) {
-      swordX = 20;
-      swordY = -54 + bob;
-      swordAngle = 0.15;
-      shieldX = -20;
-      shieldY = -52 + bob;
+      // Radiant Sanctuary Healing Pose — arms lifted gracefully with petal aura!
+      swordX = 22;
+      swordY = -70 + bob;
+      swordAngle = -0.35;
+      shieldX = -22;
+      shieldY = -68 + bob;
     }
 
     // Rear Shield Arm + Rose Quartz's Defensive Shield (drawn cleanly at left hip!)
@@ -7217,18 +7312,25 @@ class PlayerHero {
         this.drawArticulatedArm(ctx, -6, -54 + bob, 6, -51 + bob, swordX - 3, swordY + 2, '#14b8a6', skinMain, 6.2, 5.0);
         this.drawArticulatedArm(ctx, 9, -54 + bob, 14, -52 + bob, swordX, swordY, '#2dd4bf', skinMain, 6.6, 5.4, skinMain, 4.0);
       } else if (combo === 2) {
-        // Hit 3: Acrobatic Vaulting Crescent Slash!
+        // Hit 3: Spinning Horizontal Iaido Draw-Cut!
+        const reach = Math.max(0, strike) * 30;
+        swordX = 20 + reach;
+        swordY = -46 + bob;
+        swordAngle = 1.65 - Math.min(1, animP * 1.4) * 0.45;
+        this.drawArticulatedArm(ctx, 9, -54 + bob, 16 + reach * 0.4, -50 + bob, swordX, swordY, '#2dd4bf', skinMain, 6.6, 5.4, skinMain, 4.0);
+      } else if (combo === 3) {
+        // Hit 4: Acrobatic Vaulting Crescent Slash!
         const reach = Math.max(0, strike) * 32;
         swordX = 19 + reach;
-        swordY = -54 + bob - Math.sin(animP * Math.PI) * 14;
-        swordAngle = -1.1 + animP * 3.4;
+        swordY = -56 + bob - Math.sin(animP * Math.PI) * 16;
+        swordAngle = -1.2 + animP * 3.6;
         this.drawArticulatedArm(ctx, 9, -54 + bob, 15, -53 + bob, swordX, swordY, '#2dd4bf', skinMain, 6.6, 5.4, skinMain, 4.0);
       } else {
-        // Hit 4: Two-Handed Helm-Splitter Overhead Cleave!
-        const reach = Math.max(0, strike) * 34;
+        // Hit 5 (Finisher): Two-Handed Helm-Splitter Overhead Cleave!
+        const reach = Math.max(0, strike) * 36;
         swordX = 20 + reach;
-        swordY = animP < 0.34 ? (-66 + bob) : (-42 + bob);
-        swordAngle = -0.65 + Math.min(1, animP * 1.35) * 2.85;
+        swordY = animP < 0.34 ? (-68 + bob) : (-40 + bob);
+        swordAngle = -0.7 + Math.min(1, animP * 1.35) * 2.95;
         this.drawArticulatedArm(ctx, -6, -54 + bob, 6, swordY - 6, swordX - 2, swordY, '#14b8a6', skinMain, 6.2, 5.0);
         this.drawArticulatedArm(ctx, 9, -54 + bob, 14, swordY - 4, swordX, swordY, '#2dd4bf', skinMain, 6.6, 5.4, skinMain, 4.0);
       }
@@ -7626,24 +7728,19 @@ class PlayerHero {
         this.drawArticulatedArm(ctx, 16, -66 + bob, 24 + ram, -62 + bob, 16 + ram, -48 + bob, '#f59e42', '#b91c1c', 14, 11.5, '#ea580c', 9.5);
         ctx.fillStyle = 'rgba(249, 115, 22, 0.45)';
         ctx.beginPath(); ctx.arc(26 + ram, -60 + bob, 16, -Math.PI * 0.5, Math.PI * 0.5); ctx.fill();
-      } else if (combo === 2) {
-        // Hit 3: Horned Crash-Helmet Uppercut!
-        const reach = Math.max(0, strike) * 30;
-        const fy = -64 + bob - reach * 0.9;
-        this.drawArticulatedArm(ctx, 16, -66 + bob, 20 + reach * 0.3, -62 + bob - reach * 0.4, 24 + reach * 0.5, fy, '#f59e42', '#b91c1c', 13, 11.5, '#ea580c', 10.5);
-        // Flash of Crash Helmet horn on uppercut!
-        ctx.fillStyle = 'rgba(249, 115, 22, 0.88)';
-        ctx.strokeStyle = '#fef08a';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath(); ctx.moveTo(8, -104 + bob); ctx.lineTo(30, -112 + bob); ctx.lineTo(24, -92 + bob); ctx.closePath(); ctx.fill(); ctx.stroke();
       } else {
-        // Hit 4: SEISMIC HELMET CRASH — Two-Handed Overhead Meteor Double-Slam!
+        // Hit 3 (Finisher): SEISMIC HELMET CRASH — Overhead Meteor Double-Slam + Blazing Crash Helmet Horn!
         const reach = Math.max(0, strike) * 34;
         const sy = animP < 0.32 ? (-104 + bob) : (-104 + bob + Math.min(1, (animP - 0.32) / 0.30) * 72);
         this.drawArticulatedArm(ctx, -14, -68 + bob, 2 + reach * 0.4, sy - 8, 18 + reach, sy, '#f59e42', '#b91c1c', 12.5, 11, '#ea580c', 10);
         this.drawArticulatedArm(ctx, 16, -68 + bob, 12 + reach * 0.45, sy - 6, 26 + reach, sy + 2, '#f59e42', '#b91c1c', 13.5, 12, '#ea580c', 11);
+        // Blazing Crash Helmet horn crest during finisher smash!
+        ctx.fillStyle = 'rgba(249, 115, 22, 0.9)';
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(8, -104 + bob); ctx.lineTo(36, -110 + bob); ctx.lineTo(26, -90 + bob); ctx.closePath(); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#fde047';
-        this.drawDiamondInsignia(ctx, 28 + reach, sy + 2, 10);
+        this.drawDiamondInsignia(ctx, 28 + reach, sy + 2, 11);
       }
     } else {
       // Idle Muscular Tiger-Striped Right Arm w/ subtle teal scar + continuous sway
@@ -8316,25 +8413,30 @@ class PlayerHero {
 
       ctx.restore();
 
-      // 3-Second Luminous Gem Reformation Silhouette & Light Beam (taking form again!)
+      // 3-Second Luminous Gem Reformation Silhouette & Zero-Alloc Light Beam
       if (this.reviveTimer > 0 && this.isReforming) {
         const p = Math.max(0, Math.min(1, this.reformProgress || 0));
         ctx.save();
         const beamW = 36 + p * 18;
-        const beamGrad = ctx.createLinearGradient(0, gemY - 68, 0, gemY + 34);
-        beamGrad.addColorStop(0, 'rgba(255,255,255,0)');
-        beamGrad.addColorStop(0.5, gemInfo.color);
-        beamGrad.addColorStop(1, 'rgba(255,255,255,0.85)');
-        ctx.globalAlpha = 0.35 + p * 0.45;
-        ctx.fillStyle = beamGrad;
+        ctx.globalAlpha = 0.25 + p * 0.35;
+        ctx.fillStyle = gemInfo.color;
         ctx.fillRect(this.x - beamW / 2, gemY - 66, beamW, 100);
-
-        // Glowing hard-light body silhouette materializing around the floating gem
-        const s = 0.45 + p * 0.55;
-        ctx.globalAlpha = 0.45 + p * 0.52;
+        ctx.globalAlpha = 0.45 + p * 0.4;
         ctx.fillStyle = '#ffffff';
-        ctx.shadowColor = gemInfo.color;
-        ctx.shadowBlur = 16;
+        ctx.fillRect(this.x - beamW * 0.24, gemY - 66, beamW * 0.48, 100);
+
+        // Glowing hard-light body silhouette materializing around the floating gem (zero shadowBlur!)
+        const s = 0.45 + p * 0.55;
+        ctx.globalAlpha = 0.35 + p * 0.35;
+        ctx.fillStyle = gemInfo.color;
+        ctx.beginPath();
+        ctx.ellipse(this.x, gemY + 4, 20 * s, 35 * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(this.x, gemY - 32 * s, 16.5 * s, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.55 + p * 0.42;
+        ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.ellipse(this.x, gemY + 4, 15 * s, 30 * s, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -8422,17 +8524,54 @@ class PlayerHero {
           }
         }
       } else if (this.actionType === 'throw') {
-        const bowBackstep = (fusion.id === 'opal') ? -14 * posStrike : 22 * strike;
-        actionLunge = bowBackstep;
-        actionTorsoTilt = (fusion.id === 'opal') ? -posStrike * 0.09 : strike * 0.14;
-        actionScaleX = 1 + posStrike * 0.05;
-        actionScaleY = 1 - posStrike * 0.03;
+        // Distinct per-fusion K Special body kinematics!
+        if (fusion.id === 'opal') {
+          actionLunge = -16 * posStrike; actionLiftY = -posStrike * 10; actionTorsoTilt = -posStrike * 0.12;
+        } else if (fusion.id === 'stevonnie') {
+          actionLunge = 32 * posStrike; actionLiftY = -Math.sin(animP * Math.PI) * 24; actionTorsoTilt = 0.24 * posStrike;
+        } else if (fusion.id === 'sardonyx') {
+          actionLunge = 34 * posStrike; actionTorsoTilt = 0.22 * posStrike; actionScaleX = 1 + posStrike * 0.12; actionScaleY = 1 - posStrike * 0.06;
+        } else if (fusion.id === 'rainbow2') {
+          actionLunge = 18 * posStrike; actionLiftY = -Math.sin(animP * Math.PI) * 28; actionTorsoTilt = -0.14 * posStrike;
+        } else if (fusion.id === 'malachite' || fusion.id === 'sugilite') {
+          actionLunge = 28 * strike; actionLiftY = posStrike * 6; actionTorsoTilt = 0.22 * strike; actionScaleX = 1 + posStrike * 0.08;
+        } else {
+          actionLunge = 24 * strike; actionTorsoTilt = strike * 0.16; actionScaleX = 1 + posStrike * 0.06; actionScaleY = 1 - posStrike * 0.04;
+        }
       } else if (this.actionType === 'skill') {
+        // Distinct per-fusion L Skill & Hyper choreography!
         const pulse = Math.sin(animP * Math.PI);
-        actionLiftY = -pulse * 18;
-        actionTorsoTilt = -pulse * 0.12;
-        actionScaleX = 1 - pulse * 0.04;
-        actionScaleY = 1 + pulse * 0.07;
+        if (fusion.id === 'sunstone' || fusion.id === 'sugilite') {
+          // Soaring meteor leap -> crushing ground slam!
+          if (animP < 0.42) {
+            const p = animP / 0.42;
+            actionLiftY = -36 * Math.sin(p * Math.PI * 0.5);
+            actionTorsoTilt = -0.18 * p;
+            actionScaleY = 1 + 0.10 * p;
+          } else {
+            const p = (animP - 0.42) / 0.58;
+            const sm = Math.sin(p * Math.PI);
+            actionLiftY = 10 * sm;
+            actionTorsoTilt = 0.26 * sm;
+            actionScaleX = 1 + 0.12 * sm;
+            actionScaleY = 1 - 0.08 * sm;
+          }
+        } else if (fusion.id === 'opal') {
+          // Serene levitating sky-aim volley!
+          actionLiftY = -pulse * 26; actionTorsoTilt = -pulse * 0.22; actionScaleY = 1 + pulse * 0.08;
+        } else if (fusion.id === 'sardonyx' || fusion.id === 'rainbowClassic') {
+          // Theatrical pirouette-spotlight lift!
+          actionLiftY = -pulse * 24;
+          actionScaleX = 1 - Math.abs(Math.sin(animP * Math.PI * 2)) * 0.28;
+          actionScaleY = 1 + pulse * 0.09;
+        } else if (fusion.id === 'smoky') {
+          // Whirlwind yo-yo cyclone torque!
+          actionLiftY = -pulse * 14;
+          actionTorsoTilt = Math.sin(animP * Math.PI * 4) * 0.18;
+          actionScaleX = 1 + pulse * 0.08;
+        } else {
+          actionLiftY = -pulse * 20; actionTorsoTilt = -pulse * 0.14; actionScaleX = 1 - pulse * 0.04; actionScaleY = 1 + pulse * 0.08;
+        }
       }
     }
 
@@ -8483,15 +8622,13 @@ class PlayerHero {
       ctx.restore();
     }
 
-    // 1. Luminous Grand Rainbow / Prism Fusion Aura + Fusion Overdrive Halo + Crisp Fusion Rim Glow
+    // 1. Luminous Grand Rainbow / Prism Fusion Aura + Zero-Alloc Cel Rim Halo
     this.drawFusionAura(ctx, fusion, bob);
     ctx.save();
-    const fRim = ctx.createRadialGradient(0, -50 + bob, 8, 0, -50 + bob, 56);
-    fRim.addColorStop(0, (fusion.glowColor || fusion.color || '#f472b6') + '40');
-    fRim.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = fRim;
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = fusion.glowColor || fusion.color || '#f472b6';
     ctx.beginPath();
-    ctx.arc(0, -50 + bob, 56, 0, Math.PI * 2);
+    ctx.arc(0, -50 + bob, 48, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
@@ -9025,15 +9162,18 @@ class PlayerHero {
       ctx.restore();
     };
 
-    const yo1x = -29 - swB;
-    const yo1y = -55 + bob + Math.sin(mSmoky.t * 4) * 3;
-    this.drawArticulatedArm(ctx, -14, -56 + bob, -22 - swB * 0.4, -63 + bob, yo1x, yo1y, '#18181b', '#8b797d', 7.4, 5.8, '#8b797d', 4.3);
-    drawCelYoyo(yo1x, yo1y, 9.2, spinRot * 1.2);
+    const isSmokyCyclone = (actionType === 'skill');
+    const isSmokyBarrage = (actionType === 'throw');
+    const rearWhip = isSmokyCyclone ? (Math.sin(animP * Math.PI * 5) * 22) : (isSmokyBarrage ? strike * 26 : 0);
+    const yo1x = -29 - swB + rearWhip;
+    const yo1y = -55 + bob + Math.sin(mSmoky.t * 4) * 3 - (isSmokyCyclone ? 14 : 0);
+    this.drawArticulatedArm(ctx, -14, -56 + bob, -22 - swB * 0.4 + rearWhip * 0.4, -63 + bob, yo1x, yo1y, '#18181b', '#8b797d', 7.4, 5.8, '#8b797d', 4.3);
+    drawCelYoyo(yo1x, yo1y, 9.6, spinRot * (isSmokyCyclone ? 2.8 : 1.2));
 
-    const yo2x = -24 + swF * 0.8;
+    const yo2x = -24 + swF * 0.8 + (isSmokyBarrage ? strike * 32 : -rearWhip * 0.7);
     const yo2y = -31 + bob + Math.cos(mSmoky.t * 4.4) * 3.5;
-    this.drawArticulatedArm(ctx, -14, -51 + bob, -20 + swF * 0.4, -43 + bob, yo2x, yo2y, '#18181b', '#8b797d', 7.0, 5.4, '#8b797d', 4.1);
-    drawCelYoyo(yo2x, yo2y, 9.6, -spinRot);
+    this.drawArticulatedArm(ctx, -14, -51 + bob, -20 + swF * 0.4 + rearWhip * 0.3, -43 + bob, yo2x, yo2y, '#18181b', '#8b797d', 7.0, 5.4, '#8b797d', 4.1);
+    drawCelYoyo(yo2x, yo2y, 10.0, -spinRot * (isSmokyCyclone ? 2.6 : 1.0));
 
     // Front Primary Brown Star Yo-Yo Whip with glowing braided cord
     const yoyoReach = 34 + strike * 42;
@@ -9182,15 +9322,18 @@ class PlayerHero {
     ctx.ellipse(1, -93.5 + bob, 5.5, 1.9, -0.2, 0, Math.PI * 2);
     ctx.fill();
 
-    // 5. Arms + Gold Cufflinks + Rainbow Parasol that Morphs into a Rainbow Star Blaster during Attacks!
+    // 5. Arms + Gold Cufflinks + Rainbow Parasol (Floats wide on K Rocket, Tightens into Prism Cannon on L!)
     const mR2 = this.getCharacterMotionState();
     const swB2 = mR2.armSwingB * 10;
     const swF2 = mR2.armSwingF * 10;
-    this.drawArticulatedArm(ctx, -10.5, -59 + bob, -17 - swB2 * 0.4, -64 + bob, -21 - swB2, -54 + bob + swB2 * 0.3, '#0d9488', '#fce7f3', 5.8, 4.6, '#fce7f3', 3.7);
+    const isRocketFloat = (actionType === 'throw');
+    const isCannonBlast = (actionType === 'skill');
+    const isShooting = (actionType === 'punch' || isRocketFloat || isCannonBlast);
+    const rearFlourish = isShooting ? Math.max(0, strike) * 14 : 0;
+    this.drawArticulatedArm(ctx, -10.5, -59 + bob, -18 - swB2 * 0.4 - rearFlourish * 0.4, -66 + bob - rearFlourish * 0.5, -24 - swB2 - rearFlourish, -56 + bob + swB2 * 0.3 - rearFlourish, '#0d9488', '#fce7f3', 5.8, 4.6, '#fce7f3', 3.7);
 
-    const isShooting = (actionType === 'punch' || actionType === 'throw' || actionType === 'skill');
-    const handX = 13 + strike * 17 + swF2 * 0.45;
-    const handY = -49 + bob - strike * 5 + swF2 * 0.3;
+    const handX = 13 + strike * 18 + swF2 * 0.45;
+    const handY = -49 + bob - strike * 5 + (isRocketFloat ? -12 : 0) + swF2 * 0.3;
     this.drawArticulatedArm(ctx, 10.5, -59 + bob, 13.5 + strike * 8 + swF2 * 0.2, -52 + bob, handX, handY, '#2dd4bf', '#fce7f3', 6.2, 5.0, '#fce7f3', 4.0);
     // Gold blazer cufflink glint
     ctx.fillStyle = '#fde047';
@@ -9198,7 +9341,7 @@ class PlayerHero {
 
     ctx.save();
     ctx.translate(handX, handY);
-    const angle = isShooting ? (Math.PI * 0.44 + strike * 0.14) : (0.52 + mR2.armSwingF * 0.14);
+    const angle = isRocketFloat ? (0.12 + strike * 0.1) : (isShooting ? (Math.PI * 0.46 + strike * 0.14) : (0.52 + mR2.armSwingF * 0.14));
     ctx.rotate(angle);
     // Pearl-white shaft + magenta curved crook handle + golden star finial
     ctx.fillStyle = '#f1f5f9';
@@ -9209,8 +9352,8 @@ class PlayerHero {
     ctx.beginPath(); ctx.arc(-4, 12, 5, 0, Math.PI); ctx.stroke();
 
     const colors = ['#f43f5e', '#fb923c', '#facc15', '#4ade80', '#38bdf8', '#a855f7'];
-    const openSpread = isShooting ? 0.20 : 0.35; // Parasol tightens into cannon cone when firing!
-    const rimR = isShooting ? 28 : 24;
+    const openSpread = isRocketFloat ? 0.42 : (isShooting ? 0.18 : 0.35);
+    const rimR = isRocketFloat ? 30 : (isShooting ? 28 : 24);
     for (let c = 0; c < colors.length; c++) {
       ctx.fillStyle = colors[c];
       const a0 = -Math.PI * 0.5 - (colors.length * openSpread) * 0.5 + c * openSpread;
@@ -9293,17 +9436,22 @@ class PlayerHero {
     ctx.fillStyle = '#ffd166';
     this.drawMiniStar(ctx, 1, -51 + bob, 8.8);
 
-    // 3. FOUR ARTICULATED ARMS (2 Thin Lower Burgundy-Gloved Arms + 2 Massive Pink-Varsity Boxing Arms!)
+    // 3. FOUR ARTICULATED ARMS (ALL 4 arms animate on J/K/L attacks!)
     const mSun = this.getCharacterMotionState();
     const sSwF = mSun.armSwingF * 13;
     const sSwB = mSun.armSwingB * 13;
-    // Lower thin orange arms with burgundy fingerless gloves
-    this.drawArticulatedArm(ctx, -15, -45 + bob, -23 - sSwB * 0.4, -40 + bob, -26 - sSwB, -30 + bob + sSwB * 0.3, '#ea580c', '#881337', 5.2, 4.4, '#881337', 4.6);
-    this.drawArticulatedArm(ctx, 15, -45 + bob, 22 + sSwF * 0.3, -40 + bob, 26 + sSwF, -30 + bob - sSwF * 0.3, '#f97316', '#881337', 5.2, 4.4, '#881337', 4.6);
-    // Massive Pink Varsity upper punching arms
-    const rearGx = -28 - sSwB * 0.7;
-    const rearGy = -80 + bob + Math.abs(sSwB) * 0.3;
-    this.drawArticulatedArm(ctx, -16, -61 + bob, -26 - sSwB * 0.3, -68 + bob, rearGx, rearGy, '#ec4899', '#ec4899', 11.4, 9.2, '#f97316', 7.6);
+    const isSunSkill = (actionType === 'skill');
+    const isSunAtk = (actionType === 'punch' || actionType === 'throw' || isSunSkill);
+    const sunCombo = this.attackCombo || 0;
+    const lowerKick = isSunAtk ? strike * 16 : 0;
+    // Lower thin orange arms with burgundy fingerless gloves pump dynamically on attack!
+    this.drawArticulatedArm(ctx, -15, -45 + bob, -23 - sSwB * 0.4, -40 + bob - lowerKick * 0.3, -26 - sSwB - lowerKick * 0.5, -30 + bob + sSwB * 0.3 - lowerKick * 0.5, '#ea580c', '#881337', 5.2, 4.4, '#881337', 4.6);
+    this.drawArticulatedArm(ctx, 15, -45 + bob, 22 + sSwF * 0.3 + lowerKick * 0.4, -40 + bob, 26 + sSwF + lowerKick, -30 + bob - sSwF * 0.3 - lowerKick * 0.3, '#f97316', '#881337', 5.2, 4.4, '#881337', 4.6);
+    // Massive Pink Varsity upper punching arms (alternating uppercuts + dual dive-slam on L!)
+    const rearPunch = (isSunAtk && (sunCombo % 2 === 1 || isSunSkill)) ? strike * 38 : 0;
+    const rearGx = isSunSkill ? (12 + rearPunch * 0.7) : (-28 - sSwB * 0.7 + rearPunch * 1.3);
+    const rearGy = isSunSkill ? (-76 + bob + Math.max(0, strike) * 52) : (-80 + bob + Math.abs(sSwB) * 0.3 + rearPunch * 0.3);
+    this.drawArticulatedArm(ctx, -16, -61 + bob, -26 - sSwB * 0.3 + rearPunch * 0.5, -68 + bob, rearGx, rearGy, '#ec4899', '#ec4899', 11.4, 9.2, '#f97316', 7.6);
     // Rear Suction-Cup Gauntlet Detail & Solar Rim
     ctx.save();
     ctx.translate(rearGx, rearGy);
@@ -9318,9 +9466,9 @@ class PlayerHero {
     ctx.beginPath(); ctx.arc(0, -8, 6.2, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
     ctx.restore();
 
-    const reach = strike * 42;
-    const fx = 24 + reach + sSwF * 0.65;
-    const fy = -54 + bob - strike * 7 + sSwF * 0.35;
+    const reach = strike * 44;
+    const fx = isSunSkill ? (20 + reach * 0.65) : (24 + reach + sSwF * 0.65);
+    const fy = isSunSkill ? (-72 + bob + Math.max(0, strike) * 56) : (-54 + bob - strike * 9 + sSwF * 0.35);
     this.drawArticulatedArm(ctx, 16, -61 + bob, 20 + reach * 0.45 + sSwF * 0.3, -57 + bob, fx, fy, '#ec4899', '#ec4899', 12, 9.6, '#ea580c', 8.5);
 
     // Crisp Double-Striped Varsity Cuff
@@ -9509,17 +9657,19 @@ class PlayerHero {
     ctx.fillStyle = '#f3e8ff';
     this.drawMiniStar(ctx, -0.5, -60.5 + bob, 2.3);
 
-    // 4. FOUR STRIPE-BANDED MUSCULAR ARMS
+    // 4. FOUR STRIPE-BANDED MUSCULAR ARMS (All 4 arms slam/thrash on J/K/L!)
     const mSug = this.getCharacterMotionState();
     const ugB = mSug.armSwingB * 13;
     const ugF = mSug.armSwingF * 13;
-    this.drawArticulatedArm(ctx, -20, -73 + bob, -32 - ugB * 0.4, -87 + bob, -34 - ugB, -104 + bob + ugB * 0.25, '#3b0764', '#7e22ce', 11, 9, '#6b21a8', 7);
-    this.drawArticulatedArm(ctx, -18, -54 + bob, -28 + ugB * 0.3, -51 + bob, -24 + ugB * 0.6, -35 + bob, '#3b0764', '#7e22ce', 10, 8.2, '#6b21a8', 7);
-    this.drawArticulatedArm(ctx, 19, -73 + bob, 31 + ugF * 0.4, -85 + bob, 33 + ugF, -101 + bob - ugF * 0.25, '#4c1d95', '#7e22ce', 11, 9, '#6b21a8', 7);
+    const isSugSlam = (actionType === 'skill' || actionType === 'throw' || (actionType === 'punch' && (this.attackCombo || 0) >= 2));
+    const slamDrop = isSugSlam ? Math.max(0, strike) * 58 : (strike * 18);
+    this.drawArticulatedArm(ctx, -20, -73 + bob, -26 - ugB * 0.4 + slamDrop * 0.45, -87 + bob + slamDrop * 0.45, -24 - ugB + slamDrop * 0.85, -104 + bob + ugB * 0.25 + slamDrop, '#3b0764', '#7e22ce', 11, 9, '#6b21a8', 7);
+    this.drawArticulatedArm(ctx, -18, -54 + bob, -26 + ugB * 0.3 + strike * 10, -51 + bob, -20 + ugB * 0.6 + strike * 22, -35 + bob - strike * 10, '#3b0764', '#7e22ce', 10, 8.2, '#6b21a8', 7);
+    this.drawArticulatedArm(ctx, 19, -73 + bob, 31 + ugF * 0.4 + slamDrop * 0.25, -85 + bob + slamDrop * 0.4, 34 + ugF + slamDrop * 0.45, -101 + bob - ugF * 0.25 + slamDrop, '#4c1d95', '#7e22ce', 11, 9, '#6b21a8', 7);
 
-    const handX = 22 + strike * 16 + ugF * 0.55;
-    const handY = -48 + bob - strike * 6 + ugF * 0.35;
-    this.drawArticulatedArm(ctx, 18, -54 + bob, 22 + strike * 8 + ugF * 0.25, -51 + bob, handX, handY, '#4c1d95', '#7e22ce', 11, 9, '#6b21a8', 7.5);
+    const handX = 22 + strike * 22 + ugF * 0.55;
+    const handY = -48 + bob - strike * 8 + (actionType === 'skill' ? Math.max(0, strike) * 26 : 0) + ugF * 0.35;
+    this.drawArticulatedArm(ctx, 18, -54 + bob, 22 + strike * 10 + ugF * 0.25, -51 + bob, handX, handY, '#4c1d95', '#7e22ce', 11, 9, '#6b21a8', 7.5);
     // Banded plum wrist cuffs on front arms
     ctx.fillStyle = '#9333ea';
     ctx.beginPath(); ctx.ellipse(handX - 5, handY - 3, 4.2, 6.2, 0.3, 0, Math.PI * 2); ctx.fill();
@@ -9748,21 +9898,27 @@ class PlayerHero {
     ctx.moveTo(4, -89.5 + bob); ctx.lineTo(10.5, -92.5 + bob); ctx.lineTo(8, -84.5 + bob); ctx.closePath();
     ctx.fill();
 
-    // 5. FOUR CRIMSON ARMS w/ White Tuxedo Cuffs + Double-Garnet-Fist Star War Hammer
+    // 5. FOUR CRIMSON ARMS w/ White Tuxedo Cuffs + Theatrical Showbiz War Hammer / Drill Spin!
     const mSar = this.getCharacterMotionState();
     const sB = mSar.armSwingB * 10;
     const sF = mSar.armSwingF * 10;
-    this.drawArticulatedArm(ctx, -14, -74 + bob, -24 - sB * 0.4, -82 + bob, -28 - sB, -96 + bob + sB * 0.3, '#0f172a', '#ffffff', 6, 4.8, '#be123c', 4);
-    this.drawArticulatedArm(ctx, 14, -74 + bob, 22 + sF * 0.4, -84 + bob, 26 + sF, -98 + bob - sF * 0.3, '#0f172a', '#ffffff', 6, 4.8, '#be123c', 4);
+    const isSarDrill = (actionType === 'throw');
+    const isSarShow = (actionType === 'skill');
+    const flourishLift = isSarShow ? Math.sin(animP * Math.PI) * 18 : (strike * 8);
+    this.drawArticulatedArm(ctx, -14, -74 + bob, -24 - sB * 0.4, -82 + bob - flourishLift * 0.5, -28 - sB - flourishLift * 0.3, -96 + bob + sB * 0.3 - flourishLift, '#0f172a', '#ffffff', 6, 4.8, '#be123c', 4);
+    this.drawArticulatedArm(ctx, 14, -74 + bob, 22 + sF * 0.4, -84 + bob - flourishLift * 0.5, 26 + sF + flourishLift * 0.3, -98 + bob - sF * 0.3 - flourishLift, '#0f172a', '#ffffff', 6, 4.8, '#be123c', 4);
 
-    const handX = 16 + strike * 15 + sF * 0.5;
+    const handX = 16 + (isSarDrill ? strike * 26 : strike * 16) + sF * 0.5;
     const handY = -56 + bob - strike * 4 + sF * 0.3;
     this.drawArticulatedArm(ctx, -10, -56 + bob, 2, -54 + bob, handX - 4, handY, '#0f172a', '#ffffff', 5.8, 4.8, '#be123c', 3.9);
-    this.drawArticulatedArm(ctx, 12, -56 + bob, 16 + strike * 6, -52 + bob, handX + 4, handY, '#0f172a', '#ffffff', 6, 4.8, '#be123c', 4);
+    this.drawArticulatedArm(ctx, 12, -56 + bob, 16 + strike * 8, -52 + bob, handX + 4, handY, '#0f172a', '#ffffff', 6, 4.8, '#be123c', 4);
 
     ctx.save();
     ctx.translate(handX, handY);
-    ctx.rotate(strike * 1.3 + mSar.armSwingF * 0.14);
+    const hammerRot = isSarDrill
+      ? (Math.PI * 0.5 + Math.sin(animP * Math.PI * 10) * 0.14)
+      : (isSarShow ? (-0.35 + animP * Math.PI * 2) : (strike * 1.35 + mSar.armSwingF * 0.14));
+    ctx.rotate(hammerRot);
     this.drawCelTaperedLimb(ctx, 0, 26, 0, -48, 3.0, 2.6, '#f43f5e', '#881337', 1);
     // Garnet double-gauntlet mallet head + spinning showbiz energy core + top star crest
     ctx.fillStyle = 'rgba(253, 224, 71, 0.25)';
@@ -9916,23 +10072,25 @@ class PlayerHero {
     ctx.fill();
     ctx.stroke();
 
-    // 5. FOUR LILAC ARMS + Ornate Gold-Hilted Aqua/Periwinkle Greatbow (matches Opal.webp!)
+    // 5. FOUR LILAC ARMS + Ornate Gold-Hilted Aqua/Periwinkle Greatbow (Sky-Aim Volley on L!)
     const mOpal = this.getCharacterMotionState();
     const comboOpal = this.attackCombo || 0;
-    const isFiring = (actionType === 'punch' || actionType === 'throw' || actionType === 'skill');
-    const oPull = isFiring ? (comboOpal === 2 ? 4 : 7) : Math.sin(mOpal.t * 2.6) * 2.5;
-    const bowX = 25 + strike * 11 + oPull * 0.35;
-    const bowY = -58 + bob + (comboOpal === 2 && isFiring ? -8 : 0);
+    const isSkyRain = (actionType === 'skill');
+    const isFiring = (actionType === 'punch' || actionType === 'throw' || isSkyRain);
+    const oPull = isFiring ? (isSkyRain ? 12 : (comboOpal === 2 ? 4 : 8)) : Math.sin(mOpal.t * 2.6) * 2.5;
+    const bowX = isSkyRain ? (18 + strike * 8) : (25 + strike * 11 + oPull * 0.35);
+    const bowY = isSkyRain ? (-76 + bob - Math.sin(animP * Math.PI) * 10) : (-58 + bob + (comboOpal === 2 && isFiring ? -8 : 0));
     const drawPull = -10 - strike * 18 - oPull;
 
-    this.drawArticulatedArm(ctx, 10, -70 + bob, 19, -66 + bob, bowX, bowY - 12, '#2dd4bf', '#ddd6fe', 5.8, 4.6, '#ddd6fe', 3.7);
-    this.drawArticulatedArm(ctx, 10, -56 + bob, 17, -56 + bob, bowX, bowY + 12, '#2dd4bf', '#ddd6fe', 5.8, 4.6, '#ddd6fe', 3.7);
+    this.drawArticulatedArm(ctx, 10, -70 + bob, 19, -66 + bob - (isSkyRain ? 10 : 0), bowX, bowY - 12, '#2dd4bf', '#ddd6fe', 5.8, 4.6, '#ddd6fe', 3.7);
+    this.drawArticulatedArm(ctx, 10, -56 + bob, 17, -56 + bob - (isSkyRain ? 8 : 0), bowX, bowY + 12, '#2dd4bf', '#ddd6fe', 5.8, 4.6, '#ddd6fe', 3.7);
     this.drawArticulatedArm(ctx, -10, -70 + bob, -2, -62 + bob, bowX + drawPull, bowY - 2, '#0d9488', '#ddd6fe', 5.8, 4.6, '#ddd6fe', 3.7);
     this.drawArticulatedArm(ctx, -10, -56 + bob, -2, -56 + bob, bowX + drawPull, bowY + 2, '#0d9488', '#ddd6fe', 5.8, 4.6, '#ddd6fe', 3.7);
 
     ctx.save();
     ctx.translate(bowX, bowY);
-    if (isFiring && comboOpal === 2) ctx.rotate(-0.18);
+    if (isSkyRain) ctx.rotate(-0.78);
+    else if (isFiring && comboOpal === 2) ctx.rotate(-0.18);
     else if (isFiring && comboOpal === 1) ctx.rotate(0.10);
     // Angled aqua & periwinkle bow limbs + gold grip handle
     ctx.strokeStyle = '#6366f1';
@@ -10104,13 +10262,27 @@ class PlayerHero {
     ctx.fillStyle = '#fde047';
     this.drawDiamondInsignia(ctx, 1, -39 + bob, 8.0);
 
-    // 4. Hydro-Ice Clawed Thrashing Arms
+    // 4. Hydro-Ice Clawed Thrashing Arms (BOTH colossal arms thrash & slam on J/K/L!)
     const mMal = this.getCharacterMotionState();
     const malSwF = mMal.armSwingF * 14;
     const malSwB = mMal.armSwingB * 14;
-    const reach = strike * 30;
-    this.drawArticulatedArm(ctx, -18, -72 + bob, -30 - malSwB * 0.4, -68 + bob, -38 - malSwB, -50 + bob + malSwB * 0.35, '#2dd4bf', '#0f766e', 10, 8, '#0d9488', 7.5);
-    this.drawArticulatedArm(ctx, 18, -72 + bob, 26 + reach * 0.5 + malSwF * 0.4, -66 + bob, 34 + reach + malSwF, -48 + bob - strike * 6 + malSwF * 0.35, '#2dd4bf', '#0f766e', 10, 8, '#0d9488', 8);
+    const isMalSkill = (actionType === 'skill');
+    const isMalThrow = (actionType === 'throw');
+    const reach = strike * (isMalThrow ? 42 : 34);
+    const rearReach = (isMalSkill || isMalThrow || (actionType === 'punch' && (this.attackCombo || 0) >= 1)) ? strike * 36 : 0;
+    const malLift = isMalSkill ? -Math.sin(animP * Math.PI) * 26 : 0;
+    this.drawArticulatedArm(ctx, -18, -72 + bob, -26 - malSwB * 0.4 + rearReach * 0.7, -68 + bob + malLift * 0.6, -24 - malSwB + rearReach * 1.45, -50 + bob + malSwB * 0.35 + malLift, '#2dd4bf', '#0f766e', 10.5, 8.5, '#0d9488', 8);
+    this.drawArticulatedArm(ctx, 18, -72 + bob, 26 + reach * 0.5 + malSwF * 0.4, -66 + bob + malLift * 0.5, 34 + reach + malSwF, -48 + bob - strike * 8 + malSwF * 0.35 + malLift, '#2dd4bf', '#0f766e', 10.5, 8.5, '#0d9488', 8.5);
+    if (reach > 6) {
+      // Glowing glacial claw-sheath aura on leading hand!
+      ctx.fillStyle = 'rgba(204, 251, 241, 0.78)';
+      ctx.beginPath();
+      ctx.moveTo(36 + reach, -56 + bob + malLift);
+      ctx.lineTo(54 + reach, -48 + bob + malLift);
+      ctx.lineTo(36 + reach, -40 + bob + malLift);
+      ctx.closePath();
+      ctx.fill();
+    }
 
     // 5. Fierce Cel Face (`drawCelFace`) with Jasper Orange Nose Gem & All 6 Neon-Lime Eyes!
     this.drawCelTaperedLimb(ctx, 0, -76 + bob, 0.5, -81 + bob, 7.5, 6.8, '#0d9488', '#0f766e', 1);
@@ -10330,8 +10502,8 @@ class PlayerHero {
     const combo = this.attackCombo || 0;
     const glow = fusion.glowColor || '#ffffff';
     const base = fusion.color || '#f472b6';
-    const isSkillL = (this.attackType === 'L');
-    const isSpecialK = (this.attackType === 'K');
+    const isSkillL = (this.attackType === 'L' || this.actionType === 'skill');
+    const isSpecialK = (this.attackType === 'K' || this.actionType === 'throw');
     const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     ctx.save();
 
@@ -10397,20 +10569,19 @@ class PlayerHero {
         ctx.stroke();
       }
       if (isSkillL || isSpecialK || combo >= 2) {
-        const beamLen = (isSkillL ? 128 : 96) + strike * 22;
-        const beamG = ctx.createLinearGradient(42, -68 + bob, 42, -28 + bob);
-        beamG.addColorStop(0, 'rgba(244, 63, 94, 0.65)');
-        beamG.addColorStop(0.3, 'rgba(250, 204, 21, 0.72)');
-        beamG.addColorStop(0.5, 'rgba(255, 255, 255, 0.92)');
-        beamG.addColorStop(0.75, 'rgba(56, 189, 248, 0.72)');
-        beamG.addColorStop(1, 'rgba(168, 85, 247, 0.65)');
-        ctx.fillStyle = beamG;
-        ctx.beginPath();
-        ctx.moveTo(42, -52 + bob);
-        ctx.lineTo(42 + beamLen, -68 + bob);
-        ctx.lineTo(42 + beamLen, -28 + bob);
-        ctx.closePath();
-        ctx.fill();
+        // Zero-alloc 5-band pastel rainbow prism fan (replaces per-frame createLinearGradient!)
+        const beamLen = (isSkillL ? 136 : 98) + strike * 22;
+        const bands = ['rgba(244,63,94,0.58)', 'rgba(250,204,21,0.68)', 'rgba(255,255,255,0.9)', 'rgba(56,189,248,0.68)', 'rgba(168,85,247,0.58)'];
+        for (let b = 0; b < 5; b++) {
+          const yTop = -68 + b * 8;
+          ctx.fillStyle = bands[b];
+          ctx.beginPath();
+          ctx.moveTo(42, -52 + bob);
+          ctx.lineTo(42 + beamLen, yTop + bob);
+          ctx.lineTo(42 + beamLen, yTop + 9 + bob);
+          ctx.closePath();
+          ctx.fill();
+        }
       }
       this.drawCelStarBurst(ctx, 68 + strike * 16, -48 + bob, isSpecialK || isSkillL ? 19 : 13, '#ffffff', '#fde047', 5, animP * 3);
       this.drawCelStarBurst(ctx, 50 + strike * 10, -72 + bob, 9, '#ffffff', '#38bdf8', 4, -animP * 2);
@@ -10864,8 +11035,10 @@ class PlayerHero {
           this.drawCelStarBurst(ctx, 62 + strike * 12, -8 + bob, 17, '#ffffff', '#fde047', 5, animP * 2);
         }
       } else if (this.attackType === 'K') {
-        this.drawSpeedLines(ctx, 16, -44 + bob, 48, 22, 5, '#fb923c');
-        this.drawCelStarBurst(ctx, 52 + strike * 10, -44 + bob, 13, '#ffffff', '#fde047', 4);
+        // Molten Hammer Vault Slam Smear + Forge Fire Ring!
+        this.drawCrescentSlash(ctx, 26 + strike * 12, -38 + bob, 50 + strike * 12, -Math.PI * 0.72, Math.PI * 0.42, 'rgba(249, 115, 22, 0.56)', '#ea580c', '#fde047', 19);
+        this.drawSpeedLines(ctx, 16, -44 + bob, 52, 22, 5, '#fb923c');
+        this.drawCelStarBurst(ctx, 56 + strike * 12, -36 + bob, 16, '#ffffff', '#fde047', 5, animP * 2);
       } else if (this.attackType === 'L') {
         // Breaking Point Armor-Piercing Pneumatic Shock-Cone + Pressure Rings!
         this.drawSpeedLines(ctx, 14, -42 + bob, 60, 26, 6, '#ef4444');
@@ -10944,9 +11117,13 @@ class PlayerHero {
         ctx.ellipse(52 + strike * 14, -42 + bob, 5, 14, 0, 0, Math.PI * 2);
         ctx.stroke();
       } else if (this.attackType === 'L') {
-        // Roaring Tsunami Wave Crest with Whitecap Foam & Spray!
-        this.drawCrescentSlash(ctx, 34 + strike * 12, -36 + bob, 48 + strike * 10, -Math.PI * 0.52, Math.PI * 0.65, 'rgba(2, 132, 199, 0.58)', '#0284c7', '#ffffff', 20);
-        this.drawCelStarBurst(ctx, 68 + strike * 12, -52 + bob, 14, '#ffffff', '#67e8f9', 4);
+        // Roaring Dual-Crest Tsunami Wave Surge with Whitecap Foam & Spray!
+        this.drawCrescentSlash(ctx, 34 + strike * 14, -36 + bob, 56 + strike * 12, -Math.PI * 0.58, Math.PI * 0.68, 'rgba(2, 132, 199, 0.58)', '#0284c7', '#ffffff', 22);
+        this.drawCrescentSlash(ctx, 26 + strike * 10, -34 + bob, 40 + strike * 8, -Math.PI * 0.48, Math.PI * 0.55, 'rgba(56, 189, 248, 0.50)', '#38bdf8', '#e0f2fe', 14);
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath(); ctx.ellipse(54 + strike * 12, -4, 42 + strike * 10, 10, 0, 0, Math.PI * 2); ctx.stroke();
+        this.drawCelStarBurst(ctx, 72 + strike * 14, -52 + bob, 16, '#ffffff', '#67e8f9', 5, animP * 2);
       }
     } else if (c === 'rose') {
       if (this.attackType === 'J') {

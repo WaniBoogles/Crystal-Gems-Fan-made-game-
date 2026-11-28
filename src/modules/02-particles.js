@@ -646,7 +646,8 @@ class ParticleSystem {
   }
 
   addHitSparks(x, y, color = '#ffd700', count = 10) {
-    for (let i = 0; i < count; i++) {
+    const n = Math.max(1, Math.round(count * (this.particleScale || 1)));
+    for (let i = 0; i < n; i++) {
       const angle = Math.random() * Math.PI * 2;
       const spd = Math.random() * 4.0 + 2.0;
       this.particles.push({
@@ -658,6 +659,81 @@ class ParticleSystem {
         color: (i % 2 === 0) ? color : '#ffffff',
         size: Math.random() * 4 + 3,
         isStar: true
+      });
+    }
+  }
+
+  // Zero-alloc Cel-Anime Sweeping Crescent Smear (Steven Universe / Guilty Gear impact ribbon)
+  addCelSlashSmear(x, y, radius = 58, startAngle = -1.35, endAngle = 1.05, color = '#f472b6', accentColor = '#ffffff', dir = 1) {
+    this.particles.push({
+      x, y,
+      vx: dir * 1.4,
+      vy: 0,
+      radius,
+      startAngle,
+      endAngle,
+      facing: dir >= 0 ? 1 : -1,
+      color,
+      accentColor,
+      life: 1.0,
+      decay: 0.085,
+      isCelSlashSmear: true
+    });
+  }
+
+  // Zero-alloc Cel Energy Ribbon Streamers (Pearl, Rose, Lapis, Opal, Stevonnie, Rainbow)
+  addEnergyRibbon(x, y, dir = 1, color = '#67e8f9', accentColor = '#ffffff', count = 4) {
+    const n = Math.max(1, Math.round(count * (this.particleScale || 1)));
+    for (let i = 0; i < n; i++) {
+      const spread = (i - (n - 1) * 0.5) * 0.28;
+      const spd = 4.5 + i * 1.1;
+      this.particles.push({
+        x: x + (Math.random() - 0.5) * 14,
+        y: y + (Math.random() - 0.5) * 18,
+        vx: dir * Math.cos(spread) * spd,
+        vy: Math.sin(spread) * spd - 0.8,
+        length: 26 + Math.random() * 18,
+        width: 3.2 + Math.random() * 2.0,
+        wavePhase: Math.random() * Math.PI * 2,
+        facing: dir >= 0 ? 1 : -1,
+        color,
+        accentColor,
+        life: 0.9,
+        decay: 0.042,
+        isEnergyRibbon: true
+      });
+    }
+  }
+
+  // Zero-alloc Tectonic Ground Crater + Leaping Cel Shard Wedges (Garnet, Bismuth, Jasper, Sugilite, Sunstone, Sardonyx)
+  addGroundCrater(x, y, color = '#f97316', radius = 64) {
+    this.particles.push({
+      x, y,
+      vx: 0,
+      vy: 0,
+      radius,
+      color,
+      life: 1.0,
+      decay: 0.036,
+      isGroundCrater: true
+    });
+    const shards = Math.max(2, Math.round(7 * (this.particleScale || 1)));
+    for (let i = 0; i < shards; i++) {
+      const side = (i % 2 === 0 ? 1 : -1);
+      const frac = 0.35 + (i / shards) * 0.75;
+      this.particles.push({
+        x: x + side * frac * radius * 0.55,
+        y: y - 4,
+        vx: side * (2.2 + Math.random() * 3.8),
+        vy: -(4.2 + Math.random() * 4.5),
+        gravity: 0.32,
+        rot: Math.random() * Math.PI,
+        rotSpeed: (Math.random() - 0.5) * 0.28,
+        size: 5 + Math.random() * 5,
+        color: i % 3 === 0 ? color : '#e2e8f0',
+        life: 0.85,
+        decay: 0.035,
+        isDebris: true
       });
     }
   }
@@ -727,7 +803,27 @@ class ParticleSystem {
         p.vx *= damp;
         p.vy *= damp;
       }
-      if (p.life <= 0) this.particles.splice(i, 1);
+      if (p.isVictoryRay) {
+        p.angle += p.rotSpeed * (dt || 0.016);
+      }
+      if (p.isPierceRing) {
+        p.radius += p.growSpeed * (dt || 0.016);
+      }
+      if (p.isHolyHeal) {
+        p.y -= 1.4 * step;
+        p.radius += 0.5 * step;
+      }
+      if (p.isEnergyRibbon) {
+        p.wavePhase += 0.24 * step;
+        const damp = Math.pow(0.95, step);
+        p.vx *= damp;
+        p.vy *= damp;
+      }
+      if (p.life <= 0) {
+        const last = this.particles.length - 1;
+        if (i !== last) this.particles[i] = this.particles[last];
+        this.particles.pop();
+      }
     }
 
     if (this.texts.length > 25) {
@@ -738,7 +834,11 @@ class ParticleSystem {
       t.y += t.vy * step;
       t.vy *= Math.pow(0.96, step);
       t.life -= t.decay * step;
-      if (t.life <= 0) this.texts.splice(i, 1);
+      if (t.life <= 0) {
+        const last = this.texts.length - 1;
+        if (i !== last) this.texts[i] = this.texts[last];
+        this.texts.pop();
+      }
     }
   }
 
@@ -822,22 +922,28 @@ class ParticleSystem {
         ctx.restore();
       } else if (p.isVictoryRay) {
         ctx.save();
-        ctx.globalAlpha = Math.max(0, p.life) * 0.42;
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
-        const grad = ctx.createLinearGradient(0, 0, p.length, 0);
-        grad.addColorStop(0, '#ffffff');
-        grad.addColorStop(0.35, p.color);
-        grad.addColorStop(1, 'transparent');
-        ctx.fillStyle = grad;
+        // Zero-alloc 2-layer cel light cone (replaces per-frame createLinearGradient)
+        if (this.glowEnabled) {
+          ctx.globalAlpha = Math.max(0, p.life) * 0.24;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(p.length, -p.width);
+          ctx.lineTo(p.length, p.width);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.globalAlpha = Math.max(0, p.life) * 0.34;
+        ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.lineTo(p.length, -p.width);
-        ctx.lineTo(p.length, p.width);
+        ctx.lineTo(p.length * 0.58, -p.width * 0.42);
+        ctx.lineTo(p.length * 0.58, p.width * 0.42);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
-        p.angle += p.rotSpeed * 0.016;
       } else if (p.isTekkenStreak) {
         ctx.save();
         ctx.globalAlpha = Math.max(0, p.life * 1.8);
@@ -873,7 +979,6 @@ class ParticleSystem {
         ctx.ellipse(p.x, p.y, p.radius * 0.35, p.radius, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
-        p.radius += p.growSpeed * 0.016;
       } else if (p.isWaterDroplet) {
         ctx.save();
         ctx.globalAlpha = Math.max(0, p.life) * 0.85;
@@ -903,15 +1008,23 @@ class ParticleSystem {
         ctx.restore();
       } else if (p.isFlameTongue) {
         ctx.save();
-        ctx.globalAlpha = Math.max(0, p.life) * 0.85;
         ctx.translate(p.x, p.y);
-        const fGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, p.size);
-        fGrad.addColorStop(0, '#ffffff');
-        fGrad.addColorStop(0.35, p.color);
-        fGrad.addColorStop(1, 'transparent');
-        ctx.fillStyle = fGrad;
+        // Zero-alloc 3-layer cel fire orb (outer bloom -> body -> white-hot core)
+        if (this.glowEnabled) {
+          ctx.globalAlpha = Math.max(0, p.life) * 0.34;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = Math.max(0, p.life) * 0.82;
+        ctx.fillStyle = p.color;
         ctx.beginPath();
-        ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+        ctx.arc(0, 0, p.size * 0.62, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, p.size * 0.3, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       } else if (p.isHolyHeal) {
@@ -923,8 +1036,79 @@ class ParticleSystem {
         ctx.ellipse(p.x, p.y, p.radius, p.radius * 0.35, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
-        p.y -= 1.4;
-        p.radius += 0.5;
+      } else if (p.isCelSlashSmear) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.scale(p.facing || 1, 1);
+        const prog = 1 - Math.max(0, p.life);
+        const rad = p.radius * (0.85 + prog * 0.28);
+        const inner = rad * (0.58 + prog * 0.22);
+        if (this.glowEnabled) {
+          ctx.globalAlpha = Math.max(0, p.life) * 0.36;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(0, 0, rad + 6, p.startAngle, p.endAngle, false);
+          ctx.arc(-5, 0, inner, p.endAngle, p.startAngle, true);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.globalAlpha = Math.max(0, p.life) * 0.88;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, rad, p.startAngle, p.endAngle, false);
+        ctx.arc(-6, 0, inner, p.endAngle, p.startAngle, true);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = p.accentColor || '#ffffff';
+        ctx.lineWidth = Math.max(1.5, 4.2 * p.life);
+        ctx.beginPath();
+        ctx.arc(0, 0, rad - 1.5, p.startAngle + 0.08, p.endAngle - 0.08, false);
+        ctx.stroke();
+        ctx.restore();
+      } else if (p.isEnergyRibbon) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life) * 0.85;
+        const dir = p.facing || 1;
+        const len = p.length * (0.55 + p.life * 0.65);
+        const wave = Math.sin(p.wavePhase || 0) * 7;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = Math.max(1.4, p.width * p.life);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.quadraticCurveTo(p.x - dir * len * 0.5, p.y + wave, p.x - dir * len, p.y - wave * 0.6);
+        ctx.stroke();
+        ctx.strokeStyle = p.accentColor || '#ffffff';
+        ctx.lineWidth = Math.max(0.8, p.width * p.life * 0.42);
+        ctx.stroke();
+        ctx.restore();
+      } else if (p.isGroundCrater) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        const prog = 1 - Math.max(0, p.life);
+        const rx = p.radius * (0.65 + prog * 0.45);
+        const ry = rx * 0.24;
+        ctx.globalAlpha = Math.max(0, p.life) * 0.78;
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx * 0.72, ry * 0.65, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = Math.max(1.5, 3.6 * p.life);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        // Radial tectonic fracture spokes
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(1, 2.0 * p.life);
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2 + 0.35;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * rx * 0.25, Math.sin(a) * ry * 0.25);
+          ctx.lineTo(Math.cos(a) * rx * 1.05, Math.sin(a) * ry * 1.05);
+          ctx.stroke();
+        }
+        ctx.restore();
       } else if (p.isClashEdge) {
         ctx.save();
         ctx.globalAlpha = Math.max(0, p.life);

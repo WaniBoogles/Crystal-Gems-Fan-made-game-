@@ -3664,403 +3664,629 @@ class StevenUniverseGame {
     }
   }
 
+  // Zero-alloc Cel-Anime Projectile Helpers (no per-frame gradients or shadowBlur)
+  _drawCelStar(ctx, x, y, pts, outerR, innerR) {
+    ctx.beginPath();
+    const total = pts * 2;
+    for (let i = 0; i < total; i++) {
+      const a = (i * Math.PI) / pts - Math.PI / 2;
+      const r = (i % 2 === 0) ? outerR : innerR;
+      if (i === 0) ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+      else ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  _drawCelCrescent(ctx, rad, outerCol, midCol, coreCol = '#ffffff') {
+    const glow = !this.fastPerfMode;
+    if (glow) {
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = outerCol;
+      ctx.beginPath();
+      ctx.arc(0, 0, rad * 1.14, -Math.PI * 0.48, Math.PI * 0.48);
+      ctx.arc(-rad * 0.34, 0, rad * 0.86, Math.PI * 0.42, -Math.PI * 0.42, true);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = midCol;
+    ctx.strokeStyle = coreCol;
+    ctx.lineWidth = Math.max(2, rad * 0.055);
+    ctx.beginPath();
+    ctx.arc(0, 0, rad, -Math.PI * 0.46, Math.PI * 0.46);
+    ctx.arc(-rad * 0.36, 0, rad * 0.78, Math.PI * 0.40, -Math.PI * 0.40, true);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = coreCol;
+    ctx.beginPath();
+    ctx.arc(rad * 0.08, 0, rad * 0.86, -Math.PI * 0.34, Math.PI * 0.34);
+    ctx.arc(-rad * 0.16, 0, rad * 0.74, Math.PI * 0.30, -Math.PI * 0.30, true);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   drawProjectile(p) {
-    this.ctx.save();
-    if (p.type === 'fusionRoseSwordWave') {
-      // Stevonnie: Colossal 260px Crescent Sonic Sword Wave!
-      this.ctx.translate(p.x, p.y);
-      this.ctx.scale(p.vx < 0 ? -1 : 1, 1);
-      this.ctx.fillStyle = 'rgba(236, 72, 153, 0.85)';
-      this.ctx.strokeStyle = '#ffffff';
-      this.ctx.lineWidth = 3.5;
-      this.ctx.beginPath();
-      this.ctx.arc(0, 0, 90, -Math.PI * 0.45, Math.PI * 0.45);
-      this.ctx.lineTo(20, 0);
-      this.ctx.closePath();
-      this.ctx.fill();
-      this.ctx.stroke();
+    const ctx = this.ctx;
+    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    const glow = !this.fastPerfMode;
+    ctx.save();
+    if (p.type === 'fusionRoseSwordWave' || p.type === 'hyperRoseSwordWave') {
+      // Stevonnie: Colossal Layered Rose-Gold Crescent Sword Wave + Petals & Star Core!
+      const isHyper = (p.type === 'hyperRoseSwordWave');
+      const rad = isHyper ? Math.max(95, (p.height || 180) * 0.56) : Math.max(76, (p.height || 150) * 0.52);
+      ctx.translate(p.x, p.y);
+      ctx.scale((p.vx < 0 || p.facing < 0) ? -1 : 1, 1);
+      this._drawCelCrescent(ctx, rad, '#f43f5e', '#ec4899', '#ffffff');
+      // Secondary trailing rose-gold echo arc
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = isHyper ? 4 : 2.6;
+      ctx.beginPath();
+      ctx.arc(-rad * 0.24, 0, rad * 0.72, -Math.PI * 0.36, Math.PI * 0.36);
+      ctx.stroke();
+      // Trailing fluttering rose petals
+      ctx.fillStyle = '#fbcfe8';
+      for (let k = -2; k <= 2; k++) {
+        const px = -rad * 0.32 - Math.abs(k) * 10;
+        const py = k * (rad * 0.26);
+        ctx.beginPath();
+        ctx.ellipse(px, py, 7, 3.2, k * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#ffffff';
+      this._drawCelStar(ctx, rad * 0.72, 0, 4, isHyper ? 20 : 13, isHyper ? 6 : 4);
     } else if (p.type === 'fusionHoverDropkick') {
-      // Stevonnie: Shield Hover Dropkick Disc!
-      this.ctx.translate(p.x, p.y);
-      this.ctx.fillStyle = 'rgba(244, 114, 182, 0.9)';
-      this.ctx.strokeStyle = '#ffffff';
-      this.ctx.lineWidth = 3;
-      this.ctx.beginPath();
-      this.ctx.arc(0, 0, p.radius || 32, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.stroke();
-      this.ctx.strokeStyle = '#ec4899';
-      this.ctx.lineWidth = 2;
-      this.ctx.beginPath();
-      this.ctx.arc(0, 0, (p.radius || 32) * 0.55, 0, Math.PI * 1.5);
-      this.ctx.stroke();
-    } else if (p.type === 'fusionYoYo') {
-      // Smoky Quartz: String-Tethered Spinning Star Yo-Yos!
+      // Stevonnie: Spinning Rose-Shield Hover Dropkick Disc + Slipstream Cone!
+      const r = p.radius || 32;
+      ctx.translate(p.x, p.y);
+      const dir = (p.vx < 0 ? -1 : 1);
+      ctx.scale(dir, 1);
+      // Aerodynamic dropkick wake
+      ctx.fillStyle = 'rgba(244, 114, 182, 0.34)';
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.85);
+      ctx.lineTo(-r * 2.3, 0);
+      ctx.lineTo(0, r * 0.85);
+      ctx.closePath();
+      ctx.fill();
+      ctx.rotate(now / 36);
+      ctx.fillStyle = 'rgba(244, 114, 182, 0.92)';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.64, 0, Math.PI * 1.45);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      this._drawCelStar(ctx, 0, 0, 5, r * 0.44, r * 0.2);
+    } else if (p.type === 'fusionYoYo' || p.type === 'comboYoYoStar') {
+      // Smoky Quartz: String-Tethered Spinning Star Yo-Yos with Motion Speed Rings!
       if (typeof p.originX === 'number' && typeof p.originY === 'number') {
-        this.ctx.strokeStyle = 'rgba(233, 213, 255, 0.85)';
-        this.ctx.lineWidth = 2.4;
-        this.ctx.beginPath();
-        this.ctx.moveTo(p.originX, p.originY);
-        this.ctx.lineTo(p.x, p.y);
-        this.ctx.stroke();
+        ctx.strokeStyle = 'rgba(233, 213, 255, 0.88)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(p.originX, p.originY);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
       }
-      this.ctx.translate(p.x, p.y);
-      const rot = (typeof performance !== 'undefined' ? performance.now() / 40 : Date.now() / 40);
-      this.ctx.rotate(rot);
-      this.ctx.fillStyle = '#a855f7';
-      this.ctx.strokeStyle = '#f3e8ff';
-      this.ctx.lineWidth = 3;
-      this.ctx.beginPath();
-      this.ctx.arc(0, 0, p.radius || 30, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.stroke();
-      this.ctx.fillStyle = '#fde047';
-      const yr = (p.radius || 30) * 0.55;
-      this.ctx.beginPath();
-      for (let s = 0; s < 10; s++) {
-        const a = (s * Math.PI) / 5 - Math.PI / 2;
-        const rad = (s % 2 === 0) ? yr : yr * 0.44;
-        if (s === 0) this.ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-        else this.ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      const r = p.radius || 30;
+      ctx.translate(p.x, p.y);
+      const rot = now / 36;
+      if (glow) {
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.55)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.24, rot, rot + Math.PI * 1.35);
+        ctx.stroke();
       }
-      this.ctx.closePath();
-      this.ctx.fill();
-    } else if (p.type === 'fusionCyclone') {
-      // Smoky Quartz: Colossal Vacuum Cyclone!
-      this.ctx.translate(p.x, p.y);
-      const rot = (typeof performance !== 'undefined' ? performance.now() / 35 : Date.now() / 35);
-      this.ctx.rotate(rot);
-      this.ctx.strokeStyle = 'rgba(192, 132, 252, 0.75)';
-      this.ctx.lineWidth = 4;
-      for (let r = 20; r <= 80; r += 20) {
-        this.ctx.beginPath();
-        this.ctx.ellipse(0, 0, r, r * 0.45, 0, 0, Math.PI * 2);
-        this.ctx.stroke();
+      ctx.rotate(rot);
+      ctx.fillStyle = '#9333ea';
+      ctx.strokeStyle = '#f3e8ff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#a855f7';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fde047';
+      this._drawCelStar(ctx, 0, 0, 5, r * 0.56, r * 0.25);
+    } else if (p.type === 'fusionCyclone' || p.type === 'hyperYoYoCyclone' || p.type === 'comboWhipCyclone') {
+      // Smoky Quartz / Amethyst: Towering Cel Funnel Cyclone + Swirling Wind Ribbons & Orbiting Yo-Yos!
+      const isHyper = (p.type === 'hyperYoYoCyclone');
+      const w = p.width || (isHyper ? 260 : 170);
+      const h = p.height || (isHyper ? 190 : 140);
+      ctx.translate(p.x, p.y);
+      const t = now / 42;
+      // Layered tapered tornado body (no gradients)
+      ctx.fillStyle = 'rgba(126, 34, 206, 0.34)';
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.48, -h * 0.45);
+      ctx.lineTo(w * 0.48, -h * 0.45);
+      ctx.lineTo(w * 0.16, h * 0.48);
+      ctx.lineTo(-w * 0.16, h * 0.48);
+      ctx.closePath();
+      ctx.fill();
+      // Spiraling wind bands from base to top
+      for (let i = 0; i < 5; i++) {
+        const frac = i / 4;
+        const ry = (h * 0.42) - frac * (h * 0.84);
+        const rx = w * (0.16 + frac * 0.36);
+        const wobble = Math.sin(t + i * 1.4) * 9;
+        ctx.strokeStyle = (i % 2 === 0) ? '#e9d5ff' : '#c084fc';
+        ctx.lineWidth = isHyper ? 4.5 : 3.4;
+        ctx.beginPath();
+        ctx.ellipse(wobble, ry, rx, rx * 0.26, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      // Twin orbiting star yo-yos spinning around the funnel
+      for (let yIdx = 0; yIdx < 2; yIdx++) {
+        const a = t * 1.2 + yIdx * Math.PI;
+        const ox = Math.cos(a) * w * 0.42;
+        const oy = Math.sin(a) * h * 0.22;
+        ctx.fillStyle = '#a855f7';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(ox, oy, isHyper ? 15 : 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        this._drawCelStar(ctx, ox, oy, 5, isHyper ? 9 : 6, isHyper ? 4 : 2.5);
       }
     } else if (p.type === 'fusionParasolRocket') {
-      // Rainbow Quartz 2.0: Rocket Umbrella Float!
-      this.ctx.translate(p.x, p.y);
-      this.ctx.scale(p.vx < 0 ? -1 : 1, 1);
-      this.ctx.fillStyle = '#38bdf8';
-      this.ctx.strokeStyle = '#f472b6';
-      this.ctx.lineWidth = 3;
-      this.ctx.beginPath();
-      this.ctx.arc(0, 0, p.radius || 28, -Math.PI * 0.5, Math.PI * 0.5);
-      this.ctx.closePath();
-      this.ctx.fill();
-      this.ctx.stroke();
-    } else if (p.type === 'fusionPrismCannon') {
-      // Rainbow Quartz 2.0: Titanic Prismatic Star-Laser / Umbrella Star Bolts (Character style.mp4!)
-      this.ctx.translate(p.x, p.y);
-      if (p.width && p.height) {
-        const w = p.width || 330, h = p.height || 100;
-        const beamGrad = this.ctx.createLinearGradient(0, -h/2, 0, h/2);
-        beamGrad.addColorStop(0, '#f43f5e');
-        beamGrad.addColorStop(0.25, '#fb923c');
-        beamGrad.addColorStop(0.5, '#ffffff');
-        beamGrad.addColorStop(0.75, '#38bdf8');
-        beamGrad.addColorStop(1, '#a855f7');
-        this.ctx.fillStyle = beamGrad;
-        this.ctx.beginPath();
-        if (this.ctx.roundRect) this.ctx.roundRect(-w/2, -h/2, w, h, h/2);
-        else this.ctx.fillRect(-w/2, -h/2, w, h);
-        this.ctx.fill();
-        this.ctx.fillStyle = '#ffffff';
-        this.ctx.beginPath();
-        if (this.ctx.roundRect) this.ctx.roundRect(-w/2 + 8, -h*0.18, w - 16, h*0.36, h*0.18);
-        this.ctx.fill();
+      // Rainbow Quartz 2.0: Stylized Umbrella Rocket + Pastel Booster Flame & Star Dust!
+      const r = p.radius || 30;
+      ctx.translate(p.x, p.y);
+      ctx.scale(p.vx < 0 ? -1 : 1, 1);
+      // Rainbow rocket exhaust cone
+      ctx.fillStyle = 'rgba(244, 114, 182, 0.55)';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.3, -r * 0.55);
+      ctx.lineTo(-r * 2.4, 0);
+      ctx.lineTo(-r * 0.3, r * 0.55);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.3, -r * 0.28);
+      ctx.lineTo(-r * 1.6, 0);
+      ctx.lineTo(-r * 0.3, r * 0.28);
+      ctx.closePath();
+      ctx.fill();
+      // Umbrella handle & tip spear
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.9, 0);
+      ctx.lineTo(r * 1.25, 0);
+      ctx.stroke();
+      // Multi-ribbed sky-blue & pastel-pink parasol dome
+      ctx.fillStyle = '#38bdf8';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, -Math.PI * 0.5, Math.PI * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f472b6';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.94, -Math.PI * 0.22, Math.PI * 0.22);
+      ctx.lineTo(0, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fde047';
+      this._drawCelStar(ctx, r * 1.25, 0, 4, 9, 3.5);
+    } else if (p.type === 'fusionPrismCannon' || p.type === 'hyperPrismaticLaser' || p.type === 'comboPrismBeam') {
+      // Rainbow Quartz 2.0: Zero-Alloc 5-Band Cel Rainbow Prism Beam OR Spinning Star Bolt!
+      ctx.translate(p.x, p.y);
+      const isBeam = (p.width && p.height) || p.type === 'hyperPrismaticLaser';
+      if (isBeam) {
+        const w = p.width || 240, h = p.height || 58;
+        ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
+        const halfW = w * 0.5;
+        // 5 stacked pastel rainbow cel bands (zero createLinearGradient!)
+        ctx.fillStyle = '#f43f5e'; ctx.fillRect(-halfW, -h * 0.50, w, h * 0.22);
+        ctx.fillStyle = '#fb923c'; ctx.fillRect(-halfW, -h * 0.32, w, h * 0.20);
+        ctx.fillStyle = '#fde047'; ctx.fillRect(-halfW, -h * 0.16, w, h * 0.32);
+        ctx.fillStyle = '#38bdf8'; ctx.fillRect(-halfW, h * 0.12, w, h * 0.20);
+        ctx.fillStyle = '#a855f7'; ctx.fillRect(-halfW, h * 0.28, w, h * 0.22);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-halfW + 6, -h * 0.14, w - 12, h * 0.28);
+        // Mach shock rings along prism lance
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(-halfW * 0.45, 0, 8, h * 0.58, 0, 0, Math.PI * 2);
+        ctx.ellipse(halfW * 0.35, 0, 9, h * 0.52, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        this._drawCelStar(ctx, halfW, 0, 4, h * 0.46, h * 0.16);
       } else {
-        // Spinning 5-point pastel rainbow star bolt!
-        const r = p.radius || 18;
-        const rot = (typeof performance !== 'undefined' ? performance.now() / 65 : Date.now() / 65);
-        this.ctx.rotate(rot);
-        this.ctx.fillStyle = p.color || '#f472b6';
-        this.ctx.beginPath();
-        for (let s = 0; s < 10; s++) {
-          const a = (s * Math.PI) / 5 - Math.PI / 2;
-          const rad = (s % 2 === 0) ? r * 1.1 : r * 0.48;
-          if (s === 0) this.ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-          else this.ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        const r = p.radius || 20;
+        ctx.rotate(now / 55);
+        if (glow) {
+          ctx.globalAlpha = 0.35;
+          ctx.fillStyle = '#38bdf8';
+          this._drawCelStar(ctx, 0, 0, 5, r * 1.45, r * 0.65);
+          ctx.globalAlpha = 1;
         }
-        this.ctx.closePath();
-        this.ctx.fill();
-        this.ctx.fillStyle = '#ffffff';
-        this.ctx.beginPath();
-        this.ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
-        this.ctx.fill();
+        ctx.fillStyle = p.color || '#f472b6';
+        this._drawCelStar(ctx, 0, 0, 5, r * 1.15, r * 0.5);
+        ctx.fillStyle = '#ffffff';
+        this._drawCelStar(ctx, 0, 0, 5, r * 0.56, r * 0.24);
       }
-    } else if (p.type === 'fusionSunGauntlet') {
-      // Sunstone: Solar Rocket Punch!
-      this.ctx.translate(p.x, p.y);
-      this.ctx.scale(p.vx < 0 ? -1 : 1, 1);
-      this.ctx.fillStyle = '#ea580c';
-      this.ctx.beginPath();
-      this.ctx.arc(0, 0, p.radius || 32, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.fillStyle = '#fde047';
-      this.ctx.beginPath();
-      this.ctx.arc(-5, -5, (p.radius || 32) * 0.55, 0, Math.PI * 2);
-      this.ctx.fill();
-      // Suction cup rim
-      this.ctx.fillStyle = '#f97316';
-      this.ctx.beginPath();
-      if (this.ctx.roundRect) this.ctx.roundRect(8, -14, 12, 28, 4);
-      else this.ctx.fillRect(8, -14, 12, 28);
-      this.ctx.fill();
+    } else if (p.type === 'fusionSunGauntlet' || p.type === 'hyperSunGauntlet' || p.type === 'comboSolarWave') {
+      // Sunstone: Blazing Solar Comet Fist + Flame Corona & Knuckle Ridges!
+      const isHyper = (p.type === 'hyperSunGauntlet');
+      const r = isHyper ? Math.max(44, (p.height || 100) * 0.45) : (p.radius || 32);
+      ctx.translate(p.x, p.y);
+      ctx.scale((p.vx < 0 || p.facing < 0) ? -1 : 1, 1);
+      // Blazing comet wake
+      ctx.fillStyle = 'rgba(234, 88, 12, 0.58)';
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.05);
+      ctx.lineTo(-r * 2.6, -r * 0.25);
+      ctx.lineTo(-r * 2.1, 0);
+      ctx.lineTo(-r * 2.6, r * 0.25);
+      ctx.lineTo(0, r * 1.05);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.55);
+      ctx.lineTo(-r * 1.75, 0);
+      ctx.lineTo(0, r * 0.55);
+      ctx.closePath();
+      ctx.fill();
+      // Fiery Gauntlet Fist Body
+      ctx.fillStyle = '#ea580c';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Suction-Cup Knuckle Crest
+      ctx.fillStyle = '#f97316';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(r * 0.25, -r * 0.65, r * 0.55, r * 1.3, 6);
+      else ctx.rect(r * 0.25, -r * 0.65, r * 0.55, r * 1.3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      this._drawCelStar(ctx, -r * 0.15, 0, 8, r * 0.48, r * 0.22);
     } else if (p.type === 'fusionSupernova') {
-      // Sunstone: Supernova Jagged Cel Fire Crown Crater Burst (Character style.mp4!)
-      this.ctx.translate(p.x, p.y);
+      // Sunstone: Zero-Alloc Supernova Jagged Cel Fire Crown Crater Burst!
+      ctx.translate(p.x, p.y);
       const w = p.width || 340, h = p.height || 180;
-      const sunGrad = this.ctx.createRadialGradient(0, 0, 12, 0, 0, w / 2);
-      sunGrad.addColorStop(0, '#ffffff');
-      sunGrad.addColorStop(0.32, '#fde047');
-      sunGrad.addColorStop(0.72, '#ea580c');
-      sunGrad.addColorStop(1, 'rgba(234, 88, 12, 0)');
-      this.ctx.fillStyle = sunGrad;
-      this.ctx.beginPath();
-      if (this.ctx.ellipse) this.ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
-      else this.ctx.arc(0, 0, w / 2.2, 0, Math.PI * 2);
-      this.ctx.fill();
-      // Jagged cel comic fire-crown ring at base of crater
-      this.ctx.fillStyle = '#ea580c';
-      this.ctx.beginPath();
+      if (glow) {
+        ctx.globalAlpha = 0.26;
+        ctx.fillStyle = '#ea580c';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, w * 0.52, h * 0.52, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.52)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, w * 0.38, h * 0.38, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Jagged cel comic fire-crown ring
+      ctx.fillStyle = '#ea580c';
+      ctx.beginPath();
       for (let i = 0; i <= 14; i++) {
         const fx = -w * 0.44 + (i / 14) * w * 0.88;
-        const fy = (i % 2 === 0) ? (h * 0.14) : (h * 0.36);
-        if (i === 0) this.ctx.moveTo(fx, fy);
-        else this.ctx.lineTo(fx, fy);
+        const fy = (i % 2 === 0) ? (h * 0.10) : (h * 0.36);
+        if (i === 0) ctx.moveTo(fx, fy);
+        else ctx.lineTo(fx, fy);
       }
-      this.ctx.lineTo(w * 0.44, h * 0.44);
-      this.ctx.lineTo(-w * 0.44, h * 0.44);
-      this.ctx.closePath();
-      this.ctx.fill();
-      this.ctx.strokeStyle = '#fde047';
-      this.ctx.lineWidth = 4;
-      this.ctx.beginPath();
-      if (this.ctx.ellipse) this.ctx.ellipse(0, h * 0.25, w * 0.44, 24, 0, 0, Math.PI * 2);
-      else this.ctx.arc(0, 0, w * 0.35, 0, Math.PI * 2);
-      this.ctx.stroke();
-      this.ctx.fillStyle = '#ffffff';
-      this.ctx.beginPath();
-      for (let s = 0; s < 16; s++) {
-        const a = (s * Math.PI) / 8;
-        const r = (s % 2 === 0) ? w * 0.36 : w * 0.12;
-        if (s === 0) this.ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-        else this.ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      ctx.lineTo(w * 0.44, h * 0.44);
+      ctx.lineTo(-w * 0.44, h * 0.44);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(0, h * 0.25, w * 0.44, 24, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      this._drawCelStar(ctx, 0, 0, 8, w * 0.34, w * 0.12);
+    } else if (p.type === 'fusionHammerDrill' || p.type === 'hyperWarHammerDrill') {
+      // Sardonyx: High-Speed Rotating Conical Showbiz Hammer Drill + Spiral Flutes & Golden Star Halo!
+      const isHyper = (p.type === 'hyperWarHammerDrill');
+      const r = isHyper ? Math.max(46, (p.height || 100) * 0.48) : (p.radius || 30);
+      ctx.translate(p.x, p.y);
+      ctx.scale((p.vx < 0 || p.facing < 0) ? -1 : 1, 1);
+      const spin = Math.sin(now / 28);
+      if (glow) {
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.32)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 1.45, r * 0.92, 0, 0, Math.PI * 2);
+        ctx.fill();
       }
-      this.ctx.closePath();
-      this.ctx.fill();
-    } else if (p.type === 'fusionHammerDrill') {
-      // Sardonyx: High-Speed Rotating Showbiz Hammer Drill + Golden Starburst Aura!
-      this.ctx.translate(p.x, p.y);
-      const rot = (typeof performance !== 'undefined' ? performance.now() / 32 : Date.now() / 32);
-      this.ctx.fillStyle = 'rgba(253, 224, 71, 0.35)';
-      this.ctx.beginPath();
-      this.ctx.arc(0, 0, (p.radius || 28) * 1.15, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.rotate(rot);
-      this.ctx.fillStyle = '#e11d48';
-      this.ctx.strokeStyle = '#fde047';
-      this.ctx.lineWidth = 3;
-      this.ctx.beginPath();
-      if (this.ctx.roundRect) this.ctx.roundRect(-24, -15, 48, 30, 6);
-      else this.ctx.rect(-24, -15, 48, 30);
-      this.ctx.fill();
-      this.ctx.stroke();
-      this.ctx.fillStyle = '#fde047';
-      this.ctx.fillRect(-4, -15, 8, 30);
-      this.ctx.fillStyle = '#ffffff';
-      this.ctx.beginPath(); this.ctx.arc(0, 0, 5, 0, Math.PI * 2); this.ctx.fill();
-    } else if (p.type === 'fusionShowstopper') {
-      // Sardonyx: Grand Theatrical Showstopper Dual Spotlights + Golden Starbursts!
-      this.ctx.translate(p.x, p.y);
-      const grad = this.ctx.createLinearGradient(0, -110, 0, 80);
-      grad.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
-      grad.addColorStop(0.5, 'rgba(253, 224, 71, 0.52)');
-      grad.addColorStop(1, 'rgba(251, 113, 133, 0.12)');
-      this.ctx.fillStyle = grad;
-      this.ctx.beginPath();
-      this.ctx.moveTo(-14, -110); this.ctx.lineTo(-92, 76); this.ctx.lineTo(92, 76); this.ctx.lineTo(14, -110);
-      this.ctx.closePath();
-      this.ctx.fill();
-      this.ctx.strokeStyle = '#fde047';
-      this.ctx.lineWidth = 3;
-      this.ctx.beginPath();
-      if (this.ctx.ellipse) this.ctx.ellipse(0, 72, 92, 16, 0, 0, Math.PI * 2);
-      this.ctx.stroke();
-      // Twinkling stage stars
-      this.ctx.fillStyle = '#ffffff';
-      for (const [sx, sy, sr] of [[-46, -10, 7], [48, -22, 8], [0, 32, 10]]) {
-        this.ctx.beginPath();
-        this.ctx.moveTo(sx, sy - sr); this.ctx.lineTo(sx + sr * 0.35, sy - sr * 0.35);
-        this.ctx.lineTo(sx + sr, sy); this.ctx.lineTo(sx + sr * 0.35, sy + sr * 0.35);
-        this.ctx.lineTo(sx, sy + sr); this.ctx.lineTo(sx - sr * 0.35, sy + sr * 0.35);
-        this.ctx.lineTo(sx - sr, sy); this.ctx.lineTo(sx - sr * 0.35, sy - sr * 0.35);
-        this.ctx.closePath();
-        this.ctx.fill();
+      // Conical rotating crimson/gold drill cone
+      ctx.fillStyle = '#e11d48';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.95, -r * 0.68);
+      ctx.lineTo(r * 1.55, 0);
+      ctx.lineTo(-r * 0.95, r * 0.68);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Animated spiral drill flutes
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.6;
+      for (let f = 0; f < 3; f++) {
+        const fx = -r * 0.55 + f * (r * 0.58) + spin * 5;
+        const fh = r * (0.56 - f * 0.16);
+        ctx.beginPath();
+        ctx.moveTo(fx - 4, -fh);
+        ctx.lineTo(fx + 8, fh);
+        ctx.stroke();
       }
-    } else if (p.type === 'fusionOpalArrow' || p.type === 'fusionCelestialRain') {
-      // Opal: Luminous Crystal Arrow with Fletching & Spear Tip
-      this.ctx.translate(p.x, p.y);
-      this.ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
-      const len = p.radius || 20;
-      this.ctx.strokeStyle = '#67e8f9';
-      this.ctx.lineWidth = 3.2;
-      this.ctx.beginPath();
-      this.ctx.moveTo(-len, 0);
-      this.ctx.lineTo(len, 0);
-      this.ctx.stroke();
-      this.ctx.fillStyle = '#fde047';
-      this.ctx.beginPath();
-      this.ctx.moveTo(len + 6, 0);
-      this.ctx.lineTo(len - 5, -5.5);
-      this.ctx.lineTo(len - 5, 5.5);
-      this.ctx.closePath();
-      this.ctx.fill();
-      this.ctx.fillStyle = '#c084fc';
-      this.ctx.beginPath();
-      this.ctx.moveTo(-len, 0);
-      this.ctx.lineTo(-len - 6, -5);
-      this.ctx.lineTo(-len + 2, 0);
-      this.ctx.lineTo(-len - 6, 5);
-      this.ctx.closePath();
-      this.ctx.fill();
-    } else if (p.type === 'fusionGlacialFist') {
-      // Malachite: Glacial Ice Spire Cataclysm (Reference: githubrepoanimation.mp4)
-      this.ctx.translate(p.x, p.y);
-      const spires = [-36, -18, 0, 20, 38];
-      const hts = [85, 115, 130, 110, 80];
-      for (let s = 0; s < spires.length; s++) {
-        const sx = spires[s];
-        const sh = hts[s];
-        const iceGrad = this.ctx.createLinearGradient(sx, 0, sx, -sh);
-        iceGrad.addColorStop(0, '#0f766e');
-        iceGrad.addColorStop(0.35, '#2dd4bf');
-        iceGrad.addColorStop(0.85, '#ccfbf1');
-        iceGrad.addColorStop(1, '#ffffff');
-        this.ctx.fillStyle = iceGrad;
-        this.ctx.strokeStyle = '#ffffff';
-        this.ctx.lineWidth = 2.4;
-        this.ctx.beginPath();
-        this.ctx.moveTo(sx - 12, 10);
-        this.ctx.lineTo(sx - 3, -sh * 0.5);
-        this.ctx.lineTo(sx, -sh);
-        this.ctx.lineTo(sx + 3, -sh * 0.5);
-        this.ctx.lineTo(sx + 12, 10);
-        this.ctx.closePath();
-        this.ctx.fill();
-        this.ctx.stroke();
-      }
-      // Shimmer sparkles
-      this.ctx.fillStyle = '#ffffff';
-      for (let k = 0; k < 5; k++) {
-        const kx = spires[k];
-        const ky = -hts[k] - 4;
-        this.ctx.beginPath();
-        this.ctx.arc(kx, ky, 3, 0, Math.PI * 2);
-        this.ctx.fill();
+      ctx.fillStyle = '#fde047';
+      this._drawCelStar(ctx, r * 1.55, 0, 4, isHyper ? 18 : 11, isHyper ? 6 : 4);
+    } else if (p.type === 'fusionShowstopper' || p.type === 'comboShowtimeWave') {
+      // Sardonyx: Zero-Alloc Grand Theatrical Showstopper Spotlight + Twinkling Stage Stars!
+      ctx.translate(p.x, p.y);
+      const span = (p.type === 'comboShowtimeWave') ? 68 : 96;
+      // Stacked flat-alpha spotlight beams (replaces per-frame createLinearGradient)
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.24)';
+      ctx.beginPath();
+      ctx.moveTo(-18, -120); ctx.lineTo(-span, 76); ctx.lineTo(span, 76); ctx.lineTo(18, -120);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+      ctx.beginPath();
+      ctx.moveTo(-9, -120); ctx.lineTo(-span * 0.55, 76); ctx.lineTo(span * 0.55, 76); ctx.lineTo(9, -120);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 72, span, 16, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      this._drawCelStar(ctx, -span * 0.48, -12, 4, 10, 3.5);
+      this._drawCelStar(ctx, span * 0.5, -26, 4, 11, 3.8);
+      this._drawCelStar(ctx, 0, 28, 4, 14, 4.8);
+    } else if (p.type === 'fusionOpalArrow' || p.type === 'fusionCelestialRain' || p.type === 'hyperOpalLightArrow') {
+      // Opal: Luminous Starlight Energy Arrow with Twin Ribbon Wake, Sonic Ring & Crystal Spear Tip!
+      const isHyper = (p.type === 'hyperOpalLightArrow');
+      ctx.translate(p.x, p.y);
+      ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
+      const len = isHyper ? 34 : (p.radius || 22);
+      // Outer starlight ribbon wake
+      ctx.fillStyle = 'rgba(103, 232, 249, 0.36)';
+      ctx.beginPath();
+      ctx.moveTo(len, 0);
+      ctx.lineTo(-len * 1.9, -7);
+      ctx.lineTo(-len * 1.2, 0);
+      ctx.lineTo(-len * 1.9, 7);
+      ctx.closePath();
+      ctx.fill();
+      // Shaft & razor white core
+      ctx.strokeStyle = '#67e8f9';
+      ctx.lineWidth = isHyper ? 6.5 : 4.2;
+      ctx.beginPath(); ctx.moveTo(-len, 0); ctx.lineTo(len, 0); ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = isHyper ? 2.6 : 1.8;
+      ctx.beginPath(); ctx.moveTo(-len * 0.85, 0); ctx.lineTo(len, 0); ctx.stroke();
+      // Sonic collar ring
+      ctx.strokeStyle = '#e9d5ff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(len * 0.25, 0, 4, isHyper ? 13 : 8.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // Golden diamond arrowhead
+      ctx.fillStyle = '#fde047';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(len + 10, 0);
+      ctx.lineTo(len - 5, -6.5);
+      ctx.lineTo(len - 1, 0);
+      ctx.lineTo(len - 5, 6.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Lavender fletching
+      ctx.fillStyle = '#c084fc';
+      ctx.beginPath();
+      ctx.moveTo(-len, 0);
+      ctx.lineTo(-len - 8, -6);
+      ctx.lineTo(-len + 2, 0);
+      ctx.lineTo(-len - 8, 6);
+      ctx.closePath();
+      ctx.fill();
+    } else if (p.type === 'fusionGlacialFist' || p.type === 'hyperGlacialFist' || p.type === 'comboGlacialClaw') {
+      // Malachite: Zero-Alloc Colossal Hydro-Ice Titan Fist + Crystalline Spires!
+      const isHyper = (p.type === 'hyperGlacialFist');
+      ctx.translate(p.x, p.y);
+      ctx.scale((p.vx < 0 || p.facing < 0) ? -1 : 1, 1);
+      // Giant surging glacial fist silhouette behind crystal spires
+      const sc = isHyper ? 1.32 : (p.type === 'comboGlacialClaw' ? 0.85 : 1.0);
+      ctx.scale(sc, sc);
+      ctx.fillStyle = 'rgba(13, 148, 136, 0.72)';
+      ctx.strokeStyle = '#ccfbf1';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-48, 12); ctx.lineTo(-34, -56); ctx.lineTo(-10, -76);
+      ctx.lineTo(18, -74); ctx.lineTo(44, -46); ctx.lineTo(48, 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // 5 Faceted Cel Ice Spires (zero createLinearGradient!)
+      const xs = [-36, -18, 0, 20, 38];
+      const hs = [78, 108, 126, 104, 74];
+      for (let s = 0; s < 5; s++) {
+        const sx = xs[s], sh = hs[s];
+        ctx.fillStyle = '#0f766e';
+        ctx.beginPath();
+        ctx.moveTo(sx - 12, 10); ctx.lineTo(sx, -sh); ctx.lineTo(sx + 12, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#2dd4bf';
+        ctx.beginPath();
+        ctx.moveTo(sx - 9, 6); ctx.lineTo(sx, -sh); ctx.lineTo(sx + 5, -sh * 0.25);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ecfeff';
+        ctx.beginPath();
+        ctx.moveTo(sx - 3, -sh * 0.45); ctx.lineTo(sx, -sh); ctx.lineTo(sx + 3, -sh * 0.45);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(sx - 12, 10); ctx.lineTo(sx, -sh); ctx.lineTo(sx + 12, 10);
+        ctx.stroke();
       }
     } else if (p.type === 'fusionTsunamiCage') {
-      // Malachite: Abyssal Surging Tsunami Cage (Reference: githubrepoanimation.mp4)
-      this.ctx.translate(p.x, p.y);
+      // Malachite: Zero-Alloc Abyssal Surging Tsunami Cage!
+      ctx.translate(p.x, p.y);
       const w = p.width || 320, h = p.height || 170;
-      const t = Date.now() / 60;
-      [-w/2 + 25, w/2 - 25].forEach((wx, idx) => {
+      const t = now / 60;
+      for (let idx = 0; idx < 2; idx++) {
         const dir = idx === 0 ? 1 : -1;
-        const waveGrad = this.ctx.createLinearGradient(wx, h/2, wx, -h/2);
-        waveGrad.addColorStop(0, '#0f766e');
-        waveGrad.addColorStop(0.4, '#0284c7');
-        waveGrad.addColorStop(0.85, '#38bdf8');
-        waveGrad.addColorStop(1, '#ffffff');
-        this.ctx.fillStyle = waveGrad;
-        this.ctx.beginPath();
-        this.ctx.moveTo(wx - 28 * dir, h/2);
-        this.ctx.quadraticCurveTo(wx + 20 * dir, 0, wx + 12 * dir + Math.sin(t) * 8, -h/2);
-        this.ctx.quadraticCurveTo(wx - 8 * dir, -h/2 + 30, wx - 18 * dir, h/2);
-        this.ctx.closePath();
-        this.ctx.fill();
-        this.ctx.fillStyle = '#ffffff';
-        this.ctx.beginPath();
-        this.ctx.arc(wx + 12 * dir + Math.sin(t) * 8, -h/2 + 8, 14, 0, Math.PI * 2);
-        this.ctx.fill();
-      });
-      this.ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
-      this.ctx.beginPath();
-      if (this.ctx.ellipse) this.ctx.ellipse(0, h/2 - 12, w/2, 22, 0, 0, Math.PI * 2);
-      this.ctx.fill();
-    } else if (p.type === 'fusionFlailCataclysm') {
-      // Sugilite: Flail Cataclysm Tectonic Fissure Crater (Reference: githubrepoanimation.mp4)
-      this.ctx.translate(p.x, p.y);
-      const w = p.width || 300, h = p.height || 170;
-      this.ctx.strokeStyle = 'rgba(168, 85, 247, 0.85)';
-      this.ctx.lineWidth = 4;
-      this.ctx.beginPath();
-      if (this.ctx.ellipse) {
-        this.ctx.ellipse(0, 0, w/2, h/2.4, 0, 0, Math.PI * 2);
-        this.ctx.ellipse(0, 0, w/3, h/3.5, 0, 0, Math.PI * 2);
+        const wx = idx === 0 ? (-w * 0.5 + 25) : (w * 0.5 - 25);
+        const sway = Math.sin(t + idx) * 8;
+        ctx.fillStyle = '#0f766e';
+        ctx.beginPath();
+        ctx.moveTo(wx - 30 * dir, h * 0.5);
+        ctx.quadraticCurveTo(wx + 22 * dir, 0, wx + 12 * dir + sway, -h * 0.5);
+        ctx.quadraticCurveTo(wx - 10 * dir, -h * 0.5 + 30, wx - 18 * dir, h * 0.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.moveTo(wx - 18 * dir, h * 0.45);
+        ctx.quadraticCurveTo(wx + 14 * dir, 4, wx + 10 * dir + sway, -h * 0.46);
+        ctx.quadraticCurveTo(wx - 4 * dir, -h * 0.35, wx - 10 * dir, h * 0.45);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(wx + 12 * dir + sway, -h * 0.5 + 8, 14, 0, Math.PI * 2);
+        ctx.fill();
       }
-      this.ctx.stroke();
-      this.ctx.fillStyle = 'rgba(126, 34, 206, 0.45)';
-      this.ctx.fill();
-      this.ctx.strokeStyle = '#fde047';
-      this.ctx.lineWidth = 2.4;
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.48)';
+      ctx.beginPath();
+      ctx.ellipse(0, h * 0.5 - 12, w * 0.5, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.type === 'fusionFlailCataclysm' || p.type === 'hyperSeismicFlail' || p.type === 'comboFlailQuake') {
+      // Sugilite: Wrecking-Ball Flail Slam + Jagged Tectonic Crater & Spiked Meteor Chain!
+      const isHyper = (p.type === 'hyperSeismicFlail');
+      ctx.translate(p.x, p.y);
+      const w = p.width || (isHyper ? 280 : 240);
+      const h = p.height || (isHyper ? 160 : 140);
+      const rot = now / 45;
+      // Outer quake rings
+      ctx.fillStyle = 'rgba(126, 34, 206, 0.38)';
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(0, 12, w * 0.48, h * 0.36, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Jagged tectonic cracks
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.8;
       for (let a = 0; a < 6; a++) {
-        const ang = (Math.PI * 2 / 6) * a;
-        this.ctx.beginPath();
-        this.ctx.moveTo(0, 0);
-        this.ctx.lineTo(Math.cos(ang) * (w * 0.45), Math.sin(ang) * (h * 0.35));
-        this.ctx.stroke();
+        const ang = (Math.PI * 2 / 6) * a + 0.2;
+        const mx = Math.cos(ang) * w * 0.24, my = Math.sin(ang) * h * 0.16;
+        ctx.beginPath();
+        ctx.moveTo(0, 12);
+        ctx.lineTo(mx + 6, my + 8);
+        ctx.lineTo(Math.cos(ang) * w * 0.46, 12 + Math.sin(ang) * h * 0.34);
+        ctx.stroke();
       }
-    } else if (p.type === 'fusionPrismRose') {
-      // Rainbow Quartz Classic: Swirling 80s Neon-Prism Rose Vortex!
-      this.ctx.translate(p.x, p.y);
-      const rot = (typeof performance !== 'undefined' ? performance.now() / 45 : Date.now() / 45);
-      this.ctx.rotate(rot);
-      const vGrad = this.ctx.createRadialGradient(0, 0, 8, 0, 0, 82);
-      vGrad.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
-      vGrad.addColorStop(0.35, 'rgba(244, 114, 182, 0.68)');
-      vGrad.addColorStop(0.7, 'rgba(103, 232, 249, 0.48)');
-      vGrad.addColorStop(1, 'rgba(168, 85, 247, 0.05)');
-      this.ctx.fillStyle = vGrad;
-      this.ctx.beginPath();
-      this.ctx.arc(0, 0, 82, 0, Math.PI * 2);
-      this.ctx.fill();
-      const ringCols = ['#f472b6', '#fde047', '#38bdf8', '#c084fc'];
+      // Spinning Spiked Amethyst Meteor Flail Core!
+      ctx.save();
+      ctx.rotate(rot);
+      ctx.fillStyle = '#581c87';
+      ctx.strokeStyle = '#e879f9';
+      ctx.lineWidth = 3;
+      const fr = isHyper ? 38 : 26;
+      this._drawCelStar(ctx, 0, 0, 8, fr * 1.38, fr * 0.85);
+      ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      this._drawCelStar(ctx, 0, 0, 4, fr * 0.5, fr * 0.2);
+      ctx.restore();
+    } else if (p.type === 'fusionPrismRose' || p.type === 'hyperRoseMandala' || p.type === 'comboRainbowVeil') {
+      // Rainbow Quartz Classic: Zero-Alloc 80s Neon-Prism Rose Mandala Vortex!
+      const isHyper = (p.type === 'hyperRoseMandala');
+      const r = isHyper ? Math.max(96, (p.width || 220) * 0.45) : (p.type === 'comboRainbowVeil' ? 62 : 82);
+      ctx.translate(p.x, p.y);
+      const rot = now / 45;
+      ctx.rotate(rot);
+      if (glow) {
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.22)';
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(244, 114, 182, 0.36)';
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2); ctx.fill();
+      // 4 Prism Ribbon Arcs
+      const cols = ['#f472b6', '#fde047', '#38bdf8', '#c084fc'];
       for (let i = 0; i < 4; i++) {
-        this.ctx.strokeStyle = ringCols[i];
-        this.ctx.lineWidth = 3;
-        this.ctx.beginPath();
-        this.ctx.arc(0, 0, 26 + i * 14, i * 1.1, i * 1.1 + Math.PI * 1.35);
-        this.ctx.stroke();
+        ctx.strokeStyle = cols[i];
+        ctx.lineWidth = isHyper ? 4.2 : 3.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * (0.34 + i * 0.17), i * 1.1, i * 1.1 + Math.PI * 1.35);
+        ctx.stroke();
       }
-    } else if (p.type === 'connieSwordBeam') {
-      this.ctx.translate(p.x, p.y);
-      this.ctx.scale(p.vx < 0 ? -1 : 1, 1);
-      this.ctx.fillStyle = 'rgba(244, 114, 182, 0.85)';
-      this.ctx.strokeStyle = '#ffffff';
-      this.ctx.lineWidth = 2.5;
-      this.ctx.beginPath();
-      this.ctx.arc(0, 0, p.radius || 24, -Math.PI * 0.4, Math.PI * 0.4);
-      this.ctx.lineTo(4, 0);
-      this.ctx.closePath();
-      this.ctx.fill();
-      this.ctx.stroke();
-
-      this.ctx.fillStyle = '#fdf2f8';
-      this.ctx.beginPath();
-      this.ctx.arc(0, 0, (p.radius || 24) * 0.6, -Math.PI * 0.35, Math.PI * 0.35);
-      this.ctx.closePath();
-      this.ctx.fill();
+      // 6 Dancing Rose Petals around perimeter
+      ctx.fillStyle = '#fbcfe8';
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI) / 3;
+        ctx.beginPath();
+        ctx.ellipse(Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62, 10, 4.5, a, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (p.type === 'connieSwordBeam' || p.type === 'comboCrescentSlash' || p.type === 'comboSwordStarWave') {
+      // Connie / Stevonnie: Razor Iaido Rose-Gold Crescent Slash + Inner Core & Trailing Sparks!
+      const rad = (p.type === 'comboSwordStarWave') ? 48 : (p.radius || 30);
+      ctx.translate(p.x, p.y);
+      ctx.scale((p.vx < 0 || p.facing < 0) ? -1 : 1, 1);
+      this._drawCelCrescent(ctx, rad, '#f43f5e', '#f472b6', '#ffffff');
+      ctx.fillStyle = '#fde047';
+      this._drawCelStar(ctx, rad * 0.78, 0, 4, 11, 3.5);
     } else if (p.type === 'connieShadowSlash') {
-      this.ctx.translate(p.x, p.y);
-      this.ctx.strokeStyle = '#f472b6';
-      this.ctx.lineWidth = 3.5;
-      this.ctx.beginPath();
-      this.ctx.moveTo(-35, -25);
-      this.ctx.lineTo(35, 25);
-      this.ctx.moveTo(-35, 25);
-      this.ctx.lineTo(35, -25);
-      this.ctx.stroke();
+      // Connie: Twin Tapered Iaido X-Clash Blades + Center Star Flare!
+      ctx.translate(p.x, p.y);
+      for (const ang of [0.62, -0.62]) {
+        ctx.save();
+        ctx.rotate(ang);
+        ctx.fillStyle = '#f472b6';
+        ctx.beginPath();
+        ctx.moveTo(-48, 0); ctx.lineTo(0, -6.5); ctx.lineTo(48, 0); ctx.lineTo(0, 6.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(-34, 0); ctx.lineTo(0, -2.8); ctx.lineTo(34, 0); ctx.lineTo(0, 2.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.fillStyle = '#fde047';
+      this._drawCelStar(ctx, 0, 0, 4, 14, 4.5);
     } else if (p.type === 'jasperCrashHelmet') {
       this.ctx.translate(p.x, p.y);
       this.ctx.scale(p.vx < 0 ? -1 : 1, 1);
@@ -4091,149 +4317,180 @@ class StevenUniverseGame {
       this.ctx.lineTo(p.radius * 0.5, p.radius * 0.7);
       this.ctx.closePath();
       this.ctx.fill();
-    } else if (p.type === 'jasperSpinDashHit') {
-      this.ctx.translate(p.x, p.y);
-      this.ctx.fillStyle = 'rgba(234, 88, 12, 0.52)';
-      this.ctx.strokeStyle = '#fbbf24';
-      this.ctx.lineWidth = 3;
-      this.ctx.beginPath();
-      this.ctx.arc(0, 0, p.radius || 32, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.stroke();
-    } else if (p.type === 'amethystSpinDashHit') {
-      this.ctx.translate(p.x, p.y);
-      this.ctx.fillStyle = 'rgba(168, 85, 247, 0.45)';
-      this.ctx.strokeStyle = '#e879f9';
-      this.ctx.lineWidth = 3;
-      this.ctx.beginPath();
-      this.ctx.arc(0, 0, p.radius || 30, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.stroke();
-    } else if (p.type === 'stevenShield') {
-      this.ctx.translate(p.x, p.y);
-      this.ctx.rotate(Date.now() / 40);
-      this.ctx.fillStyle = 'rgba(255, 96, 151, 0.9)';
-      this.ctx.strokeStyle = '#ffffff';
-      this.ctx.lineWidth = 2.5;
-      this.ctx.beginPath();
-      this.ctx.arc(0, 0, p.radius || 18, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.stroke();
-
-      this.ctx.strokeStyle = '#f43f5e';
-      this.ctx.lineWidth = 2;
-      this.ctx.beginPath();
-      this.ctx.arc(0, 0, 8, 0, Math.PI * 1.5);
-      this.ctx.stroke();
-    } else if (p.type === 'roseShield') {
-      this.ctx.translate(p.x, p.y);
-      this.ctx.rotate(Date.now() / 35);
-      this.ctx.fillStyle = 'rgba(244, 63, 94, 0.9)';
-      this.ctx.strokeStyle = '#ffffff';
-      this.ctx.lineWidth = 3;
-      this.ctx.beginPath();
-      this.ctx.arc(0, 0, p.radius || 20, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.stroke();
-
-      this.ctx.fillStyle = '#fbcfe8';
-      this.ctx.beginPath();
-      this.ctx.arc(0, 0, 9, 0, Math.PI * 2);
-      this.ctx.fill();
+    } else if (p.type === 'jasperSpinDashHit' || p.type === 'amethystSpinDashHit') {
+      // Jasper / Amethyst: High-Speed Spinning Serrated Quartz Buzzsaw Wheel!
+      const isJasper = (p.type === 'jasperSpinDashHit');
+      const r = p.radius || 32;
+      const rot = now / 24;
+      ctx.translate(p.x, p.y);
+      ctx.rotate(rot);
+      ctx.fillStyle = isJasper ? 'rgba(234, 88, 12, 0.45)' : 'rgba(168, 85, 247, 0.42)';
+      this._drawCelStar(ctx, 0, 0, 8, r * 1.24, r * 0.84);
+      ctx.strokeStyle = isJasper ? '#fbbf24' : '#f0abfc';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.88, 0, Math.PI * 1.4);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.56, Math.PI, Math.PI * 2.2);
+      ctx.stroke();
+    } else if (p.type === 'stevenShield' || p.type === 'roseShield') {
+      // Steven / Rose: Show-Accurate Faceted Rose-Emblem Shield + Trailing Spin Crescent!
+      const isRose = (p.type === 'roseShield');
+      const r = p.radius || (isRose ? 22 : 19);
+      ctx.translate(p.x, p.y);
+      ctx.rotate(now / 36);
+      if (glow) {
+        ctx.strokeStyle = isRose ? 'rgba(244, 63, 94, 0.55)' : 'rgba(255, 96, 151, 0.55)';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.25, 0, Math.PI * 1.3);
+        ctx.stroke();
+      }
+      ctx.fillStyle = isRose ? 'rgba(244, 63, 94, 0.92)' : 'rgba(255, 96, 151, 0.92)';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Inner concentric rose filigree & 4-petal rose / star emblem
+      ctx.strokeStyle = '#fbcfe8';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.68, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      if (isRose) {
+        for (let i = 0; i < 4; i++) {
+          const a = (i * Math.PI) / 2;
+          ctx.beginPath();
+          ctx.ellipse(Math.cos(a) * r * 0.3, Math.sin(a) * r * 0.3, r * 0.28, r * 0.14, a, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        this._drawCelStar(ctx, 0, 0, 5, r * 0.48, r * 0.22);
+      }
     } else if (p.type === 'garnetGauntlet') {
-      this.ctx.translate(p.x, p.y);
-      this.ctx.fillStyle = '#f59e0b';
-      this.ctx.beginPath();
-      this.ctx.moveTo(-p.radius, -8);
-      this.ctx.lineTo(-p.radius - 16, 0);
-      this.ctx.lineTo(-p.radius, 8);
-      this.ctx.fill();
-
-      this.ctx.fillStyle = '#e11d48';
-      this.ctx.fillRect(-p.radius + 4, -p.radius / 2, p.radius * 1.2, p.radius);
-
-      this.ctx.fillStyle = '#fbbf24';
-      this.ctx.beginPath();
-      this.ctx.moveTo(p.radius * 0.8, -6);
-      this.ctx.lineTo(p.radius * 1.4, 0);
-      this.ctx.lineTo(p.radius * 0.8, 6);
-      this.ctx.fill();
-    } else if (p.type === 'bismuthAnvil') {
-      this.ctx.translate(p.x, p.y);
-      this.ctx.rotate(Date.now() / 80);
-      this.ctx.fillStyle = '#475569';
-      this.ctx.fillRect(-18, -10, 36, 20);
-      this.ctx.fillStyle = '#f97316';
-      this.ctx.fillRect(-12, -6, 24, 12);
-      this.ctx.strokeStyle = '#fbbf24';
-      this.ctx.lineWidth = 1.5;
-      this.ctx.strokeRect(-18, -10, 36, 20);
+      // Garnet: Articulated Crimson/Sapphire Rocket Gauntlet + Star Crest & White-Hot Thruster!
+      const r = p.radius || 20;
+      ctx.translate(p.x, p.y);
+      ctx.scale(p.vx < 0 ? -1 : 1, 1);
+      // Multi-layer rocket jet flame
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.85, -r * 0.55); ctx.lineTo(-r * 2.3, 0); ctx.lineTo(-r * 0.85, r * 0.55);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.85, -r * 0.28); ctx.lineTo(-r * 1.6, 0); ctx.lineTo(-r * 0.85, r * 0.28);
+      ctx.closePath();
+      ctx.fill();
+      // Gauntlet chassis
+      ctx.fillStyle = p.color || '#be123c';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-r * 0.85, -r * 0.72, r * 1.65, r * 1.44, 6);
+      else ctx.rect(-r * 0.85, -r * 0.72, r * 1.65, r * 1.44);
+      ctx.fill();
+      ctx.stroke();
+      // Knuckle ridge & gold star
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(r * 0.55, -r * 0.62, r * 0.32, r * 1.24);
+      ctx.fillStyle = '#ffffff';
+      this._drawCelStar(ctx, 0, 0, 4, r * 0.45, r * 0.18);
+    } else if (p.type === 'bismuthAnvil' || p.type === 'comboAnvilEcho') {
+      // Bismuth: Iconic Horned Blacksmith Anvil + White-Hot Molten Forge Glow!
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.type === 'comboAnvilEcho' ? 0 : now / 75);
+      ctx.fillStyle = '#334155';
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-22, -10); ctx.lineTo(14, -10); ctx.lineTo(26, -4);
+      ctx.lineTo(14, 2); ctx.lineTo(12, 11); ctx.lineTo(-16, 11);
+      ctx.lineTo(-14, 2); ctx.lineTo(-22, -2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Glowing molten forge edge
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(-18, -9, 30, 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-12, -8, 18, 2);
     } else if (p.type === 'metalGirder') {
-      this.ctx.save();
-      this.ctx.translate(p.x, p.y);
-      this.ctx.rotate(Date.now() / 90);
-      this.ctx.fillStyle = '#64748b';
-      this.ctx.fillRect(-18, -8, 36, 16);
-      this.ctx.strokeStyle = '#84cc16';
-      this.ctx.lineWidth = 2;
-      this.ctx.strokeRect(-18, -8, 36, 16);
-      this.ctx.fillStyle = '#cbd5e1';
-      this.ctx.fillRect(-14, -4, 28, 8);
-      this.ctx.restore();
+      // Peridot: Ferrokinetic Steel I-Beam Girder with Rivets & Neon Lime Aura!
+      ctx.translate(p.x, p.y);
+      ctx.rotate(now / 85);
+      ctx.fillStyle = '#475569';
+      ctx.strokeStyle = '#a3e635';
+      ctx.lineWidth = 2.2;
+      ctx.fillRect(-22, -10, 44, 5);
+      ctx.fillRect(-22, 5, 44, 5);
+      ctx.fillRect(-18, -5, 36, 10);
+      ctx.strokeRect(-22, -10, 44, 20);
+      ctx.fillStyle = '#cbd5e1';
+      for (let rx = -14; rx <= 14; rx += 7) {
+        ctx.beginPath(); ctx.arc(rx, 0, 1.8, 0, Math.PI * 2); ctx.fill();
+      }
     } else if (p.type === 'scrapGear') {
-      // Peridot Levitated Iron Cog / Gear
-      this.ctx.save();
-      this.ctx.translate(p.x, p.y);
-      this.ctx.rotate(Date.now() / 60);
-      this.ctx.fillStyle = '#475569';
-      this.ctx.beginPath();
-      this.ctx.arc(0, 0, p.radius || 18, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.strokeStyle = '#84cc16';
-      this.ctx.lineWidth = 2;
-      this.ctx.stroke();
-
-      // Gear teeth
-      const ctx = this.ctx;
+      // Peridot: Levitated Iron Cog / Gear with Ferrokinetic Ring!
+      ctx.translate(p.x, p.y);
+      ctx.rotate(now / 55);
+      const r = p.radius || 18;
+      ctx.fillStyle = '#475569';
+      ctx.strokeStyle = '#a3e635';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#64748b';
       for (let t = 0; t < 6; t++) {
         const ga = (Math.PI / 3) * t;
-        ctx.fillRect(Math.cos(ga) * 16 - 3, Math.sin(ga) * 16 - 3, 6, 6);
+        ctx.fillRect(Math.cos(ga) * (r * 0.84) - 3.5, Math.sin(ga) * (r * 0.84) - 3.5, 7, 7);
       }
       ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(0, 0, 6, 0, Math.PI * 2);
-      ctx.fill();
-      this.ctx.restore();
+      ctx.beginPath(); ctx.arc(0, 0, 5.5, 0, Math.PI * 2); ctx.fill();
     } else if (p.type === 'trashLid') {
-      // Peridot Corrugated Metal Trash Can Lid (Show-Accurate!)
-      this.ctx.save();
-      this.ctx.translate(p.x, p.y);
-      this.ctx.rotate(Date.now() / 50);
-      this.ctx.fillStyle = '#94a3b8';
-      this.ctx.beginPath();
-      this.ctx.arc(0, 0, p.radius || 20, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.strokeStyle = '#cbd5e1';
-      this.ctx.lineWidth = 2.5;
-      this.ctx.stroke();
-
-      // Center Handle
-      this.ctx.fillStyle = '#475569';
-      this.ctx.fillRect(-6, -3, 12, 6);
-      this.ctx.strokeStyle = '#84cc16';
-      this.ctx.lineWidth = 1.5;
-      this.ctx.strokeRect(-6, -3, 12, 6);
-      this.ctx.restore();
+      // Peridot: Corrugated Metal Trash Can Lid with Telekinetic Rim!
+      ctx.translate(p.x, p.y);
+      ctx.rotate(now / 48);
+      const r = p.radius || 20;
+      ctx.fillStyle = '#94a3b8';
+      ctx.strokeStyle = '#a3e635';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.65, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(-7, -3, 14, 6);
     } else if (p.type === 'flaskRobonoid') {
-      this.ctx.fillStyle = '#84cc16';
-      this.ctx.beginPath();
-      this.ctx.arc(p.x, p.y - 12, p.radius || 18, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.fillStyle = '#38bdf8';
-      this.ctx.beginPath();
-      this.ctx.arc(p.x + 4, p.y - 14, 5, 0, Math.PI * 2);
-      this.ctx.fill();
+      // Peridot: Show-Accurate Homeworld Flask Robonoid with Tripod Legs & Scanner Visor!
+      const r = p.radius || 18;
+      const bobR = Math.sin(now / 80) * 3;
+      ctx.translate(p.x, p.y - 12 + bobR);
+      // 3 articulated tripod legs
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 2.6;
+      for (const lx of [-11, 0, 11]) {
+        ctx.beginPath(); ctx.moveTo(lx * 0.5, r * 0.5); ctx.lineTo(lx * 1.15, r * 1.15); ctx.stroke();
+      }
+      // Spherical green chassis + meridian seam
+      ctx.fillStyle = '#65a30d';
+      ctx.strokeStyle = '#d9f99d';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#365314';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(-r, 0); ctx.lineTo(r, 0); ctx.stroke();
+      // Glowing Homeworld cyan scanner eye
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath(); ctx.arc(5, -3, 6.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(6.5, -4.5, 2.4, 0, Math.PI * 2); ctx.fill();
     } else if (p.type === 'hydroFist') {
       const dir = (p.vx >= 0 ? 1 : -1);
       this.ctx.save();
@@ -4324,25 +4581,35 @@ class StevenUniverseGame {
       this.ctx.fillRect(-waveWidth * 0.4, -14, waveWidth * 0.9, 5);
 
       this.ctx.restore();
-    } else if (p.type === 'pearlLaser') {
-      const dir = (p.vx >= 0 ? 1 : -1);
-      this.ctx.save();
-      this.ctx.translate(p.x, p.y);
-      this.ctx.scale(dir, 1);
-      // Blazing Cyan Spear Laser Beam with Energy Rings
-      this.ctx.fillStyle = '#38bdf8';
-      this.ctx.fillRect(-28, -5, 56, 10);
-      this.ctx.fillStyle = '#ffffff';
-      this.ctx.fillRect(-20, -2.5, 46, 5);
-      // Front piercing needle tip
-      this.ctx.fillStyle = '#67e8f9';
-      this.ctx.beginPath();
-      this.ctx.moveTo(28, -7);
-      this.ctx.lineTo(40, 0);
-      this.ctx.lineTo(28, 7);
-      this.ctx.closePath();
-      this.ctx.fill();
-      this.ctx.restore();
+    } else if (p.type === 'pearlLaser' || p.type === 'comboSpearFlurry') {
+      // Pearl: Tapered Cyan Ribbon-Spear Lance Beam + Dual Mach Shock Rings + Star Flare!
+      ctx.translate(p.x, p.y);
+      ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
+      if (glow) {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.36)';
+        ctx.beginPath();
+        ctx.moveTo(-36, -9); ctx.lineTo(42, 0); ctx.lineTo(-36, 9);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.moveTo(-32, -5.5); ctx.lineTo(44, 0); ctx.lineTo(-32, 5.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(-24, -2.5); ctx.lineTo(38, 0); ctx.lineTo(-24, 2.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(-10, 0, 4, 11, 0, 0, Math.PI * 2);
+      ctx.ellipse(14, 0, 3.5, 9, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      this._drawCelStar(ctx, 32, 0, 4, 10, 3.2);
     } else if (p.type === 'holoPearl') {
       const dir = (p.facing || (p.vx >= 0 ? 1 : -1));
       this.ctx.save();
@@ -4548,348 +4815,307 @@ class StevenUniverseGame {
       this.ctx.lineTo(gx + 34, gy + 3);
       this.ctx.stroke();
 
-      // 2. Exploding Crystalline Energy Column
-      const grad = this.ctx.createLinearGradient(gx, gy, gx, gy - surgeH);
-      grad.addColorStop(0, '#3b0764');
-      grad.addColorStop(0.3, '#7e22ce');
-      grad.addColorStop(0.7, '#c084fc');
-      grad.addColorStop(1, '#f5d0fe');
-      this.ctx.fillStyle = grad;
+      // 2. Zero-Alloc Layered Crystalline Energy Column (replaces createLinearGradient)
+      ctx.fillStyle = '#7e22ce';
+      ctx.beginPath();
+      ctx.moveTo(gx - surgeW * 0.5, gy);
+      ctx.lineTo(gx - surgeW * 0.38, gy - surgeH * 0.5);
+      ctx.lineTo(gx - surgeW * 0.48, gy - surgeH * 0.72);
+      ctx.lineTo(gx, gy - surgeH);
+      ctx.lineTo(gx + surgeW * 0.48, gy - surgeH * 0.72);
+      ctx.lineTo(gx + surgeW * 0.38, gy - surgeH * 0.5);
+      ctx.lineTo(gx + surgeW * 0.5, gy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#c084fc';
+      ctx.beginPath();
+      ctx.moveTo(gx - surgeW * 0.28, gy);
+      ctx.lineTo(gx - surgeW * 0.22, gy - surgeH * 0.65);
+      ctx.lineTo(gx, gy - surgeH);
+      ctx.lineTo(gx + surgeW * 0.22, gy - surgeH * 0.65);
+      ctx.lineTo(gx + surgeW * 0.28, gy);
+      ctx.closePath();
+      ctx.fill();
 
-      this.ctx.beginPath();
-      this.ctx.moveTo(gx - surgeW * 0.5, gy);
-      this.ctx.lineTo(gx - surgeW * 0.38, gy - surgeH * 0.5);
-      this.ctx.lineTo(gx - surgeW * 0.48, gy - surgeH * 0.72);
-      this.ctx.lineTo(gx, gy - surgeH); // Sharp crystal peak
-      this.ctx.lineTo(gx + surgeW * 0.48, gy - surgeH * 0.72);
-      this.ctx.lineTo(gx + surgeW * 0.38, gy - surgeH * 0.5);
-      this.ctx.lineTo(gx + surgeW * 0.5, gy);
-      this.ctx.closePath();
-      this.ctx.fill();
-
-      this.ctx.strokeStyle = '#ffffff';
-      this.ctx.lineWidth = 2.5;
-      this.ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
 
       // Inner Core Glow
-      this.ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
-      this.ctx.beginPath();
-      this.ctx.moveTo(gx - 10, gy);
-      this.ctx.lineTo(gx, gy - surgeH * 0.85);
-      this.ctx.lineTo(gx + 10, gy);
-      this.ctx.closePath();
-      this.ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.beginPath();
+      ctx.moveTo(gx - 10, gy);
+      ctx.lineTo(gx, gy - surgeH * 0.85);
+      ctx.lineTo(gx + 10, gy);
+      ctx.closePath();
+      ctx.fill();
 
       // 3. Twin Crackling Lightning Zig-Zags
-      this.ctx.strokeStyle = '#fde047';
-      this.ctx.lineWidth = 2.5;
-      this.ctx.beginPath();
-      this.ctx.moveTo(gx - 8, gy - 12);
-      this.ctx.lineTo(gx + 14, gy - surgeH * 0.35);
-      this.ctx.lineTo(gx - 12, gy - surgeH * 0.65);
-      this.ctx.lineTo(gx + 6, gy - surgeH * 0.95);
-      this.ctx.stroke();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(gx - 8, gy - 12);
+      ctx.lineTo(gx + 14, gy - surgeH * 0.35);
+      ctx.lineTo(gx - 12, gy - surgeH * 0.65);
+      ctx.lineTo(gx + 6, gy - surgeH * 0.95);
+      ctx.stroke();
 
-      this.ctx.strokeStyle = '#e9d5ff';
-      this.ctx.lineWidth = 1.5;
-      this.ctx.beginPath();
-      this.ctx.moveTo(gx + 8, gy - 8);
-      this.ctx.lineTo(gx - 10, gy - surgeH * 0.4);
-      this.ctx.lineTo(gx + 12, gy - surgeH * 0.7);
-      this.ctx.stroke();
+      ctx.strokeStyle = '#e9d5ff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(gx + 8, gy - 8);
+      ctx.lineTo(gx - 10, gy - surgeH * 0.4);
+      ctx.lineTo(gx + 12, gy - surgeH * 0.7);
+      ctx.stroke();
 
       // 4. Glowing Quartz Star at peak
-      this.ctx.fillStyle = '#ffffff';
-      this.ctx.beginPath();
-      this.ctx.arc(gx, gy - surgeH, 7, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.fillStyle = '#fde047';
-      this.ctx.beginPath();
-      this.ctx.arc(gx, gy - surgeH, 4, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.restore();
+      ctx.fillStyle = '#ffffff';
+      this._drawCelStar(ctx, gx, gy - surgeH, 4, 12, 4.5);
+      ctx.restore();
     } else if (p.type === 'moltenShockwave') {
       const fissureW = p.width || 220;
-      this.ctx.save();
-      this.ctx.translate(p.x, p.y);
-      this.ctx.fillStyle = 'rgba(234, 88, 12, 0.55)';
-      this.ctx.fillRect(-fissureW / 2, -10, fissureW, 20);
-      this.ctx.fillStyle = '#fbbf24';
-      this.ctx.fillRect(-fissureW / 2 + 10, -5, fissureW - 20, 10);
-      this.ctx.fillStyle = '#f97316';
-      for (let s = -fissureW / 2 + 15; s <= fissureW / 2 - 15; s += 25) {
-        const spikeHeight = 18 + Math.sin(s * 0.2 + Date.now() * 0.015) * 12;
-        this.ctx.beginPath();
-        this.ctx.moveTo(s - 10, 5);
-        this.ctx.lineTo(s, -spikeHeight);
-        this.ctx.lineTo(s + 10, 5);
-        this.ctx.closePath();
-        this.ctx.fill();
+      ctx.translate(p.x, p.y);
+      ctx.fillStyle = 'rgba(234, 88, 12, 0.58)';
+      ctx.beginPath();
+      ctx.ellipse(0, 4, fissureW * 0.52, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(-fissureW * 0.46, -4, fissureW * 0.92, 8);
+      for (let s = -fissureW * 0.44; s <= fissureW * 0.44; s += 24) {
+        const spikeHeight = 20 + Math.sin(s * 0.2 + now * 0.015) * 12;
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.moveTo(s - 11, 5); ctx.lineTo(s, -spikeHeight); ctx.lineTo(s + 11, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(s - 4, 3); ctx.lineTo(s, -spikeHeight * 0.72); ctx.lineTo(s + 4, 3);
+        ctx.closePath();
+        ctx.fill();
       }
-      this.ctx.restore();
-    } else if (p.type === 'roseShockwave') {
-      const mandalaR = (p.width || 190) / 2;
-      this.ctx.save();
-      this.ctx.translate(p.x, p.y);
-      this.ctx.rotate(Date.now() / 200);
-      this.ctx.strokeStyle = 'rgba(244, 114, 182, 0.85)';
-      this.ctx.lineWidth = 3;
-      this.ctx.beginPath();
-      this.ctx.arc(0, 0, mandalaR * 0.9, 0, Math.PI * 2);
-      this.ctx.stroke();
-
-      const petals = 8;
-      for (let i = 0; i < petals; i++) {
-        const angle = (i * Math.PI * 2) / petals;
-        this.ctx.save();
-        this.ctx.rotate(angle);
-        this.ctx.fillStyle = 'rgba(251, 207, 232, 0.65)';
-        this.ctx.strokeStyle = '#f43f5e';
-        this.ctx.lineWidth = 1.5;
-        this.ctx.beginPath();
-        if (this.ctx.ellipse) this.ctx.ellipse(mandalaR * 0.5, 0, mandalaR * 0.38, mandalaR * 0.18, 0, 0, Math.PI * 2);
-        else this.ctx.arc(mandalaR * 0.5, 0, mandalaR * 0.25, 0, Math.PI * 2);
-        this.ctx.fill();
-        this.ctx.stroke();
-        this.ctx.restore();
+    } else if (p.type === 'roseShockwave' || p.type === 'comboRosePulse' || p.type === 'comboRoseThorn') {
+      // Steven / Rose: Rotating Rose-Petal Shockwave Mandala!
+      const mandalaR = (p.width || (p.radius ? p.radius * 2.2 : 170)) * 0.5;
+      ctx.translate(p.x, p.y);
+      ctx.rotate(now / 190);
+      ctx.strokeStyle = 'rgba(244, 114, 182, 0.9)';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, mandalaR * 0.9, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 8; i++) {
+        const angle = (i * Math.PI * 2) / 8;
+        ctx.save();
+        ctx.rotate(angle);
+        ctx.fillStyle = 'rgba(251, 207, 232, 0.72)';
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(mandalaR * 0.5, 0, mandalaR * 0.38, mandalaR * 0.18, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       }
-      this.ctx.restore();
-    } else if (p.type === 'magneticVortex') {
-      const radius = (p.width || 220) / 2;
-      this.ctx.save();
-      this.ctx.translate(p.x, p.y);
-      const rot = Date.now() / 95;
-      const g = this.ctx.createRadialGradient(0, 0, 6, 0, 0, radius);
-      g.addColorStop(0, 'rgba(217, 249, 157, 0.55)');
-      g.addColorStop(0.55, 'rgba(132, 204, 22, 0.28)');
-      g.addColorStop(1, 'rgba(132, 204, 22, 0)');
-      this.ctx.fillStyle = g;
-      this.ctx.beginPath(); this.ctx.arc(0, 0, radius, 0, Math.PI * 2); this.ctx.fill();
-      this.ctx.strokeStyle = '#84cc16';
-      this.ctx.lineWidth = 3.5;
-      this.ctx.beginPath(); this.ctx.arc(0, 0, radius * 0.85, rot, rot + Math.PI * 1.65); this.ctx.stroke();
-      this.ctx.strokeStyle = '#ecfccb';
-      this.ctx.lineWidth = 2.4;
-      this.ctx.beginPath(); this.ctx.arc(0, 0, radius * 0.52, -rot * 1.4, -rot * 1.4 + Math.PI * 1.45); this.ctx.stroke();
-      this.ctx.restore();
-    } else if (p.type === 'seismicShockwave' || p.type === 'giantGauntletSlam') {
+      ctx.fillStyle = '#ffffff';
+      this._drawCelStar(ctx, 0, 0, 5, mandalaR * 0.25, mandalaR * 0.11);
+    } else if (p.type === 'magneticVortex' || p.type === 'comboMagneticBurst') {
+      // Peridot: Zero-Alloc Homeworld Hexagonal EMP Vortex + Counter-Rotating Arcs!
+      const radius = (p.width || (p.radius ? p.radius * 2.4 : 200)) * 0.5;
+      ctx.translate(p.x, p.y);
+      const rot = now / 90;
+      if (glow) {
+        ctx.fillStyle = 'rgba(132, 204, 22, 0.20)';
+        ctx.beginPath(); ctx.arc(0, 0, radius, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(217, 249, 157, 0.26)';
+      ctx.beginPath(); ctx.arc(0, 0, radius * 0.58, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#84cc16';
+      ctx.lineWidth = 3.4;
+      ctx.beginPath(); ctx.arc(0, 0, radius * 0.86, rot, rot + Math.PI * 1.55); ctx.stroke();
+      ctx.strokeStyle = '#ecfccb';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(0, 0, radius * 0.52, -rot * 1.4, -rot * 1.4 + Math.PI * 1.45); ctx.stroke();
+      // Rotating Homeworld diamond-hex reticle
+      ctx.rotate(rot * 0.4);
+      ctx.strokeStyle = '#a3e635';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      for (let h = 0; h < 6; h++) {
+        const a = (h * Math.PI) / 3;
+        if (h === 0) ctx.moveTo(Math.cos(a) * radius * 0.7, Math.sin(a) * radius * 0.7);
+        else ctx.lineTo(Math.cos(a) * radius * 0.7, Math.sin(a) * radius * 0.7);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    } else if (p.type === 'seismicShockwave' || p.type === 'giantGauntletSlam' || p.type === 'comboGauntletQuake' || p.type === 'comboSeismicSlam') {
+      // Garnet / Jasper: Tectonic Seismic Quake Crest + Rising Shards!
       const w = p.width || 220;
-      this.ctx.save();
-      this.ctx.translate(p.x, p.y + 8);
-      this.ctx.strokeStyle = '#fbbf24';
-      this.ctx.lineWidth = 4;
-      this.ctx.beginPath();
-      if (this.ctx.ellipse) this.ctx.ellipse(0, 0, w / 2, 22, 0, 0, Math.PI * 2);
-      else this.ctx.arc(0, 0, 45, 0, Math.PI * 2);
-      this.ctx.stroke();
-      this.ctx.strokeStyle = '#ef4444';
-      this.ctx.lineWidth = 2.5;
-      this.ctx.beginPath();
-      if (this.ctx.ellipse) this.ctx.ellipse(0, 0, w / 3, 14, 0, 0, Math.PI * 2);
-      this.ctx.stroke();
-      this.ctx.fillStyle = '#fde047';
-      for (let s = -w / 2.5; s <= w / 2.5; s += 24) {
-        const sh = 16 + Math.abs(Math.sin(s * 0.1)) * 14;
-        this.ctx.beginPath();
-        this.ctx.moveTo(s - 5, 0);
-        this.ctx.lineTo(s, -sh);
-        this.ctx.lineTo(s + 5, 0);
-        this.ctx.closePath();
-        this.ctx.fill();
+      ctx.translate(p.x, p.y + 8);
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.28)';
+      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.52, 24, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.5, 22, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.34, 14, 0, 0, Math.PI * 2); ctx.stroke();
+      for (let s = -w * 0.4; s <= w * 0.4; s += 22) {
+        const sh = 18 + Math.abs(Math.sin(s * 0.1 + now * 0.01)) * 16;
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath(); ctx.moveTo(s - 6, 0); ctx.lineTo(s, -sh); ctx.lineTo(s + 6, 0); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath(); ctx.moveTo(s - 2.5, 0); ctx.lineTo(s, -sh * 0.72); ctx.lineTo(s + 2.5, 0); ctx.closePath(); ctx.fill();
       }
-      this.ctx.restore();
+    } else if (p.type === 'comboTidalLash') {
+      // Lapis Lazuli: Curling Hydro-Dragon Crescent Wave!
+      const rad = p.radius || 38;
+      ctx.translate(p.x, p.y);
+      ctx.scale((p.vx < 0 || p.facing < 0) ? -1 : 1, 1);
+      this._drawCelCrescent(ctx, rad, '#0284c7', '#38bdf8', '#e0f2fe');
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(-rad * 0.45, -rad * 0.5, 5, 0, Math.PI * 2);
+      ctx.arc(-rad * 0.65, rad * 0.35, 4, 0, Math.PI * 2);
+      ctx.fill();
     } else if (p.type === 'bubbleShockwave') {
+      // Steven: Zero-Alloc Rose-Bubble Force Dome Pulse!
       const w = p.width || 140;
-      this.ctx.save();
-      this.ctx.translate(p.x, p.y);
-      const bg = this.ctx.createRadialGradient(0, 0, 6, 0, 0, w * 0.55);
-      bg.addColorStop(0, 'rgba(255, 255, 255, 0.5)');
-      bg.addColorStop(0.55, 'rgba(255, 96, 151, 0.34)');
-      bg.addColorStop(1, 'rgba(244, 63, 94, 0.05)');
-      this.ctx.fillStyle = bg;
-      this.ctx.beginPath();
-      if (this.ctx.ellipse) this.ctx.ellipse(0, 0, w / 2, 34, 0, 0, Math.PI * 2);
-      else this.ctx.arc(0, 0, 42, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.strokeStyle = '#ff94ba';
-      this.ctx.lineWidth = 3.4;
-      this.ctx.stroke();
-      this.ctx.strokeStyle = '#ffffff';
-      this.ctx.lineWidth = 1.6;
-      this.ctx.beginPath();
-      if (this.ctx.ellipse) this.ctx.ellipse(0, 0, w * 0.34, 22, 0, 0, Math.PI * 2);
-      this.ctx.stroke();
-      this.ctx.restore();
+      ctx.translate(p.x, p.y);
+      ctx.fillStyle = 'rgba(255, 96, 151, 0.30)';
+      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.5, 34, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.28, 18, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#ff94ba';
+      ctx.lineWidth = 3.4;
+      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.5, 34, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.34, 22, 0, 0, Math.PI * 2); ctx.stroke();
     } else if (p.type === 'enemyAcid') {
-      // Upgraded Corrupted Acid Glob: Glowing Toxic Comet + Bubbling Neon Core!
-      this.ctx.save();
-      this.ctx.translate(p.x, p.y);
-      this.ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
+      // Zero-Alloc Corrupted Acid Glob: Glowing Toxic Comet + Bubbling Neon Core!
+      ctx.translate(p.x, p.y);
+      ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
       const r = p.radius || 10;
-      this.ctx.fillStyle = 'rgba(34, 197, 94, 0.45)';
-      this.ctx.beginPath();
-      this.ctx.moveTo(0, -r * 0.85);
-      this.ctx.lineTo(-r * 2.8, 0);
-      this.ctx.lineTo(0, r * 0.85);
-      this.ctx.closePath();
-      this.ctx.fill();
-      const ag = this.ctx.createRadialGradient(r * 0.2, -r * 0.2, 1, 0, 0, r * 1.15);
-      ag.addColorStop(0, '#dcfce7');
-      ag.addColorStop(0.5, '#4ade80');
-      ag.addColorStop(1, p.color || '#15803d');
-      this.ctx.fillStyle = ag;
-      this.ctx.strokeStyle = '#bbf7d0';
-      this.ctx.lineWidth = 1.6;
-      this.ctx.beginPath();
-      this.ctx.ellipse(0, 0, r * 1.15, r * 0.9, 0, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.stroke();
-      this.ctx.fillStyle = '#dcfce7';
-      this.ctx.beginPath();
-      this.ctx.arc(-r * 1.4, -r * 0.4, r * 0.25, 0, Math.PI * 2);
-      this.ctx.arc(-r * 1.9, r * 0.35, r * 0.2, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.restore();
+      ctx.fillStyle = 'rgba(34, 197, 94, 0.42)';
+      ctx.beginPath(); ctx.moveTo(0, -r * 0.85); ctx.lineTo(-r * 2.8, 0); ctx.lineTo(0, r * 0.85); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = p.color || '#16a34a';
+      ctx.strokeStyle = '#bbf7d0';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.ellipse(0, 0, r * 1.15, r * 0.9, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#4ade80';
+      ctx.beginPath(); ctx.ellipse(r * 0.15, -r * 0.1, r * 0.72, r * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#dcfce7';
+      ctx.beginPath();
+      ctx.arc(r * 0.3, -r * 0.2, r * 0.28, 0, Math.PI * 2);
+      ctx.arc(-r * 1.5, -r * 0.35, r * 0.24, 0, Math.PI * 2);
+      ctx.fill();
     } else if (p.type === 'enemyIce') {
-      // Upgraded Glacial Lance: Faceted Crystalline Icicle Spear + Frost Mist Trail!
-      this.ctx.save();
-      this.ctx.translate(p.x, p.y);
-      this.ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
+      // Zero-Alloc Faceted Glacial Icicle Spear!
+      ctx.translate(p.x, p.y);
+      ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
       const r = p.radius || 11;
-      this.ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
-      this.ctx.beginPath();
-      this.ctx.moveTo(r * 1.6, 0);
-      this.ctx.lineTo(-r * 2.2, -r * 0.75);
-      this.ctx.lineTo(-r * 1.6, 0);
-      this.ctx.lineTo(-r * 2.2, r * 0.75);
-      this.ctx.closePath();
-      this.ctx.fill();
-      const ig = this.ctx.createLinearGradient(-r * 1.4, 0, r * 1.8, 0);
-      ig.addColorStop(0, '#0284c7');
-      ig.addColorStop(0.55, '#7dd3fc');
-      ig.addColorStop(1, '#ffffff');
-      this.ctx.fillStyle = ig;
-      this.ctx.strokeStyle = '#e0f2fe';
-      this.ctx.lineWidth = 1.8;
-      this.ctx.beginPath();
-      this.ctx.moveTo(r * 1.9, 0);
-      this.ctx.lineTo(0, -r * 0.72);
-      this.ctx.lineTo(-r * 1.4, 0);
-      this.ctx.lineTo(0, r * 0.72);
-      this.ctx.closePath();
-      this.ctx.fill();
-      this.ctx.stroke();
-      this.ctx.restore();
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.34)';
+      ctx.beginPath();
+      ctx.moveTo(r * 1.6, 0); ctx.lineTo(-r * 2.2, -r * 0.75); ctx.lineTo(-r * 1.6, 0); ctx.lineTo(-r * 2.2, r * 0.75);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#0284c7';
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(r * 1.9, 0); ctx.lineTo(0, -r * 0.72); ctx.lineTo(-r * 1.4, 0); ctx.lineTo(0, r * 0.72);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#bae6fd';
+      ctx.beginPath();
+      ctx.moveTo(r * 1.9, 0); ctx.lineTo(0, -r * 0.72); ctx.lineTo(0, 0);
+      ctx.closePath(); ctx.fill();
     } else if (p.type === 'enemyShard') {
       // Upgraded Razor Crystal / Feather / Molten Cinder Shard with Spinning Facets & Motion Trail!
-      this.ctx.save();
-      this.ctx.translate(p.x, p.y);
-      this.ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
+      ctx.translate(p.x, p.y);
+      ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
       const r = p.radius || 11;
       const col = p.color || '#f43f5e';
-      this.ctx.fillStyle = col;
-      this.ctx.globalAlpha = 0.38;
-      this.ctx.beginPath();
-      this.ctx.moveTo(0, -r * 0.7);
-      this.ctx.lineTo(-r * 2.8, 0);
-      this.ctx.lineTo(0, r * 0.7);
-      this.ctx.closePath();
-      this.ctx.fill();
-      this.ctx.globalAlpha = 1;
-      this.ctx.fillStyle = col;
-      this.ctx.strokeStyle = '#ffffff';
-      this.ctx.lineWidth = 1.8;
-      this.ctx.beginPath();
-      this.ctx.moveTo(r * 1.65, 0);
-      this.ctx.lineTo(r * 0.15, -r * 0.8);
-      this.ctx.lineTo(-r * 1.1, 0);
-      this.ctx.lineTo(r * 0.15, r * 0.8);
-      this.ctx.closePath();
-      this.ctx.fill();
-      this.ctx.stroke();
-      this.ctx.fillStyle = '#ffffff';
-      this.ctx.beginPath();
-      this.ctx.moveTo(r * 1.2, 0);
-      this.ctx.lineTo(0, -r * 0.3);
-      this.ctx.lineTo(-r * 0.4, 0);
-      this.ctx.lineTo(0, r * 0.3);
-      this.ctx.closePath();
-      this.ctx.fill();
-      this.ctx.restore();
+      ctx.fillStyle = col;
+      ctx.globalAlpha = 0.38;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.7); ctx.lineTo(-r * 2.8, 0); ctx.lineTo(0, r * 0.7);
+      ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = col;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(r * 1.65, 0); ctx.lineTo(r * 0.15, -r * 0.8); ctx.lineTo(-r * 1.1, 0); ctx.lineTo(r * 0.15, r * 0.8);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(r * 1.2, 0); ctx.lineTo(0, -r * 0.3); ctx.lineTo(-r * 0.4, 0); ctx.lineTo(0, r * 0.3);
+      ctx.closePath(); ctx.fill();
     } else if (p.type === 'enemyLaser') {
       // Upgraded Homeworld / White Diamond High-Intensity Plasma Judgement Beam!
-      this.ctx.save();
-      this.ctx.translate(p.x, p.y);
-      this.ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
+      ctx.translate(p.x, p.y);
+      ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
       const r = p.radius || 12;
       const col = p.color || '#38bdf8';
       const isWhite = (col === '#ffffff' || col === '#f8fafc');
       const len = r * 3.4;
-      this.ctx.fillStyle = isWhite ? 'rgba(226, 232, 240, 0.55)' : col;
-      this.ctx.globalAlpha = isWhite ? 0.8 : 0.45;
-      this.ctx.beginPath();
-      if (this.ctx.roundRect) this.ctx.roundRect(-len * 0.6, -r * 0.9, len * 1.2, r * 1.8, r * 0.9);
-      else this.ctx.rect(-len * 0.6, -r * 0.9, len * 1.2, r * 1.8);
-      this.ctx.fill();
-      this.ctx.globalAlpha = 1;
-      this.ctx.fillStyle = '#ffffff';
-      this.ctx.beginPath();
-      if (this.ctx.roundRect) this.ctx.roundRect(-len * 0.48, -r * 0.42, len * 1.04, r * 0.84, r * 0.42);
-      else this.ctx.rect(-len * 0.48, -r * 0.42, len * 1.04, r * 0.84);
-      this.ctx.fill();
-      this.ctx.strokeStyle = isWhite ? '#ffffff' : col;
-      this.ctx.lineWidth = 2.2;
-      this.ctx.beginPath();
-      this.ctx.ellipse(len * 0.25, 0, r * 0.38, r * 1.15, 0, 0, Math.PI * 2);
-      this.ctx.stroke();
-      this.ctx.restore();
+      ctx.fillStyle = isWhite ? 'rgba(226, 232, 240, 0.55)' : col;
+      ctx.globalAlpha = isWhite ? 0.8 : 0.45;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-len * 0.6, -r * 0.9, len * 1.2, r * 1.8, r * 0.9);
+      else ctx.rect(-len * 0.6, -r * 0.9, len * 1.2, r * 1.8);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-len * 0.48, -r * 0.42, len * 1.04, r * 0.84, r * 0.42);
+      else ctx.rect(-len * 0.48, -r * 0.42, len * 1.04, r * 0.84);
+      ctx.fill();
+      ctx.strokeStyle = isWhite ? '#ffffff' : col;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(len * 0.25, 0, r * 0.38, r * 1.15, 0, 0, Math.PI * 2);
+      ctx.stroke();
     } else if (p.type === 'enemyShockwave') {
       // Upgraded Boss Seismic / Elemental Ground Shockwave Surge!
-      this.ctx.save();
-      this.ctx.translate(p.x, p.y);
+      ctx.translate(p.x, p.y);
       const dir = (p.vx < 0 ? -1 : 1);
-      this.ctx.scale(dir, 1);
+      ctx.scale(dir, 1);
       const col = p.color || '#f97316';
       const w = p.width || ((p.radius || 28) * 2.8);
       const h = p.height || ((p.radius || 28) * 1.4);
-      this.ctx.fillStyle = col;
-      this.ctx.globalAlpha = 0.42;
-      this.ctx.beginPath();
-      if (this.ctx.ellipse) this.ctx.ellipse(0, h * 0.25, w * 0.52, h * 0.32, 0, 0, Math.PI * 2);
-      else this.ctx.arc(0, 0, w * 0.4, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.globalAlpha = 1;
-      this.ctx.fillStyle = col;
-      this.ctx.strokeStyle = '#ffffff';
-      this.ctx.lineWidth = 2.4;
-      this.ctx.beginPath();
-      this.ctx.moveTo(-w * 0.48, h * 0.35);
-      this.ctx.lineTo(-w * 0.22, -h * 0.35);
-      this.ctx.lineTo(-w * 0.04, h * 0.02);
-      this.ctx.lineTo(w * 0.16, -h * 0.65);
-      this.ctx.lineTo(w * 0.32, -h * 0.18);
-      this.ctx.lineTo(w * 0.48, h * 0.35);
-      this.ctx.closePath();
-      this.ctx.fill();
-      this.ctx.stroke();
-      this.ctx.restore();
+      ctx.fillStyle = col;
+      ctx.globalAlpha = 0.42;
+      ctx.beginPath();
+      ctx.ellipse(0, h * 0.25, w * 0.52, h * 0.32, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = col;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.48, h * 0.35); ctx.lineTo(-w * 0.22, -h * 0.35);
+      ctx.lineTo(-w * 0.04, h * 0.02); ctx.lineTo(w * 0.16, -h * 0.65);
+      ctx.lineTo(w * 0.32, -h * 0.18); ctx.lineTo(w * 0.48, h * 0.35);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
     } else {
-      const r = p.radius || 12;
-      const g = this.ctx.createRadialGradient(p.x - r * 0.25, p.y - r * 0.25, 1, p.x, p.y, r * 1.2);
-      g.addColorStop(0, '#ffffff');
-      g.addColorStop(0.45, p.color || '#ffcf33');
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      this.ctx.fillStyle = g;
-      this.ctx.beginPath();
-      this.ctx.arc(p.x, p.y, r * 1.2, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.strokeStyle = '#ffffff';
-      this.ctx.lineWidth = 1.6;
-      this.ctx.beginPath();
-      this.ctx.arc(p.x, p.y, r * 0.72, 0, Math.PI * 2);
-      this.ctx.stroke();
+      // Zero-Alloc Cel Energy Star-Orb Fallback
+      const r = p.radius || 14;
+      ctx.translate(p.x, p.y);
+      if (glow) {
+        ctx.globalAlpha = 0.32;
+        ctx.fillStyle = p.color || '#ffcf33';
+        ctx.beginPath(); ctx.arc(0, 0, r * 1.35, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      ctx.fillStyle = p.color || '#ffcf33';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.85, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      this._drawCelStar(ctx, 0, 0, 4, r * 0.68, r * 0.24);
     }
-    this.ctx.restore();
+    ctx.restore();
   }
 
   updateHUD() {
