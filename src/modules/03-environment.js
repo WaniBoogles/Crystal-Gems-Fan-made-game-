@@ -1320,17 +1320,19 @@ class EnvironmentRenderer {
       ctx.fillStyle = (stageIndex === 1 || stageIndex === 0 || isPractice) ? '#451a03' : '#1e293b';
       ctx.fillRect(-3, -52, 6, 52);
       ctx.fillRect(-10, -52, 20, 4);
-      // Warm glowing lantern crystal
+      // Warm glowing lantern crystal (zero-alloc flat-alpha cel halo)
       if (!isMedium) {
-        const rad = 28 * flicker;
-        const g = ctx.createRadialGradient(0, -43, 2, 0, -43, rad);
-        g.addColorStop(0, '#ffffff');
-        g.addColorStop(0.35, pal.mote);
-        g.addColorStop(1, 'transparent');
-        ctx.fillStyle = g;
+        const rad = 26 * flicker;
+        ctx.globalAlpha = 0.28 * flicker;
+        ctx.fillStyle = pal.mote;
         ctx.beginPath();
         ctx.arc(0, -43, rad, 0, Math.PI * 2);
         ctx.fill();
+        ctx.globalAlpha = 0.55 * flicker;
+        ctx.beginPath();
+        ctx.arc(0, -43, rad * 0.48, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
       } else {
         ctx.globalAlpha = 0.35 * flicker;
         ctx.fillStyle = pal.mote;

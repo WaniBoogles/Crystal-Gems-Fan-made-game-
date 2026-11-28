@@ -2128,11 +2128,12 @@ class StevenUniverseGame {
         const minFrameMs = 1000 / this.targetFps;
         if (!this._lastRenderedFrameTime) this._lastRenderedFrameTime = currentTime;
         const elapsedMs = currentTime - this._lastRenderedFrameTime;
-        if (elapsedMs < minFrameMs * 0.88) {
+        if (elapsedMs < minFrameMs * 0.94) {
           requestAnimationFrame((t) => this.gameLoop(t));
           return;
         }
-        this._lastRenderedFrameTime = currentTime - (elapsedMs % minFrameMs);
+        // Advance cleanly without 1-2-1-2 phase drift
+        this._lastRenderedFrameTime = (elapsedMs > minFrameMs * 2) ? currentTime : (this._lastRenderedFrameTime + minFrameMs);
       } else {
         this._lastRenderedFrameTime = currentTime;
       }
@@ -2143,7 +2144,7 @@ class StevenUniverseGame {
       if (rawDt > 0.001 && rawDt < 0.5) {
         this.currentFps = Math.round((this.currentFps || 60) * 0.88 + (1 / rawDt) * 0.12);
       }
-      const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
+      const dt = Math.min(Math.max(rawDt, 0.001), 0.04);
 
       // Coordinate and Camera Sanity Guards (Prevent NaN physics explosion)
       if (isNaN(this.cameraX)) this.cameraX = 0;
@@ -3376,7 +3377,8 @@ class StevenUniverseGame {
     const camLeft = Math.max(0, Math.min(Math.max(0, this.stageWidth - visW), focusX - visW / 2));
     const camTop = z < 1 ? (ch - visH) : Math.max(0, Math.min(ch - visH, focusY - visH * 0.58));
     this.ctx.scale(z, z);
-    this.ctx.translate(-Math.round(camLeft), -Math.round(camTop));
+    // Sub-pixel camera translation eliminates 1px panning/zooming judder
+    this.ctx.translate(-camLeft, -camTop);
 
     // Foreground Terrain & Platforms across full 2600px
     this.environment.drawForeground(this.ctx, this.stageIndex, this.gameMode === 'practice');
@@ -3389,8 +3391,8 @@ class StevenUniverseGame {
       this.drawPickup(p);
     }
 
-    // Enemies (Walkers, Jumpers, Flyers) & Bosses
-    this.enemyManager.draw(this.ctx);
+    // Enemies (Walkers, Jumpers, Flyers) & Bosses (viewport culled for smooth FPS)
+    this.enemyManager.draw(this.ctx, camLeft - 220, camLeft + visW + 220);
 
     // Projectiles
     for (const p of this.projectiles) {
@@ -3418,6 +3420,7 @@ class StevenUniverseGame {
   drawCombatClarityOverlay(boss) {
     const ctx = this.ctx;
     const cw = this.logicalWidth || 1280;
+    const ch = this.logicalHeight || 720;
     ctx.save();
 
     // A. Boss 20% Combo-Breakout Warning Meter (surfaces hidden anti-stunlock mechanic clearly)
@@ -7366,33 +7369,44 @@ class StevenUniverseGame {
   }
 
   updateCooldowns() {
-    const cdJ = document.getElementById('cdJ');
-    const cdK = document.getElementById('cdK');
-    const cdL = document.getElementById('cdL');
-    const cdI = document.getElementById('cdI');
-    if (cdJ) cdJ.style.height = `${Math.min(100, Math.max(0, (this.player.attackCooldown / 0.22) * 100))}%`;
-    if (cdK) cdK.style.height = `${Math.min(100, Math.max(0, (this.player.specialCooldown / 0.85) * 100))}%`;
-    if (cdL) cdL.style.height = `${Math.min(100, Math.max(0, (this.player.skillCooldown / 3.2) * 100))}%`;
-    if (cdI) cdI.style.height = `${Math.min(100, Math.max(0, (this.player.dodgeCooldown / 0.55) * 100))}%`;
+    if (!this._cdDom && typeof document !== 'undefined') {
+      this._cdDom = {
+        cdJ: document.getElementById('cdJ'),
+        cdK: document.getElementById('cdK'),
+        cdL: document.getElementById('cdL'),
+        cdI: document.getElementById('cdI'),
+        cdP2_J: document.getElementById('cdP2_J'),
+        cdP2_K: document.getElementById('cdP2_K'),
+        cdP2_L: document.getElementById('cdP2_L'),
+        cdP2_I: document.getElementById('cdP2_I'),
+        touchCdDodge: document.getElementById('touchCdDodge'),
+        cache: {}
+      };
+    }
+    const cd = this._cdDom;
+    if (!cd) return;
+    const setH = (key, el, val, max) => {
+      if (!el) return;
+      const pct = val <= 0 ? '0%' : `${Math.min(100, Math.max(0, (val / max) * 100)).toFixed(1)}%`;
+      if (cd.cache[key] !== pct) {
+        cd.cache[key] = pct;
+        el.style.height = pct;
+      }
+    };
+    setH('j', cd.cdJ, this.player.attackCooldown, 0.22);
+    setH('k', cd.cdK, this.player.specialCooldown, 0.85);
+    setH('l', cd.cdL, this.player.skillCooldown, 3.2);
+    setH('i', cd.cdI, this.player.dodgeCooldown, 0.55);
 
     if (this.playerMode === '2p' && this.player2) {
-      const cdP2_J = document.getElementById('cdP2_J');
-      const cdP2_K = document.getElementById('cdP2_K');
-      const cdP2_L = document.getElementById('cdP2_L');
-      const cdP2_I = document.getElementById('cdP2_I');
-      const p2AtkCd = (this.isFused && this.player2.isMergedInFusion) ? (this.player2AttackCooldown || 0) : this.player2.attackCooldown;
-      const p2SpCd = (this.isFused && this.player2.isMergedInFusion) ? (this.player2SpecialCooldown || 0) : this.player2.specialCooldown;
-      const p2SkCd = (this.isFused && this.player2.isMergedInFusion) ? (this.player2SkillCooldown || 0) : this.player2.skillCooldown;
-      const p2DodgeCd = (this.isFused && this.player2.isMergedInFusion) ? this.player.dodgeCooldown : this.player2.dodgeCooldown;
-
-      if (cdP2_J) cdP2_J.style.height = `${Math.min(100, Math.max(0, (p2AtkCd / 0.22) * 100))}%`;
-      if (cdP2_K) cdP2_K.style.height = `${Math.min(100, Math.max(0, (p2SpCd / 0.85) * 100))}%`;
-      if (cdP2_L) cdP2_L.style.height = `${Math.min(100, Math.max(0, (p2SkCd / 3.2) * 100))}%`;
-      if (cdP2_I) cdP2_I.style.height = `${Math.min(100, Math.max(0, (p2DodgeCd / 0.55) * 100))}%`;
+      const merged = !!(this.isFused && this.player2.isMergedInFusion);
+      setH('p2j', cd.cdP2_J, merged ? (this.player2AttackCooldown || 0) : this.player2.attackCooldown, 0.22);
+      setH('p2k', cd.cdP2_K, merged ? (this.player2SpecialCooldown || 0) : this.player2.specialCooldown, 0.85);
+      setH('p2l', cd.cdP2_L, merged ? (this.player2SkillCooldown || 0) : this.player2.skillCooldown, 3.2);
+      setH('p2i', cd.cdP2_I, merged ? this.player.dodgeCooldown : this.player2.dodgeCooldown, 0.55);
     }
 
-    const touchCdDodge = document.getElementById('touchCdDodge');
-    if (touchCdDodge) touchCdDodge.style.height = `${Math.min(100, Math.max(0, (this.player.dodgeCooldown / 0.55) * 100))}%`;
+    setH('td', cd.touchCdDodge, this.player.dodgeCooldown, 0.55);
   }
 
   // ============================================================================

@@ -2726,13 +2726,16 @@ class EnemyManager {
     }
   }
 
-  draw(ctx) {
+  draw(ctx, camMinX = -Infinity, camMaxX = Infinity) {
     ctx.save();
     for (const g of this.droppedGems) {
+      if (g.x < camMinX || g.x > camMaxX) continue;
       this.drawGemstone(ctx, g.x, g.y, g.color, g.shape);
     }
 
     for (const e of this.enemies) {
+      const ew = e.width || 60;
+      if (e.x + ew < camMinX || e.x - ew > camMaxX) continue;
       // Dynamic Cast Shadow on Ground / Platform
       const eFloorY = e.currentPlatform ? e.currentPlatform.y : this.groundY;
       const eElev = Math.max(0, eFloorY - e.y);
@@ -2829,20 +2832,17 @@ class EnemyManager {
         ctx.scale(swell, swell);
       }
 
-      // Boss on its last legs: light bleeds out of the cracks before it breaks.
+      // Boss on its last legs: zero-alloc flat-alpha cel light bleeds out of cracks
       if (e.isBoss && !e.isImmortalDummy && e.maxHp > 0 && e.hp / e.maxHp < 0.3) {
         const pulse = 0.5 + 0.5 * Math.sin(e.animTime * 10);
-        const r = Math.max(e.width, e.height) * 1.0;
+        const r = Math.max(e.width, e.height) * 0.95;
         ctx.save();
-        ctx.globalAlpha = 0.26 + 0.30 * pulse;
-        const glow = ctx.createRadialGradient(0, -e.height * 0.5, 4, 0, -e.height * 0.5, r);
-        glow.addColorStop(0, 'rgba(255,255,255,0.95)');
-        glow.addColorStop(0.45, `rgba(248,113,113,${0.5 + 0.3 * pulse})`);
-        glow.addColorStop(1, 'rgba(239,68,68,0)');
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(0, -e.height * 0.5, r, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.globalAlpha = 0.16 + 0.18 * pulse;
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath(); ctx.arc(0, -e.height * 0.5, r, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 0.25 + 0.25 * pulse;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(0, -e.height * 0.5, r * 0.42, 0, Math.PI * 2); ctx.fill();
         for (let i = 0; i < 6; i++) {
           const rise = ((e.animTime * 0.7 + i * 1.63) % 1);
           ctx.globalAlpha = (1 - rise) * 0.9;
@@ -2854,19 +2854,17 @@ class EnemyManager {
         ctx.restore();
       }
 
-      // Menacing Boss Threat Aura (pulsing dark-crimson/gem corona + jagged corruption spikes + windup danger ring)
+      // Menacing Boss Threat Aura (zero-alloc flat-alpha cel corona + corruption spikes + danger ring)
       if (e.isBoss && !e.isImmortalDummy) {
         const threatPulse = 0.5 + 0.5 * Math.sin((e.animTime || 0) * (e.phase2 ? 10 : 5.5));
-        const auraR = Math.max(e.width || 150, e.height || 150) * (0.76 + threatPulse * 0.16);
+        const auraR = Math.max(e.width || 150, e.height || 150) * (0.72 + threatPulse * 0.14);
         ctx.save();
-        const bGlow = ctx.createRadialGradient(0, -e.height * 0.45, 8, 0, -e.height * 0.45, auraR);
-        bGlow.addColorStop(0, e.phase2 ? 'rgba(239, 68, 68, 0.42)' : 'rgba(168, 85, 247, 0.28)');
-        bGlow.addColorStop(0.6, e.gemColor ? `${e.gemColor}38` : 'rgba(127, 29, 29, 0.24)');
-        bGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = bGlow;
+        ctx.globalAlpha = e.phase2 ? 0.28 : 0.18;
+        ctx.fillStyle = e.phase2 ? '#ef4444' : (e.gemColor || '#a855f7');
         ctx.beginPath();
         ctx.arc(0, -e.height * 0.45, auraR, 0, Math.PI * 2);
         ctx.fill();
+        ctx.globalAlpha = 1;
 
         // Jagged oscillating corruption spikes radiating behind terrifying bosses
         const spikeCount = e.phase2 ? 12 : 8;
@@ -2892,21 +2890,20 @@ class EnemyManager {
         }
         ctx.restore();
       } else if (!e.isImmortalDummy) {
-        // Corrupted Gem Minion eerie miasma rim + subtle windup warning glint
+        // Corrupted Gem Minion zero-alloc eerie miasma rim + subtle windup warning glint
         ctx.save();
-        const mR = Math.max(e.width || 48, e.height || 48) * 0.68;
-        const mG = ctx.createRadialGradient(0, -e.height * 0.45, 4, 0, -e.height * 0.45, mR);
-        mG.addColorStop(0, e.gemColor ? `${e.gemColor}30` : 'rgba(168,85,247,0.22)');
-        mG.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = mG;
+        const mR = Math.max(e.width || 48, e.height || 48) * 0.58;
+        ctx.globalAlpha = 0.16;
+        ctx.fillStyle = e.gemColor || '#a855f7';
         ctx.beginPath();
         ctx.arc(0, -e.height * 0.45, mR, 0, Math.PI * 2);
         ctx.fill();
+        ctx.globalAlpha = 1;
         if (e.windup && e.windup > 0) {
           ctx.strokeStyle = 'rgba(248, 113, 113, 0.85)';
           ctx.lineWidth = 2.0;
           ctx.beginPath();
-          ctx.arc(0, -e.height * 0.5, mR * 0.72, 0, Math.PI * 2);
+          ctx.arc(0, -e.height * 0.5, mR * 0.78, 0, Math.PI * 2);
           ctx.stroke();
         }
         ctx.restore();
@@ -3139,14 +3136,10 @@ class EnemyManager {
     ctx.save();
     // Dark jagged corruption tendril spikes pulsing around enemy silhouette
     const col = e.isFrenzied ? '#ef4444' : (e.gemColor || '#a855f7');
-    ctx.globalAlpha = danger ? 0.34 : 0.16;
-    const auraG = ctx.createRadialGradient(0, -h * 0.45, 4, 0, -h * 0.45, Math.max(w, h) * 0.85);
-    auraG.addColorStop(0, col);
-    auraG.addColorStop(0.55, 'rgba(15, 23, 42, 0.5)');
-    auraG.addColorStop(1, 'transparent');
-    ctx.fillStyle = auraG;
+    ctx.globalAlpha = danger ? 0.24 : 0.12;
+    ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.arc(0, -h * 0.45, Math.max(w, h) * 0.85, 0, Math.PI * 2);
+    ctx.arc(0, -h * 0.45, Math.max(w, h) * 0.72, 0, Math.PI * 2);
     ctx.fill();
 
     // Jagged flickering corruption lightning arcs when winding up, frenzied, or bursting
