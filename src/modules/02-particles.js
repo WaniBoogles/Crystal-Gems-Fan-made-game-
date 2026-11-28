@@ -77,8 +77,8 @@ class ParticleSystem {
     });
   }
 
-  // Tekken / Genshin Dopamine Hit Burst: differentiated light vs heavy vs crit impact choreography
-  addTekkenHitBurst(x, y, dirX = 1, color = '#fde047', tier = 'light') {
+  // Kinetic Dopamine Hit Burst: differentiated light vs heavy vs crit impact choreography
+  addImpactBurst(x, y, dirX = 1, color = '#fde047', tier = 'light') {
     const scale = this.particleScale || 1;
     const facing = dirX >= 0 ? 1 : -1;
     const baseAngle = facing >= 0 ? 0 : Math.PI;
@@ -104,7 +104,7 @@ class ParticleSystem {
       this.addShockwaveRing(x, y, 44, color, 2.0);
     }
 
-    // 3. Directional high-velocity Tekken impact streaks
+    // 3. Directional high-velocity impact streaks
     const streakCount = Math.max(3, Math.round((isCrit ? 14 : (isHeavy ? 10 : 6)) * scale));
     for (let i = 0; i < streakCount; i++) {
       const spread = isHeavy ? 1.85 : 1.15;
@@ -120,7 +120,7 @@ class ParticleSystem {
         color: (i % 3 === 0) ? '#ffffff' : (isCrit && i % 3 === 1 ? '#fde047' : color),
         life: isHeavy ? 0.52 : 0.38,
         decay: isHeavy ? 0.048 : 0.058,
-        isTekkenStreak: true
+        isImpactStreak: true
       });
     }
 
@@ -188,7 +188,7 @@ class ParticleSystem {
         color: i % 2 === 0 ? '#ffffff' : color,
         life: 0.42,
         decay: 0.055,
-        isTekkenStreak: true
+        isImpactStreak: true
       });
     }
   }
@@ -798,7 +798,7 @@ class ParticleSystem {
         p.vy += p.gravity * step;
         p.rot += p.rotSpeed * step;
       }
-      if (p.isTekkenStreak) {
+      if (p.isImpactStreak) {
         const damp = Math.pow(0.90, step);
         p.vx *= damp;
         p.vy *= damp;
@@ -944,7 +944,7 @@ class ParticleSystem {
         ctx.closePath();
         ctx.fill();
         ctx.restore();
-      } else if (p.isTekkenStreak) {
+      } else if (p.isImpactStreak) {
         ctx.save();
         ctx.globalAlpha = Math.max(0, p.life * 1.8);
         ctx.translate(p.x, p.y);

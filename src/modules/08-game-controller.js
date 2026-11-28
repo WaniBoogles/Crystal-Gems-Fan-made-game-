@@ -74,7 +74,7 @@ class StevenUniverseGame {
 
     this.overdriveDuration = 12.0;
 
-    // Tekken-Style Combo Tracker
+    // Kinetic Combo Tracker
     this.comboHits = 0;
     this.comboDamage = 0;
     this.comboTimer = 0;
@@ -2302,7 +2302,7 @@ class StevenUniverseGame {
     this.cameraX += (targetCamX - this.cameraX) * Math.min(1, dt * 6.5);
     this.cameraX = Math.max(0, Math.min(this.stageWidth - viewW, this.cameraX));
 
-    // Dynamic Camera Zooming (Genshin / Tekken spicy zoom-in & smooth zoom-out)
+    // Dynamic Camera Zooming (impact zoom-in & smooth zoom-out)
     if (this.zoomImpulseTimer > 0) {
       this.zoomImpulseTimer = Math.max(0, this.zoomImpulseTimer - dt);
       if (this.zoomImpulseTimer <= 0) {

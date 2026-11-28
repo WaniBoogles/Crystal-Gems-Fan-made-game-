@@ -82,7 +82,7 @@ class PlayerHero {
     this.actionType = null; // 'punch', 'throw', 'shield', 'heal', 'skill'
     this.actionTimer = 0;
     this.actionDuration = 0.28;
-    this.attackRecoveryTimer = 0; // Tekken/Genshin post-attack follow-through pause (cancelable on hit-confirm)
+    this.attackRecoveryTimer = 0; // Post-attack follow-through pause (cancelable on hit-confirm)
     // Per-swing melee hit registry (prevents duplicate frame-by-frame hits per swing)
     this._swingId = 0;
     this._swingHitSet = new Set();
@@ -655,7 +655,7 @@ class PlayerHero {
     if (this.isDodging) {
       // Movement velocity is handled smoothly by dodge physics
     } else if (this.attackRecoveryTimer > 0 && this.isGrounded && !this.isSpinDashing) {
-      // Tekken / Genshin / Street Fighter post-attack follow-through pause: crisp stance commitment
+      // Post-attack follow-through pause: crisp stance commitment
       this.vx *= Math.pow(0.002, dt);
       if (Math.abs(this.vx) < 8) this.vx = 0;
       this.walkAnim = 0;
@@ -8931,7 +8931,7 @@ class PlayerHero {
     ctx.ellipse(-2.5, -88 + bob, 3.2, 1.0, -0.15, 0, Math.PI * 2);
     ctx.fill();
 
-    // 6. Front Arm + Cyan Glow Bracelet + Rose's Broadsword (Tekken multi-angle sword guard & slashes)
+    // 6. Front Arm + Cyan Glow Bracelet + Rose's Broadsword (multi-angle sword guard & slashes)
     const comboStep = this.attackCombo || 0;
     const isAct = (actionType === 'punch' || actionType === 'throw' || actionType === 'skill');
     const handX = 14 + strike * (comboStep === 0 ? 22 : 18);

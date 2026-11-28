@@ -397,7 +397,7 @@ class GemAudioEngine {
     src.stop(t + duration);
   }
 
-  // Warm sub-bass body punch drop (visceral Tekken/arcade fighting-game impact weight)
+  // Warm sub-bass body punch drop (visceral arcade fighting-game impact weight)
   _playSubDrop(t, f0 = 115, f1 = 36, duration = 0.16, vol = 0.34, wave = 'sine') {
     if (!this.ctx) return;
     try {
@@ -698,7 +698,7 @@ class GemAudioEngine {
           return;
 
         case 'hitHeavy':
-          // Visceral Tekken-grade heavy punch/finisher impact (sub-drop + crack + body resonance)
+          // Visceral heavy punch/finisher impact (sub-drop + crack + body resonance)
           this._playSubDrop(t, 120, 34, 0.20, 0.44, 'sine');
           this._playSubDrop(t, 250, 72, 0.11, 0.20, 'triangle');
           this._playNoiseBurst(t, 0.095, 920, 1.0, 0.28, 'bandpass');
