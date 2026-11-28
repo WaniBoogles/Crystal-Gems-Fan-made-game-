@@ -684,7 +684,8 @@ class ParticleSystem {
     });
   }
 
-  update() {
+  update(dt = 0.016) {
+    const step = Math.min(2.5, (dt || 0.016) * 60);
     // Respect graphics tier particle budget (Low: 85, Medium: 165, High: 280)
     const cap = this.maxParticles || 220;
     if (this.particles.length > cap) {
@@ -692,36 +693,39 @@ class ParticleSystem {
     }
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
-      p.x += p.vx;
-      p.y += p.vy;
-      p.life -= p.decay;
+      p.x += p.vx * step;
+      p.y += p.vy * step;
+      p.life -= p.decay * step;
       if (p.isCloud) {
-        p.size += 0.35;
-        p.vx *= 0.94;
-        p.vy *= 0.94;
+        p.size += 0.35 * step;
+        const damp = Math.pow(0.94, step);
+        p.vx *= damp;
+        p.vy *= damp;
       }
       if (p.isPetal) {
-        p.angle += p.rotSpeed;
-        p.vy += 0.05;
+        p.angle += p.rotSpeed * step;
+        p.vy += 0.05 * step;
       }
       if (p.isShockwaveRing || p.isBrokenArc) {
-        p.radius += p.growSpeed * 0.016;
+        p.radius += p.growSpeed * (dt || 0.016);
       }
       if (p.isCurvingTwinkle) {
-        const ca = Math.cos(p.turn);
-        const sa = Math.sin(p.turn);
+        const ca = Math.cos(p.turn * step);
+        const sa = Math.sin(p.turn * step);
         const nvx = p.vx * ca - p.vy * sa;
         const nvy = p.vx * sa + p.vy * ca;
-        p.vx = nvx * 0.92;
-        p.vy = nvy * 0.92 + 0.06;
+        const damp = Math.pow(0.92, step);
+        p.vx = nvx * damp;
+        p.vy = nvy * damp + 0.06 * step;
       }
       if (p.isDebris) {
-        p.vy += p.gravity;
-        p.rot += p.rotSpeed;
+        p.vy += p.gravity * step;
+        p.rot += p.rotSpeed * step;
       }
       if (p.isTekkenStreak) {
-        p.vx *= 0.90;
-        p.vy *= 0.90;
+        const damp = Math.pow(0.90, step);
+        p.vx *= damp;
+        p.vy *= damp;
       }
       if (p.life <= 0) this.particles.splice(i, 1);
     }
@@ -731,9 +735,9 @@ class ParticleSystem {
     }
     for (let i = this.texts.length - 1; i >= 0; i--) {
       const t = this.texts[i];
-      t.y += t.vy;
-      t.vy *= 0.96;
-      t.life -= t.decay;
+      t.y += t.vy * step;
+      t.vy *= Math.pow(0.96, step);
+      t.life -= t.decay * step;
       if (t.life <= 0) this.texts.splice(i, 1);
     }
   }

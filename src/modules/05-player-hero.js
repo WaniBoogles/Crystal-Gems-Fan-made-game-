@@ -341,7 +341,7 @@ class PlayerHero {
           for (const e of this.gameRef.enemyManager.enemies) {
             if (e.hp > 0 && Math.hypot(e.x - this.x, (e.y - 35) - (this.y - 35)) < 76) {
               const thornDmg = this.isPinkOverdrive ? 26 : 15;
-              e.hp = Math.max(0, e.hp - thornDmg);
+              if (!e.isImmortalDummy) e.hp = Math.max(0, e.hp - thornDmg);
               e.hurtTimer = 0.28;
               e.vx = (e.x < this.x ? -1 : 1) * 260;
               e.vy = -120;
@@ -377,7 +377,7 @@ class PlayerHero {
           for (const e of this.gameRef.enemyManager.enemies) {
             if (e.hp > 0 && Math.hypot(e.x - this.x, e.y - this.y) < 135) {
               const zapDmg = this.isPinkOverdrive ? 22 : 12;
-              e.hp = Math.max(0, e.hp - zapDmg);
+              if (!e.isImmortalDummy) e.hp = Math.max(0, e.hp - zapDmg);
               e.hurtTimer = 0.2;
               this.orbitZapTimer = 1.45;
               if (particles) {
@@ -543,11 +543,15 @@ class PlayerHero {
       }
     }
 
-    // Amethyst Spin Dash Timer (Fast dash, auto-recovers!)
+    // Amethyst / Jasper Spin Dash Timer (Smooth throttled trail, zero per-frame particle lag!)
     if (this.isSpinDashing) {
       this.spinDashTimer -= dt;
       this.invulnerableTimer = 0.2;
-      particles.addSparkle(this.x, this.y - 20, '#c084fc', 2, 2);
+      this._spinTrailTimer = (this._spinTrailTimer || 0) - dt;
+      if (this._spinTrailTimer <= 0 && particles) {
+        this._spinTrailTimer = 0.075;
+        particles.addSparkle(this.x, this.y - 20, this.activeChar === 'jasper' ? '#f97316' : '#c084fc', 2, 2);
+      }
       if (this.spinDashTimer <= 0) {
         this.isSpinDashing = false;
         this.vx = 0; // Strictly clear dash velocity on completion!
@@ -1914,11 +1918,14 @@ class PlayerHero {
       this.invulnerableTimer = 0.65;
       this.vx = this.facing * 590;
       projectiles.push({
-        x: this.x + this.facing * 35,
+        x: this.x + this.facing * 20,
         y: slamY - 24,
-        vx: this.facing * 590,
+        vx: this.facing * 520,
         vy: 0,
-        radius: 36,
+        followOwner: this,
+        offsetX: 20,
+        offsetY: -24,
+        radius: 38,
         damage: Math.round(68 * dmgMult),
         type: 'jasperSpinDashHit',
         color: '#ea580c',
@@ -5331,7 +5338,7 @@ class PlayerHero {
     ctx.restore();
   }
 
-  // --- SHOW-ACCURATE PEARL ---
+  // --- SHOW-ACCURATE STEVEN UNIVERSE FUTURE PEARL ---
   drawPearl(ctx, bob, animP = 0, actionType = '') {
     const motion = this.getCharacterMotionState();
     const legs = this.getLegKinematics(animP, actionType);
@@ -5343,16 +5350,19 @@ class PlayerHero {
     const isHolo = (actionType === 'skill');
     const ink = '#1e1626';
 
-    // Helper: slender ballet leg matching Pearl.jpeg (ochre shorts, ivory leg, pastel-pink sock, mint flat)
+    // Helper: SU Future Pearl slender legs (fitted magenta-pink pants, porcelain ankle, soft yellow sock, teal flat)
     const drawPearlLeg = (lx, ly, rot, darken) => {
       ctx.save();
       ctx.translate(lx, -38 + bob + ly);
       ctx.rotate(rot);
-      this.drawCelTaperedLimb(ctx, 0, 0, 0, 12, 4.3, 3.5, darken ? '#e0a44d' : '#f2bf6d', '#c28534', 1);
-      this.drawCelTaperedLimb(ctx, 0, 12, 0, 26, 3.1, 2.3, darken ? '#e9e7d6' : '#f5f4e6', '#d6d3be', 1);
-      this.drawCelTaperedLimb(ctx, 0, 25, 0, 34, 2.8, 2.5, darken ? '#f5b8c8' : '#fbcfe8', '#ec9eb3', 1);
-      // Pointed mint ballet flat with crisp ink outline
-      ctx.fillStyle = darken ? '#5eead4' : '#99f6e4';
+      // Fitted SU Future magenta/pink pants down to lower calf
+      this.drawCelTaperedLimb(ctx, 0, 0, 0, 22, 4.4, 3.0, darken ? '#db2777' : '#f472b6', '#be185d', 1);
+      // Slim porcelain ankle
+      this.drawCelTaperedLimb(ctx, 0, 21, 0, 27, 2.7, 2.3, darken ? '#e9e7d6' : '#f5f4e6', '#d6d3be', 1);
+      // Pale butter-yellow ankle sock
+      this.drawCelTaperedLimb(ctx, 0, 26, 0, 34, 2.7, 2.5, darken ? '#fde68a' : '#fef08a', '#facc15', 1);
+      // Pointed teal ballet flat with crisp ink outline
+      ctx.fillStyle = darken ? '#14b8a6' : '#2dd4bf';
       ctx.strokeStyle = ink;
       ctx.lineWidth = 1.4;
       ctx.beginPath();
@@ -5376,7 +5386,7 @@ class PlayerHero {
       ctx.beginPath();
       ctx.moveTo(0, 0); ctx.lineTo(11, 13); ctx.lineTo(2, 23);
       ctx.stroke();
-      ctx.strokeStyle = '#f5f4e6';
+      ctx.strokeStyle = '#f472b6';
       ctx.lineWidth = 4.2;
       ctx.stroke();
       ctx.restore();
@@ -5385,69 +5395,90 @@ class PlayerHero {
       drawPearlLeg(4 + legs.frontX, legs.frontY, legs.frontRot, false);
     }
 
-    // 2. Flowing Cyan Waist Sash Tails (behind torso, matching Pearl.jpeg!)
-    const sashSway = hair.swayX * 0.9;
+    // 2. Rear Left Arm (SU Future mint-teal jacket upper sleeve + porcelain forearm)
+    if (isPunch && combo === 0) {
+      const poise = Math.max(0, strike) * 5;
+      this.drawArticulatedArm(ctx, -5.5, -65 + bob, -18 - poise, -71 + bob, -25 - poise, -80 + bob, '#5eead4', '#f5f4e6', 5.0, 3.8, '#f5f4e6', 3.3);
+    } else if (!isPunch && !isLaser && !isHolo) {
+      const armSwing = motion.armSwingB * 11;
+      this.drawArticulatedArm(ctx, -5.5, -65 + bob, -11 - armSwing * 0.55, -52 + bob, -13 - armSwing, -40 + bob, '#5eead4', '#f5f4e6', 4.8, 3.6, '#f5f4e6', 3.1);
+    }
+
+    // 3. SU Future Pearl Outfit: Magenta Pants Waistband + Pale Yellow Star Top + Open Mint-Teal Collared Jacket!
+    // Magenta fitted pants waistband
+    ctx.fillStyle = '#ec4899';
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-7.8, -44 + bob);
+    ctx.lineTo(7.8, -44 + bob);
+    ctx.lineTo(7.2, -35 + bob);
+    ctx.lineTo(-7.2, -35 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner pale butter-yellow sleeveless top
+    ctx.fillStyle = '#fef3c7';
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-5.5, -70 + bob);
+    ctx.lineTo(5.5, -70 + bob);
+    ctx.lineTo(7.2, -43 + bob);
+    ctx.lineTo(-7.2, -43 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Soft gold-yellow 5-point chest star peeking through the open jacket
+    ctx.fillStyle = '#facc15';
+    this.drawMiniStar(ctx, 1.5, -56 + bob, 4.8);
+
+    // Open Mint-Teal Collared Blazer/Jacket (left & right tailored panels + lapels)
     ctx.fillStyle = '#5eead4';
     ctx.strokeStyle = ink;
     ctx.lineWidth = 1.5;
+    // Left jacket panel
     ctx.beginPath();
-    ctx.moveTo(-8, -44 + bob);
-    ctx.bezierCurveTo(-18 + sashSway * 0.4, -38 + bob, -21 + sashSway * 0.8, -24 + bob, -16 + sashSway, -13 + bob + hair.swayY * 0.4);
-    ctx.lineTo(-9 + sashSway * 0.7, -15 + bob + hair.swayY * 0.3);
-    ctx.quadraticCurveTo(-12 + sashSway * 0.3, -28 + bob, -5, -40 + bob);
+    ctx.moveTo(-5.5, -71 + bob);
+    ctx.lineTo(-1.2, -70 + bob);
+    ctx.lineTo(-2.5, -42 + bob);
+    ctx.lineTo(-10.5, -43 + bob);
+    ctx.quadraticCurveTo(-9.5, -58 + bob, -5.5, -71 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Right jacket panel
+    ctx.beginPath();
+    ctx.moveTo(5.5, -71 + bob);
+    ctx.lineTo(3.2, -70 + bob);
+    ctx.lineTo(5.2, -42 + bob);
+    ctx.lineTo(10.8, -43 + bob);
+    ctx.quadraticCurveTo(9.8, -58 + bob, 5.5, -71 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Crisp teal folded lapels
+    ctx.fillStyle = '#2dd4bf';
+    ctx.beginPath();
+    ctx.moveTo(-5.2, -71 + bob);
+    ctx.lineTo(-1.2, -64 + bob);
+    ctx.lineTo(-4.8, -61 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(5.2, -71 + bob);
+    ctx.lineTo(3.2, -64 + bob);
+    ctx.lineTo(7.0, -61 + bob);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // 3. Rear Left Arm (slender porcelain arm with ballet grace)
-    if (isPunch && combo === 0) {
-      const poise = Math.max(0, strike) * 5;
-      this.drawArticulatedArm(ctx, -5.5, -65 + bob, -18 - poise, -71 + bob, -25 - poise, -80 + bob, '#f5f4e6', '#f5f4e6', 4.6, 3.8, '#f5f4e6', 3.3);
-    } else if (!isPunch && !isLaser && !isHolo) {
-      const armSwing = motion.armSwingB * 11;
-      this.drawArticulatedArm(ctx, -5.5, -65 + bob, -11 - armSwing * 0.55, -52 + bob, -13 - armSwing, -40 + bob, '#f5f4e6', '#f5f4e6', 4.4, 3.6, '#f5f4e6', 3.1);
-    }
-
-    // 4. Sculpted Mint-Teal Halter Tunic + Peplum Skirt + Cyan Sash + Yellow Star (Pearl.jpeg)
-    ctx.fillStyle = '#f2bf6d';
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(-7.5, -42 + bob);
-    ctx.lineTo(7.5, -42 + bob);
-    ctx.lineTo(7, -33 + bob);
-    ctx.lineTo(-7, -33 + bob);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#7bd2c4';
-    ctx.beginPath();
-    ctx.moveTo(-4, -71 + bob);
-    ctx.lineTo(4, -71 + bob);
-    ctx.quadraticCurveTo(9, -60 + bob, 7.5, -48 + bob);
-    ctx.lineTo(12, -40 + bob);
-    ctx.quadraticCurveTo(0, -39 + bob, -11, -40 + bob);
-    ctx.lineTo(-7.5, -48 + bob);
-    ctx.quadraticCurveTo(-8.5, -60 + bob, -4, -71 + bob);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Draped cyan sash wrap around waist
-    ctx.fillStyle = '#67e8f9';
-    ctx.beginPath();
-    ctx.moveTo(-8.5, -49 + bob);
-    ctx.quadraticCurveTo(0, -47 + bob, 8.5, -50 + bob);
-    ctx.lineTo(9.5, -44 + bob);
-    ctx.quadraticCurveTo(0, -42 + bob, -9.5, -44 + bob);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Soft lemon-yellow 5-point chest star
-    ctx.fillStyle = '#fef08a';
-    this.drawMiniStar(ctx, 1.5, -59 + bob, 5.4);
+    // High-waisted pink sash/belt accent line
+    ctx.fillStyle = '#f472b6';
+    ctx.fillRect(-7.5, -44.5 + bob, 15, 2.5);
 
     // 5. Iconic Swept-Back Peach Triangular Bob (Pearl.jpeg!)
     const tipX = -21 + hair.swayX * 0.45;
@@ -5574,31 +5605,31 @@ class PlayerHero {
         spearBaseX = 12 + reach;
         spearBaseY = -52 + bob;
         spearAngle = 0.02;
-        this.drawArticulatedArm(ctx, 5, -64 + bob, 9 + reach * 0.45, -56 + bob, spearBaseX, spearBaseY, '#f5f4e6', '#f5f4e6', 4.8, 4.0, '#f5f4e6', 3.4);
+        this.drawArticulatedArm(ctx, 5, -64 + bob, 9 + reach * 0.45, -56 + bob, spearBaseX, spearBaseY, '#5eead4', '#f5f4e6', 5.0, 4.0, '#f5f4e6', 3.4);
       } else if (combo === 1) {
         const sweepP = Math.min(1, animP * 1.35);
         spearBaseX = 14 + Math.max(0, strike) * 20;
         spearBaseY = -52 + bob;
         spearAngle = -0.95 + sweepP * 1.55;
-        this.drawArticulatedArm(ctx, -4, -64 + bob, 4, -56 + bob, spearBaseX - 6, spearBaseY, '#f5f4e6', '#f5f4e6', 4.5, 3.8);
-        this.drawArticulatedArm(ctx, 6, -64 + bob, 11, -55 + bob, spearBaseX, spearBaseY, '#f5f4e6', '#f5f4e6', 4.8, 4.0, '#f5f4e6', 3.4);
+        this.drawArticulatedArm(ctx, -4, -64 + bob, 4, -56 + bob, spearBaseX - 6, spearBaseY, '#5eead4', '#f5f4e6', 4.8, 3.8);
+        this.drawArticulatedArm(ctx, 6, -64 + bob, 11, -55 + bob, spearBaseX, spearBaseY, '#5eead4', '#f5f4e6', 5.0, 4.0, '#f5f4e6', 3.4);
       } else {
         spearBaseX = 14 + Math.max(0, strike) * 22;
         spearBaseY = -54 + bob;
         spearAngle = -Math.PI + animP * Math.PI * 2.2;
-        this.drawArticulatedArm(ctx, 4, -64 + bob, 10, -60 + bob, spearBaseX, spearBaseY, '#f5f4e6', '#f5f4e6', 4.8, 4.0, '#f5f4e6', 3.4);
+        this.drawArticulatedArm(ctx, 4, -64 + bob, 10, -60 + bob, spearBaseX, spearBaseY, '#5eead4', '#f5f4e6', 5.0, 4.0, '#f5f4e6', 3.4);
       }
     } else if (isLaser) {
       spearBaseX = 14 + Math.max(0, strike) * 10;
       spearBaseY = -52 + bob;
       spearAngle = 0.0;
-      this.drawArticulatedArm(ctx, -5, -64 + bob, 3, -55 + bob, spearBaseX - 8, spearBaseY, '#f5f4e6', '#f5f4e6', 4.5, 3.8);
-      this.drawArticulatedArm(ctx, 6, -64 + bob, 11, -55 + bob, spearBaseX, spearBaseY, '#f5f4e6', '#f5f4e6', 4.8, 4.0, '#f5f4e6', 3.4);
+      this.drawArticulatedArm(ctx, -5, -64 + bob, 3, -55 + bob, spearBaseX - 8, spearBaseY, '#5eead4', '#f5f4e6', 4.8, 3.8);
+      this.drawArticulatedArm(ctx, 6, -64 + bob, 11, -55 + bob, spearBaseX, spearBaseY, '#5eead4', '#f5f4e6', 5.0, 4.0, '#f5f4e6', 3.4);
     } else if (isHolo) {
       spearBaseX = 16;
       spearBaseY = -44 + bob;
       spearAngle = -Math.PI * 0.48;
-      this.drawArticulatedArm(ctx, 5, -64 + bob, 12, -54 + bob, spearBaseX, spearBaseY, '#f5f4e6', '#f5f4e6', 4.8, 4.0, '#f5f4e6', 3.4);
+      this.drawArticulatedArm(ctx, 5, -64 + bob, 12, -54 + bob, spearBaseX, spearBaseY, '#5eead4', '#f5f4e6', 5.0, 4.0, '#f5f4e6', 3.4);
       ctx.fillStyle = 'rgba(103, 232, 249, 0.28)';
       ctx.beginPath();
       ctx.moveTo(5, -94 + bob);
@@ -5611,7 +5642,7 @@ class PlayerHero {
       spearBaseX = 11 + pSw * 0.45;
       spearBaseY = -48 + bob + pSw * 0.25;
       spearAngle = -0.34 + motion.armSwingF * 0.08;
-      this.drawArticulatedArm(ctx, 5, -64 + bob, 8 + pSw * 0.25, -54 + bob, spearBaseX, spearBaseY, '#f5f4e6', '#f5f4e6', 4.6, 3.8, '#f5f4e6', 3.3);
+      this.drawArticulatedArm(ctx, 5, -64 + bob, 8 + pSw * 0.25, -54 + bob, spearBaseX, spearBaseY, '#5eead4', '#f5f4e6', 4.8, 3.8, '#f5f4e6', 3.3);
     }
 
     // Draw Pearl's Iconic White-Pole + Glowing Cyan Spiraling Ribbon Spear (matches Pearl.jpeg!)
@@ -6940,85 +6971,110 @@ class PlayerHero {
       ctx.restore();
     }
 
-    // 0. LUSH FLOWING ESPRESSO / PINK WAVY HAIR WITH CRISP INK OUTLINE (Connie.jpeg!)
-    const swX = hair.swayX * 0.85;
-    const swY = hair.swayY * 0.5;
+    // 0. STEVEN UNIVERSE FUTURE CONNIE: SHORT CHIN-LENGTH WAVY BOB!
+    const swX = hair.swayX * 0.45;
+    const swY = hair.swayY * 0.3;
     ctx.fillStyle = hairMain;
     ctx.strokeStyle = ink;
     ctx.lineWidth = 1.7;
     ctx.beginPath();
     ctx.moveTo(2, -91 + bob);
-    ctx.bezierCurveTo(-18, -92 + bob, -27 + swX * 0.5, -75 + bob, -23 + swX * 0.7, -57 + bob + swY * 0.5);
-    ctx.bezierCurveTo(-31 + swX, -46 + bob + swY, -28 + swX * 1.1, -35 + bob + swY, -16 + swX, -37 + bob + swY);
-    ctx.quadraticCurveTo(-8 + swX * 0.6, -42 + bob, 14, -46 + bob);
-    ctx.bezierCurveTo(21, -54 + bob, 20, -76 + bob, 13, -87 + bob);
+    ctx.bezierCurveTo(-17, -92 + bob, -23 + swX * 0.5, -77 + bob, -19 + swX * 0.7, -63 + bob + swY * 0.4);
+    ctx.quadraticCurveTo(-13 + swX * 0.6, -57 + bob + swY * 0.3, -4, -60 + bob);
+    ctx.quadraticCurveTo(6, -58 + bob, 15, -61 + bob);
+    ctx.bezierCurveTo(21, -67 + bob, 19, -82 + bob, 13, -88 + bob);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Wave sheen ribbon inside hair
+    // Subtle short-bob wave sheen
     ctx.strokeStyle = hairSheen;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.moveTo(-10, -82 + bob);
-    ctx.bezierCurveTo(-19 + swX * 0.4, -70 + bob, -14 + swX * 0.7, -56 + bob, -20 + swX, -44 + bob + swY);
+    ctx.moveTo(-10, -83 + bob);
+    ctx.quadraticCurveTo(-16 + swX * 0.4, -73 + bob, -14 + swX * 0.6, -64 + bob + swY * 0.3);
     ctx.stroke();
 
-    // 1. Cuffed Slate-Grey Denim Shorts, Tapered Legs & Coral Sneakers
+    // 1. SU Future Connie: Cuffed Light-Blue Denim Shorts, Athletic White Crew Socks & Coral-Red Sneakers
     const drawConnieLeg = (lx, ly, rot, darken) => {
       ctx.save();
       ctx.translate(lx, -26 + bob + ly);
       ctx.rotate(rot);
-      this.drawCelTaperedLimb(ctx, 0, 0, 0, 10, 5.2, 4.6, darken ? '#475569' : '#64748b', '#334155', 1);
-      ctx.fillStyle = '#94a3b8';
+      // Light-blue denim shorts leg
+      this.drawCelTaperedLimb(ctx, 0, 0, 0, 10, 5.2, 4.6, darken ? '#3b82f6' : '#60a5fa', '#2563eb', 1);
+      // Rolled pale denim cuff
+      ctx.fillStyle = '#93c5fd';
       ctx.beginPath(); ctx.ellipse(0, 10.5, 5.0, 2.0, 0, 0, Math.PI * 2); ctx.fill();
-      this.drawCelTaperedLimb(ctx, 0, 11.5, 0, 19.5, 3.8, 3.2, skinMain, skinShade, 1);
-      this.drawCelBoot(ctx, 0.5, 24.5, 9.0, 5.4, '#fb7185', '#ffffff', '#ffffff');
+      // Bare lower leg
+      this.drawCelTaperedLimb(ctx, 0, 11.5, 0, 17.0, 3.8, 3.3, skinMain, skinShade, 1);
+      // White athletic crew sock
+      this.drawCelTaperedLimb(ctx, 0, 16.5, 0, 20.5, 3.5, 3.2, '#f8fafc', '#cbd5e1', 1);
+      // Coral-red & white high-top sneaker
+      this.drawCelBoot(ctx, 0.5, 24.5, 9.2, 5.6, '#f43f5e', '#ffffff', '#ffffff');
       ctx.restore();
     };
     drawConnieLeg(-6 + legs.backX, legs.backY, legs.backRot, true);
     drawConnieLeg(6 + legs.frontX, legs.frontY, legs.frontRot, false);
 
-    // 2. Rear Left Bare Arm (Sleeveless white shirt ref + continuous fencing sway!)
+    // 2. Rear Left Arm (SU Future cropped teal jacket sleeve + bare forearm)
     if (isPunch && combo === 0) {
       const poise = Math.max(0, strike) * 6;
-      this.drawArticulatedArm(ctx, -10, -54 + bob, -19 - poise * 0.5, -58 + bob, -26 - poise, -65 + bob, skinMain, skinMain, 6.5, 5.5, skinMain, 3.8);
+      this.drawArticulatedArm(ctx, -10, -54 + bob, -19 - poise * 0.5, -58 + bob, -26 - poise, -65 + bob, '#14b8a6', skinMain, 6.6, 5.4, skinMain, 3.8);
     } else if (!isPunch && !isSpecial && !isSkill) {
       const armSwing = motion.armSwingB * 12;
-      this.drawArticulatedArm(ctx, -10, -54 + bob, -15 - armSwing * 0.5, -44 + bob, -13 - armSwing, -34 + bob, skinMain, skinMain, 6.2, 5.2, skinMain, 3.6);
+      this.drawArticulatedArm(ctx, -10, -54 + bob, -15 - armSwing * 0.5, -44 + bob, -13 - armSwing, -34 + bob, '#14b8a6', skinMain, 6.4, 5.2, skinMain, 3.6);
     }
 
-    // 3. Tailored Save-the-Light / Future Connie Outfit: Fitted Collared Top + Teal Adventure Vest + Slate Shorts!
-    ctx.fillStyle = '#f8fafc';
+    // 3. Steven Universe Future Connie Outfit: Coral-Pink Collared Top + Open Teal Cropped Jacket + Light-Blue Denim Shorts!
+    // Inner coral-pink tee
+    ctx.fillStyle = '#fb7185';
     ctx.strokeStyle = ink;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(-10.5, -57 + bob);
     ctx.quadraticCurveTo(0, -59 + bob, 10.5, -57 + bob);
-    ctx.quadraticCurveTo(12.2, -43 + bob, 10.2, -29 + bob);
+    ctx.quadraticCurveTo(12.0, -43 + bob, 10.2, -29 + bob);
     ctx.lineTo(-10.2, -29 + bob);
-    ctx.quadraticCurveTo(-12.2, -43 + bob, -10.5, -57 + bob);
+    ctx.quadraticCurveTo(-12.0, -43 + bob, -10.5, -57 + bob);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    // Subtle left cel fabric shading & tailored teal collar scarf/vest trim
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
-    ctx.beginPath();
-    ctx.moveTo(-10.5, -56 + bob); ctx.lineTo(-4, -56 + bob); ctx.lineTo(-4.5, -30 + bob); ctx.lineTo(-10, -30 + bob);
-    ctx.closePath();
-    ctx.fill();
-    // Crisp pointed shirt collar + two neat buttons
+    // Crisp white shirt collar
+    ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = ink;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.moveTo(-6, -57 + bob); ctx.lineTo(-2.2, -51 + bob); ctx.lineTo(0, -54.5 + bob);
-    ctx.lineTo(2.2, -51 + bob); ctx.lineTo(6, -57 + bob);
+    ctx.moveTo(-5.8, -57.5 + bob); ctx.lineTo(-2.0, -51.5 + bob); ctx.lineTo(0, -54.5 + bob);
+    ctx.lineTo(2.0, -51.5 + bob); ctx.lineTo(5.8, -57.5 + bob);
+    ctx.closePath();
+    ctx.fill();
     ctx.stroke();
+    // Open cropped turquoise-teal SU Future jacket panels
+    ctx.fillStyle = '#2dd4bf';
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-10.8, -57 + bob);
+    ctx.lineTo(-4.2, -57 + bob);
+    ctx.lineTo(-5.2, -33 + bob);
+    ctx.lineTo(-11.2, -33 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(10.8, -57 + bob);
+    ctx.lineTo(4.2, -57 + bob);
+    ctx.lineTo(5.2, -33 + bob);
+    ctx.lineTo(11.2, -33 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Jacket lapel trim
     ctx.fillStyle = '#0d9488';
-    ctx.beginPath(); ctx.arc(0.5, -47 + bob, 1.3, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(0.5, -42 + bob, 1.3, 0, Math.PI * 2); ctx.fill();
-    // Fitted slate-grey denim shorts waistband
-    ctx.fillStyle = '#475569';
+    ctx.fillRect(-5.2, -55 + bob, 1.8, 12);
+    ctx.fillRect(3.4, -55 + bob, 1.8, 12);
+    // Fitted light-blue denim shorts waistband
+    ctx.fillStyle = '#3b82f6';
     ctx.strokeStyle = ink;
     ctx.lineWidth = 1.4;
     ctx.beginPath();
@@ -7151,30 +7207,30 @@ class PlayerHero {
         swordX = 18 + reach;
         swordY = -48 + bob;
         swordAngle = Math.PI * 0.48;
-        this.drawArticulatedArm(ctx, 9, -54 + bob, 14 + reach * 0.45, -51 + bob, swordX, swordY, skinMain, skinMain, 6.4, 5.4, skinMain, 4.0);
+        this.drawArticulatedArm(ctx, 9, -54 + bob, 14 + reach * 0.45, -51 + bob, swordX, swordY, '#2dd4bf', skinMain, 6.6, 5.4, skinMain, 4.0);
       } else if (combo === 1) {
         // Hit 2: Rising Two-Handed Diagonal Cross-Cut!
         const reach = Math.max(0, strike) * 28;
         swordX = 18 + reach;
         swordY = -50 + bob - Math.max(0, strike) * 6;
         swordAngle = 2.35 - Math.min(1, animP * 1.35) * 2.15;
-        this.drawArticulatedArm(ctx, -6, -54 + bob, 6, -51 + bob, swordX - 3, swordY + 2, skinMain, skinMain, 6.0, 5.0);
-        this.drawArticulatedArm(ctx, 9, -54 + bob, 14, -52 + bob, swordX, swordY, skinMain, skinMain, 6.4, 5.4, skinMain, 4.0);
+        this.drawArticulatedArm(ctx, -6, -54 + bob, 6, -51 + bob, swordX - 3, swordY + 2, '#14b8a6', skinMain, 6.2, 5.0);
+        this.drawArticulatedArm(ctx, 9, -54 + bob, 14, -52 + bob, swordX, swordY, '#2dd4bf', skinMain, 6.6, 5.4, skinMain, 4.0);
       } else if (combo === 2) {
         // Hit 3: Acrobatic Vaulting Crescent Slash!
         const reach = Math.max(0, strike) * 32;
         swordX = 19 + reach;
         swordY = -54 + bob - Math.sin(animP * Math.PI) * 14;
         swordAngle = -1.1 + animP * 3.4;
-        this.drawArticulatedArm(ctx, 9, -54 + bob, 15, -53 + bob, swordX, swordY, skinMain, skinMain, 6.4, 5.4, skinMain, 4.0);
+        this.drawArticulatedArm(ctx, 9, -54 + bob, 15, -53 + bob, swordX, swordY, '#2dd4bf', skinMain, 6.6, 5.4, skinMain, 4.0);
       } else {
         // Hit 4: Two-Handed Helm-Splitter Overhead Cleave!
         const reach = Math.max(0, strike) * 34;
         swordX = 20 + reach;
         swordY = animP < 0.34 ? (-66 + bob) : (-42 + bob);
         swordAngle = -0.65 + Math.min(1, animP * 1.35) * 2.85;
-        this.drawArticulatedArm(ctx, -6, -54 + bob, 6, swordY - 6, swordX - 2, swordY, skinMain, skinMain, 6.0, 5.0);
-        this.drawArticulatedArm(ctx, 9, -54 + bob, 14, swordY - 4, swordX, swordY, skinMain, skinMain, 6.4, 5.4, skinMain, 4.0);
+        this.drawArticulatedArm(ctx, -6, -54 + bob, 6, swordY - 6, swordX - 2, swordY, '#14b8a6', skinMain, 6.2, 5.0);
+        this.drawArticulatedArm(ctx, 9, -54 + bob, 14, swordY - 4, swordX, swordY, '#2dd4bf', skinMain, 6.6, 5.4, skinMain, 4.0);
       }
     } else if (isSpecial) {
       // Sworn Iai-Lunge: Low aerodynamic dash-slash!
@@ -7182,19 +7238,19 @@ class PlayerHero {
       swordX = 22 + reach;
       swordY = -46 + bob;
       swordAngle = 1.62;
-      this.drawArticulatedArm(ctx, 9, -54 + bob, 16, -49 + bob, swordX, swordY, skinMain, skinMain, 6.4, 5.4, skinMain, 4.0);
+      this.drawArticulatedArm(ctx, 9, -54 + bob, 16, -49 + bob, swordX, swordY, '#2dd4bf', skinMain, 6.6, 5.4, skinMain, 4.0);
     } else if (isSkill) {
       // Tactical Parry Counter-Guard Pose!
       swordX = 24;
       swordY = -44 + bob;
       swordAngle = 1.85;
-      this.drawArticulatedArm(ctx, 9, -54 + bob, 16, -48 + bob, swordX, swordY, skinMain, skinMain, 6.4, 5.4, skinMain, 4.0);
+      this.drawArticulatedArm(ctx, 9, -54 + bob, 16, -48 + bob, swordX, swordY, '#2dd4bf', skinMain, 6.6, 5.4, skinMain, 4.0);
     } else {
       const cSw = motion.armSwingF * 10;
       swordX = 18 + cSw * 0.45;
       swordY = -43 + bob + cSw * 0.28;
       swordAngle = 0.38 + motion.armSwingF * 0.08;
-      this.drawArticulatedArm(ctx, 9, -54 + bob, 14 + cSw * 0.25, -48 + bob, swordX, swordY, skinMain, skinMain, 6.2, 5.2, skinMain, 3.8);
+      this.drawArticulatedArm(ctx, 9, -54 + bob, 14 + cSw * 0.25, -48 + bob, swordX, swordY, '#2dd4bf', skinMain, 6.4, 5.2, skinMain, 3.8);
       // Signature Pink Glow-Bracelet on Connie's wrist!
       ctx.fillStyle = '#f472b6';
       ctx.beginPath();

@@ -1728,20 +1728,30 @@ class EnemyManager {
     const magicMult = (pStats.magic || 36) / 36;
     const nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
 
-    // Amethyst / Jasper Spin Dash Contact Collision (throttled to prevent continuous-hit lag)
+    // Amethyst / Jasper Spin Dash Contact Collision (unified 300ms throttle, zero double-hit or zoom spam)
     if (player.isSpinDashing) {
-      if (this.isPlayerMeleeAligned(e, player, 68, 18, 14) && e.hurtTimer <= 0 && nowMs - (e._spinDashAt || 0) >= 260) {
+      if (this.isPlayerMeleeAligned(e, player, 68, 18, 14) && e.hurtTimer <= 0 && nowMs - (e._spinDashAt || 0) >= 300) {
         e._spinDashAt = nowMs;
+        const spinSlot = (player.activeChar === 'jasper') ? 'l' : 'k';
+        const allowFirstSpinZoom = !player._spinDashZoomed;
+        player._spinDashZoomed = true;
         let dmg = (player.isPinkOverdrive ? 56 : 34) * (0.55 * physMult + 0.45 * magicMult) * (player.hasSynergyBuff ? 1.25 : 1.0);
-        this.damageEnemy(e, dmg, particles, audioEngine, onPoofed, enemyIndex, player.getMoveType('k'), player.getStabMultiplier('k'), pStats);
-        particles.addImpactSparks(e.x, e.y - 20, player.facing, '#c084fc', 8);
-        e.vx = player.facing * 440;
-        e.vy = -240;
+        this.damageEnemy(e, dmg, particles, audioEngine, onPoofed, enemyIndex, player.getMoveType(spinSlot), player.getStabMultiplier(spinSlot), {
+          ...pStats,
+          isMultiHit: true,
+          suppressZoom: !allowFirstSpinZoom,
+          attackSlot: spinSlot.toUpperCase(),
+          attackerX: player.x,
+          attackerFacing: player.facing
+        });
+        particles.addImpactSparks(e.x, e.y - 20, player.facing, player.activeChar === 'jasper' ? '#f97316' : '#c084fc', 6);
+        e.vx = player.facing * 420;
+        e.vy = -220;
         e.hurtTimer = 0.35;
-        audioEngine.playSfx('hit');
-        particles.addSparkle(e.x, e.y - 20, '#c084fc', 8, 4);
         if (e.isPoofed) return;
       }
+    } else if (player._spinDashZoomed) {
+      player._spinDashZoomed = false;
     }
 
     // Melee Attack Check with Elevation Overlap & Strict Facing Direction
@@ -1773,10 +1783,13 @@ class EnemyManager {
 
         const isFinisherHit = !!(player.isFinisherSwing || player.comboStep >= 2 || player.attackType === 'L' || player.isFusion);
         const isHeavyHit = !!(isFinisherHit || player.attackType === 'K' || player.attackArmorBreak || player.isPinkOverdrive);
+        const firstSwingZoom = (player._lastZoomedSwingId !== player._swingId);
+        if (firstSwingZoom && isFinisherHit) player._lastZoomedSwingId = player._swingId;
         const meleeOpts = {
           ...pStats,
           isHeavy: isHeavyHit,
           isFinisher: isFinisherHit,
+          suppressZoom: !(firstSwingZoom && isFinisherHit),
           armorBreak: !!player.attackArmorBreak,
           attackerX: player.x,
           attackerFacing: player.facing,
@@ -1912,13 +1925,15 @@ class EnemyManager {
         if (dist < (p.radius || 32) + (e.width / 2)) {
           p.hitMap = p.hitMap || new WeakMap();
           const lastHitMs = p.hitMap.get(e) || 0;
-          if (nowMs - lastHitMs >= 320) {
+          if (nowMs - lastHitMs >= 340) {
             p.hitMap.set(e, nowMs);
             const hDir = p.facing || (p.vx >= 0 ? 1 : -1);
+            const allowFirstHoloZoom = !p._zoomTriggered;
+            p._zoomTriggered = true;
             this.damageEnemy(e, p.damage || 55, particles, audioEngine, onPoofed, enemyIndex, p.elementType || 'psychic', p.stabMult || 1, {
               ...pStats,
               isMultiHit: true,
-              suppressZoom: true,
+              suppressZoom: !allowFirstHoloZoom,
               attackSlot: 'L',
               attackerX: p.x,
               attackerFacing: hDir
@@ -1982,11 +1997,15 @@ class EnemyManager {
         p.type === 'fusionTsunamiCage' || p.type === 'fusionPrismRose'
       );
       if (isPersistentAoE) {
+        if (p.type === 'amethystSpinDashHit' || p.type === 'jasperSpinDashHit') {
+          if (nowMs - (e._spinDashAt || 0) < 300) continue;
+          e._spinDashAt = nowMs;
+        }
         p.hitMap = p.hitMap || new Map();
         const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
         if (p.hitMap.has(e)) {
           const lastHit = p.hitMap.get(e);
-          if (now - lastHit < 300) {
+          if (now - lastHit < 320) {
             continue; // Enemy was recently hit by this wave/shockwave; wait for next tick
           }
         }
@@ -1995,20 +2014,22 @@ class EnemyManager {
 
       // 3. Confirmed Hit! Apply Attack/Magic lore stat scaling & Critical Chance/Damage
       const magicProjTypes = new Set([
-        'hydroFist', 'tidalWave', 'spearBeam', 'holoPearl', 'scrapSalvo', 'flaskRobonoid',
+        'hydroFist', 'tidalWave', 'spearBeam', 'pearlLaser', 'holoPearl', 'scrapSalvo', 'metalGirder', 'scrapGear', 'trashLid', 'flaskRobonoid',
         'magneticVortex', 'purpleGeyser', 'bubbleShockwave', 'roseShockwave', 'roseSwordWave',
         'fusionCyclone', 'fusionPrismCannon', 'fusionSupernova', 'fusionTsunamiCage',
-        'fusionShowstopper', 'fusionPrismRose', 'fusionLightRain', 'fusionArrow', 'fusionRoseSwordWave'
+        'fusionShowstopper', 'fusionPrismRose', 'fusionLightRain', 'fusionCelestialRain', 'fusionArrow', 'fusionOpalArrow', 'fusionRoseSwordWave'
       ]);
       const projStatScale = magicProjTypes.has(p.type)
         ? (0.20 * physMult + 0.80 * magicMult)
         : (0.75 * physMult + 0.25 * magicMult);
       const scaledProjDmg = Math.max(1, Math.round((p.damage || 25) * projStatScale));
       const projDir = (p.vx && p.vx > 0) ? 1 : ((p.vx && p.vx < 0) ? -1 : player.facing);
+      const allowFirstProjZoom = !p._zoomTriggered;
+      p._zoomTriggered = true;
       this.damageEnemy(e, scaledProjDmg, particles, audioEngine, onPoofed, enemyIndex, p.elementType || null, p.stabMult || 1, {
         ...pStats,
         isMultiHit: isPersistentAoE,
-        suppressZoom: isPersistentAoE,
+        suppressZoom: !allowFirstProjZoom,
         attackSlot: isPersistentAoE ? 'L' : 'K',
         attackerX: p.x,
         attackerFacing: projDir
@@ -2282,8 +2303,11 @@ class EnemyManager {
       if (this.gameRef && this.gameRef.triggerHitstop) {
         this.gameRef.triggerHitstop(impactTier === 'crit' ? 0.064 : (impactTier === 'heavy' ? 0.044 : 0.022), impactTier === 'crit' ? 6.2 : (impactTier === 'heavy' ? 4.2 : 2.0), hitDirX * (isBigImpact ? 8 : 3.5), isBigImpact ? -2 : -0.8);
       }
-      if (isBigImpact && this.gameRef && this.gameRef.triggerCameraZoom) {
-        this.gameRef.triggerCameraZoom(impactTier === 'crit' ? 0.06 : 0.038, 0.22, e.x, impactY);
+      if (!opts.suppressZoom && isBigImpact && this.gameRef && this.gameRef.triggerCameraZoom) {
+        if (nowMs - (this._lastZoomAt || 0) >= 1150) {
+          this._lastZoomAt = nowMs;
+          this.gameRef.triggerCameraZoom(impactTier === 'crit' ? 0.055 : 0.036, 0.22, e.x, impactY);
+        }
       }
       this.applyTypeStatus(e, moveType, particles);
       return { blocked: false, hyperArmored: absorbedByHyperArmor, isCrit, isHeavy: isBigImpact };
@@ -2319,7 +2343,7 @@ class EnemyManager {
       }
     }
     if (!absorbedByHyperArmor && !opts.suppressZoom && isBigImpact && this.gameRef && this.gameRef.triggerCameraZoom) {
-      if (nowMs - (this._lastZoomAt || 0) >= 360) {
+      if (nowMs - (this._lastZoomAt || 0) >= 1150) {
         this._lastZoomAt = nowMs;
         this.gameRef.triggerCameraZoom(impactTier === 'crit' ? 0.055 : 0.032, 0.20, e.x, impactY);
       }
