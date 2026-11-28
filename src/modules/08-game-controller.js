@@ -2210,8 +2210,8 @@ class StevenUniverseGame {
       }
     }
 
-    this.environment.update();
-    this.particles.update();
+    this.environment.update(dt);
+    this.particles.update(dt);
     this.pollGamepads();
     this.updateHazards(dt);
 
@@ -2669,16 +2669,20 @@ class StevenUniverseGame {
           p.vy = (p.vy || 0) + ((ty / d) * spd - (p.vy || 0)) * steer;
         }
       }
-      if (p.followOwner && !p.followOwner.isFallen) {
-        p.x = p.followOwner.x + (p.followOwner.facing || 1) * (p.offsetX || 32);
-        p.y = p.followOwner.y + (p.offsetY || -36);
-        if (p.deflectEnemyShots) {
-          for (const ep of this.projectiles) {
-            if (ep !== p && ep.type && ep.type.startsWith('enemy') && Math.hypot(ep.x - p.x, ep.y - p.y) < 86) {
-              ep.life = 0;
-              if (this.particles) {
-                this.particles.addHitSpark(ep.x, ep.y, '#f472b6', 18, 0);
-                this.particles.addDamageText(ep.x, ep.y - 24, '⚔️ DEFLECT!', false, '#fbcfe8');
+      if (p.followOwner) {
+        if (p.followOwner.isFallen) {
+          p.life = 0;
+        } else {
+          p.x = p.followOwner.x + (p.followOwner.facing || 1) * (p.offsetX || 32);
+          p.y = p.followOwner.y + (p.offsetY || -36);
+          if (p.deflectEnemyShots) {
+            for (const ep of this.projectiles) {
+              if (ep !== p && ep.type && ep.type.startsWith('enemy') && Math.hypot(ep.x - p.x, ep.y - p.y) < 86) {
+                ep.life = 0;
+                if (this.particles) {
+                  this.particles.addHitSpark(ep.x, ep.y, '#f472b6', 18, 0);
+                  this.particles.addDamageText(ep.x, ep.y - 24, '⚔️ DEFLECT!', false, '#fbcfe8');
+                }
               }
             }
           }
@@ -2710,12 +2714,6 @@ class StevenUniverseGame {
         }
       }
       p.life -= dt;
-
-      if (p.hitCooldowns) {
-        for (const k in p.hitCooldowns) {
-          if (p.hitCooldowns[k] > 0) p.hitCooldowns[k] -= dt;
-        }
-      }
 
       if (p.type === 'holoPearl') {
         p.sparkleTimer = (p.sparkleTimer || 0) + dt;
@@ -3500,6 +3498,30 @@ class StevenUniverseGame {
       });
     }
 
+    // D. Subtle live performance/display telemetry pill when non-default graphics, FPS cap, resolution, or windowed mode is active
+    if (this.targetFps > 0 || this.graphicsQuality !== 'high' || this.resolutionPreset !== 'auto' || this.displayMode === 'windowed') {
+      const fpsNow = Math.max(1, Math.round(this.currentFps || 60));
+      const fpsText = this.targetFps > 0 ? `${fpsNow}/${this.targetFps} FPS` : `${fpsNow} FPS`;
+      const qText = (this.graphicsQuality || 'high').toUpperCase();
+      const bufText = this.canvas ? `${this.canvas.width}×${this.canvas.height}` : '1280×720';
+      const pillText = `${fpsText}  ·  ${qText}  ·  ${bufText}`;
+      ctx.font = "800 11px 'Nunito', sans-serif";
+      const tw = ctx.measureText(pillText).width + 20;
+      const px = cw - tw - 12;
+      const py = ch - 30;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(px, py, tw, 22, 11);
+      else ctx.rect(px, py, tw, 22);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillText(pillText, px + tw / 2, py + 15);
+    }
+
     ctx.restore();
   }
 
@@ -4071,11 +4093,20 @@ class StevenUniverseGame {
       this.ctx.fill();
     } else if (p.type === 'jasperSpinDashHit') {
       this.ctx.translate(p.x, p.y);
-      this.ctx.fillStyle = 'rgba(234, 88, 12, 0.55)';
+      this.ctx.fillStyle = 'rgba(234, 88, 12, 0.52)';
       this.ctx.strokeStyle = '#fbbf24';
       this.ctx.lineWidth = 3;
       this.ctx.beginPath();
       this.ctx.arc(0, 0, p.radius || 32, 0, Math.PI * 2);
+      this.ctx.fill();
+      this.ctx.stroke();
+    } else if (p.type === 'amethystSpinDashHit') {
+      this.ctx.translate(p.x, p.y);
+      this.ctx.fillStyle = 'rgba(168, 85, 247, 0.45)';
+      this.ctx.strokeStyle = '#e879f9';
+      this.ctx.lineWidth = 3;
+      this.ctx.beginPath();
+      this.ctx.arc(0, 0, p.radius || 30, 0, Math.PI * 2);
       this.ctx.fill();
       this.ctx.stroke();
     } else if (p.type === 'stevenShield') {
@@ -7242,11 +7273,15 @@ class StevenUniverseGame {
   updateCanvasResolution() {
     if (!this.canvas) return;
     const preset = this.resolutionPreset || 'auto';
-    const qScale = this.graphicsQuality === 'low' ? 0.75 : (this.graphicsQuality === 'medium' ? 1.0 : Math.min(1.25, Math.max(1.0, window.devicePixelRatio || 1)));
-    let resScale = qScale;
-    if (preset === '1280x720') resScale = this.graphicsQuality === 'low' ? 0.75 : 1.0;
-    else if (preset === '1600x900') resScale = this.graphicsQuality === 'low' ? 0.9 : 1.25;
-    else if (preset === '1920x1080') resScale = this.graphicsQuality === 'low' ? 1.0 : 1.5;
+    // Graphics quality directly scales internal render resolution on Auto,
+    // and Resolution presets explicitly set the backing render buffer (720p / 900p / 1080p)
+    const qMult = this.graphicsQuality === 'low' ? 0.65 : (this.graphicsQuality === 'medium' ? 0.85 : 1.0);
+    let resScale = this.graphicsQuality === 'low'
+      ? 0.65
+      : (this.graphicsQuality === 'medium' ? 0.90 : Math.min(1.25, Math.max(1.0, window.devicePixelRatio || 1)));
+    if (preset === '1280x720') resScale = 1.0 * qMult;
+    else if (preset === '1600x900') resScale = 1.25 * qMult;
+    else if (preset === '1920x1080') resScale = 1.5 * qMult;
 
     this.renderScale = resScale;
     const targetW = Math.round(1280 * resScale);
@@ -7255,6 +7290,7 @@ class StevenUniverseGame {
       this.canvas.width = targetW;
       this.canvas.height = targetH;
     }
+    this.canvas.style.imageRendering = (this.graphicsQuality === 'low') ? 'pixelated' : 'auto';
     if (this.ctx) {
       this.ctx.imageSmoothingEnabled = (this.graphicsQuality !== 'low');
     }
@@ -8558,13 +8594,16 @@ function fitGameToViewport() {
   const h = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 720;
   const preset = (typeof window !== 'undefined' && window.__suResolutionPreset) || 'auto';
   const dmode = (typeof window !== 'undefined' && window.__suDisplayMode) || 'borderless';
-  const padMult = (dmode === 'windowed') ? 0.88 : 1.0;
-  let scale = Math.max(0.35, Math.min((w * padMult) / 1280, (h * padMult) / 720));
-  if (dmode === 'windowed' && preset !== 'auto' && preset.includes('x')) {
-    const [rw, rh] = preset.split('x').map(n => parseInt(n, 10) || 0);
-    if (rw > 0 && rh > 0) {
-      scale = Math.max(0.35, Math.min((w * padMult) / 1280, (h * padMult) / 720, rw / 1280, rh / 720));
-    }
+  const baseFit = Math.min(w / 1280, h / 720);
+  let scale = Math.max(0.35, baseFit);
+  if (dmode === 'windowed') {
+    // Restore-Down windowed presentation: visibly framed inside the viewport,
+    // with distinct window sizes for 1280x720, 1600x900, 1920x1080, and Auto.
+    const presetFactor = preset === '1280x720' ? 0.70
+      : preset === '1600x900' ? 0.80
+        : preset === '1920x1080' ? 0.90
+          : 0.78;
+    scale = Math.max(0.35, baseFit * presetFactor);
   }
   document.documentElement.style.setProperty('--gc-scale', String(scale));
 }

@@ -23,13 +23,14 @@ class EnvironmentRenderer {
   }
 
   update(dt = 0.016) {
-    this.animTime = (this.animTime || 0) + dt;
+    const step = Math.min(2.5, (dt || 0.016) * 60);
+    this.animTime = (this.animTime || 0) + (dt || 0.016);
     for (const c of this.clouds) {
-      c.x += c.speed;
+      c.x += c.speed * step;
       if (c.x > this.stageWidth + 150) c.x = -200;
     }
     for (const s of this.stars) {
-      s.twinkle += 0.05;
+      s.twinkle += 0.05 * step;
     }
   }
 
@@ -1257,6 +1258,9 @@ class EnvironmentRenderer {
 
   // Pixel-FX God-Rays & Fireflies (Effects/pixelfx-main weather/ + Fighting Style/samplemap.mp4)
   drawSampleMapAtmosphere(ctx, stageIndex, isPractice = false) {
+    // Graphics Quality gate: Low skips heavy atmosphere passes; Medium uses lightweight motes; High draws full god-rays + halos
+    if (this.quality === 'low') return;
+    const isMedium = (this.quality === 'medium');
     const anim = this.animTime || 0;
     const wSpan = (stageIndex === 0 || isPractice) ? 1320 : (this.stageWidth || 2600);
     const palettes = {
@@ -1274,35 +1278,37 @@ class EnvironmentRenderer {
     };
     const pal = palettes[isPractice ? 0 : stageIndex] || palettes[1];
 
-    // 1. Slanted Breathing God-Ray Shafts
-    ctx.save();
-    for (let i = 0; i < 6; i++) {
-      const baseX = ((i + 0.45) / 6) * wSpan + Math.sin(anim * 0.45 + i * 1.3) * 18;
-      const topW = 36 + (i % 3) * 18;
-      const botW = topW * 2.5;
-      const slant = 165;
-      const pulse = 0.72 + 0.28 * Math.sin(anim * 0.8 + i * 2.1);
-      ctx.globalAlpha = pulse;
-      ctx.fillStyle = pal.ray;
-      ctx.beginPath();
-      ctx.moveTo(baseX - topW * 0.5, 0);
-      ctx.lineTo(baseX + topW * 0.5, 0);
-      ctx.lineTo(baseX + slant + botW * 0.5, this.groundY);
-      ctx.lineTo(baseX + slant - botW * 0.5, this.groundY);
-      ctx.closePath();
-      ctx.fill();
+    // 1. Slanted Breathing God-Ray Shafts (High quality only)
+    if (!isMedium) {
+      ctx.save();
+      for (let i = 0; i < 6; i++) {
+        const baseX = ((i + 0.45) / 6) * wSpan + Math.sin(anim * 0.45 + i * 1.3) * 18;
+        const topW = 36 + (i % 3) * 18;
+        const botW = topW * 2.5;
+        const slant = 165;
+        const pulse = 0.72 + 0.28 * Math.sin(anim * 0.8 + i * 2.1);
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = pal.ray;
+        ctx.beginPath();
+        ctx.moveTo(baseX - topW * 0.5, 0);
+        ctx.lineTo(baseX + topW * 0.5, 0);
+        ctx.lineTo(baseX + slant + botW * 0.5, this.groundY);
+        ctx.lineTo(baseX + slant - botW * 0.5, this.groundY);
+        ctx.closePath();
+        ctx.fill();
 
-      // Inner bright core strand (god-rays.js technique)
-      ctx.fillStyle = pal.core;
-      ctx.beginPath();
-      ctx.moveTo(baseX - topW * 0.16, 0);
-      ctx.lineTo(baseX + topW * 0.16, 0);
-      ctx.lineTo(baseX + slant + botW * 0.16, this.groundY);
-      ctx.lineTo(baseX + slant - botW * 0.16, this.groundY);
-      ctx.closePath();
-      ctx.fill();
+        // Inner bright core strand (god-rays.js technique)
+        ctx.fillStyle = pal.core;
+        ctx.beginPath();
+        ctx.moveTo(baseX - topW * 0.16, 0);
+        ctx.lineTo(baseX + topW * 0.16, 0);
+        ctx.lineTo(baseX + slant + botW * 0.16, this.groundY);
+        ctx.lineTo(baseX + slant - botW * 0.16, this.groundY);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
     }
-    ctx.restore();
 
     // 2. Glowing Stage Lantern Posts / Crystal Beacons along the ground
     const spacing = (stageIndex === 0 || isPractice) ? 380 : 480;
@@ -1315,33 +1321,45 @@ class EnvironmentRenderer {
       ctx.fillRect(-3, -52, 6, 52);
       ctx.fillRect(-10, -52, 20, 4);
       // Warm glowing lantern crystal
-      const rad = 28 * flicker;
-      const g = ctx.createRadialGradient(0, -43, 2, 0, -43, rad);
-      g.addColorStop(0, '#ffffff');
-      g.addColorStop(0.35, pal.mote);
-      g.addColorStop(1, 'transparent');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(0, -43, rad, 0, Math.PI * 2);
-      ctx.fill();
+      if (!isMedium) {
+        const rad = 28 * flicker;
+        const g = ctx.createRadialGradient(0, -43, 2, 0, -43, rad);
+        g.addColorStop(0, '#ffffff');
+        g.addColorStop(0.35, pal.mote);
+        g.addColorStop(1, 'transparent');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, -43, rad, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.globalAlpha = 0.35 * flicker;
+        ctx.fillStyle = pal.mote;
+        ctx.beginPath();
+        ctx.arc(0, -43, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
       ctx.fillStyle = '#ffffff';
       this.drawDiamondInsignia(ctx, 0, -43, 5.5);
       ctx.restore();
     }
 
     // 3. Drifting Fireflies / Atmospheric Dust Motes (fireflies.js technique)
-    const count = (stageIndex === 0 || isPractice) ? 14 : 24;
+    const baseCount = (stageIndex === 0 || isPractice) ? 14 : 24;
+    const count = isMedium ? Math.round(baseCount * 0.45) : baseCount;
     ctx.save();
     for (let i = 0; i < count; i++) {
       const seed = (i * 197 + stageIndex * 53) % wSpan;
       const fx = seed + Math.sin(anim * (0.9 + (i % 3) * 0.35) + i * 2.1) * 28;
       const fy = (this.groundY - 45) - ((i * 73) % 340) + Math.sin(anim * 1.4 + i) * 16;
       const glowPulse = Math.max(0.15, 0.55 + 0.45 * Math.sin(anim * 2.6 + i * 1.7));
-      ctx.globalAlpha = glowPulse * 0.35;
-      ctx.fillStyle = pal.glow;
-      ctx.beginPath();
-      ctx.arc(fx, fy, 7.5, 0, Math.PI * 2);
-      ctx.fill();
+      if (!isMedium) {
+        ctx.globalAlpha = glowPulse * 0.35;
+        ctx.fillStyle = pal.glow;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.globalAlpha = glowPulse;
       ctx.fillStyle = pal.mote;
       ctx.beginPath();

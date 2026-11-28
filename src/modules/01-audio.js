@@ -20,13 +20,9 @@ class GemAudioEngine {
     this.musicEnabled = getVal('su_musicEnabled', 'true') !== 'false';
     this.sfxVolume = parseFloat(getVal('su_sfxVol', '0.8'));
     this.musicVolume = parseFloat(getVal('su_musicVol', '0.7'));
-    this.bgmOverrideManual = getVal('su_bgmManual', 'false') === 'true';
-    let storedBgm = getVal('su_selectedBgm', 'auto');
-    if (!this.bgmOverrideManual || !storedBgm || storedBgm === 'menu' || storedBgm === 'intro_launch' || (storedBgm === 'distant_shore' && !this.bgmOverrideManual)) {
-      storedBgm = 'auto';
-      this.bgmOverrideManual = false;
-    }
-    this.selectedBgm = storedBgm;
+    // Always boot into Temple Sunset as the default startup & main menu music
+    this.bgmOverrideManual = false;
+    this.selectedBgm = 'intro_launch';
     this.musicInterval = null;
     this.musicBeat = 0;
     this.currentTrack = 'intro_launch';
@@ -1063,7 +1059,7 @@ class GemAudioEngine {
       // Warm, soothing Beach City dusk ballad: soft bell-chime ukulele plucks, lush Cmaj9 -> Fmaj7 -> G6 chords,
       // gentle rests for breathing space, and delicate brushed wood-shaker pulse.
       'intro_launch': {
-        name: 'Temple Sunset (Relaxing Launch Intro)',
+        name: 'Temple Sunset',
         tempo: 82,
         leadType: 'sine',
         bassType: 'sine',
@@ -1246,7 +1242,7 @@ class GemAudioEngine {
 
       // Menu alias maps to soothing Launch Intro
       'menu': {
-        name: 'Temple Sunset (Relaxing Launch Intro)',
+        name: 'Temple Sunset',
         tempo: 82,
         leadType: 'sine',
         bassType: 'sine',
