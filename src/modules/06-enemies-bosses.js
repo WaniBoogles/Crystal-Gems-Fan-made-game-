@@ -284,7 +284,9 @@ class EnemyManager {
     const movementType = isFlyer ? 'fly' : (isJumper ? 'jump' : 'walk');
     const initialY = customY !== null ? customY : (isFlyer ? (210 + Math.random() * 80) : this.groundY);
 
+    this._nextEnemyId = (this._nextEnemyId || 0) + 1;
     const enemy = {
+      id: `enemy_${this._nextEnemyId}`,
       type,
       x,
       y: initialY,
@@ -1903,22 +1905,30 @@ class EnemyManager {
       const p = projectiles[pIdx];
       if (p.type.startsWith('enemy')) continue;
 
-      // Show-Accurate Holo-Pearl Sparring Clone: Multi-Hit Piercing Fencing Lunges!
+      // Show-Accurate Holo-Pearl Sparring Clone: Smooth Throttled Multi-Hit Piercing Fencing Lunges!
       if (p.type === 'holoPearl') {
+        if (e.isPoofed || e.isPoofing || (e.invulnerableTimer || 0) > 0) continue;
         const dist = Math.hypot(p.x - e.x, p.y - (e.y - e.height / 2));
         if (dist < (p.radius || 32) + (e.width / 2)) {
-          p.hitCooldowns = p.hitCooldowns || {};
-          const eKey = e.id || `${Math.round(e.x)}_${Math.round(e.y)}_${enemyIndex}`;
-          if (!p.hitCooldowns[eKey] || p.hitCooldowns[eKey] <= 0) {
-            p.hitCooldowns[eKey] = 0.35; // allow re-hit after 0.35s
-            this.damageEnemy(e, p.damage || 55, particles, audioEngine, onPoofed, enemyIndex, p.elementType || 'psychic', p.stabMult || 1);
+          p.hitMap = p.hitMap || new WeakMap();
+          const lastHitMs = p.hitMap.get(e) || 0;
+          if (nowMs - lastHitMs >= 320) {
+            p.hitMap.set(e, nowMs);
+            const hDir = p.facing || (p.vx >= 0 ? 1 : -1);
+            this.damageEnemy(e, p.damage || 55, particles, audioEngine, onPoofed, enemyIndex, p.elementType || 'psychic', p.stabMult || 1, {
+              ...pStats,
+              isMultiHit: true,
+              suppressZoom: true,
+              attackSlot: 'L',
+              attackerX: p.x,
+              attackerFacing: hDir
+            });
             audioEngine.playSfx('laser');
-            particles.addDamageText(e.x, e.y - e.height - 20, '🤺 PARRY! THRUST!', true, p.isOverdrive ? '#f472b6' : '#38bdf8');
-            particles.addThrustPierce(e.x, e.y - 25, p.facing || (p.vx >= 0 ? 1 : -1), p.isOverdrive ? '#f472b6' : '#38bdf8');
-            particles.addSparkle(e.x, e.y - 25, p.isOverdrive ? '#f472b6' : '#a5f3fc', 16, 5);
-            e.vx = (p.facing || (p.vx >= 0 ? 1 : -1)) * 380;
-            e.vy = -190;
-            e.hurtTimer = 0.45;
+            particles.addThrustPierce(e.x, e.y - 25, hDir, p.isOverdrive ? '#f472b6' : '#38bdf8');
+            particles.addSparkle(e.x, e.y - 25, p.isOverdrive ? '#f472b6' : '#a5f3fc', 6, 4);
+            e.vx = hDir * 340;
+            e.vy = -170;
+            e.hurtTimer = 0.36;
             e.attackTimer = 0;
             if (e.isPoofed) break;
           }
@@ -1994,18 +2004,19 @@ class EnemyManager {
         ? (0.20 * physMult + 0.80 * magicMult)
         : (0.75 * physMult + 0.25 * magicMult);
       const scaledProjDmg = Math.max(1, Math.round((p.damage || 25) * projStatScale));
-      this.damageEnemy(e, scaledProjDmg, particles, audioEngine, onPoofed, enemyIndex, p.elementType || null, p.stabMult || 1, pStats);
+      const projDir = (p.vx && p.vx > 0) ? 1 : ((p.vx && p.vx < 0) ? -1 : player.facing);
+      this.damageEnemy(e, scaledProjDmg, particles, audioEngine, onPoofed, enemyIndex, p.elementType || null, p.stabMult || 1, {
+        ...pStats,
+        isMultiHit: isPersistentAoE,
+        suppressZoom: isPersistentAoE,
+        attackSlot: isPersistentAoE ? 'L' : 'K',
+        attackerX: p.x,
+        attackerFacing: projDir
+      });
       if (nowMs - (e._lastSparkAt || 0) >= 85) {
         e._lastSparkAt = nowMs;
-        particles.addSparkle(p.x, p.y, p.color || '#fff', 8, 3);
-        const projDir = (p.vx && p.vx > 0) ? 1 : ((p.vx && p.vx < 0) ? -1 : player.facing);
-        particles.addImpactSparks(e.x, e.y - e.height / 2, projDir, p.color || '#fde047', 6);
-      } else {
-        const projDir = (p.vx && p.vx > 0) ? 1 : ((p.vx && p.vx < 0) ? -1 : player.facing);
-        void projDir;
-      }
-      if (this.gameRef && this.gameRef.triggerHitstop && !isPersistentAoE) {
-        this.gameRef.triggerHitstop(0.03, 1.8);
+        particles.addSparkle(p.x, p.y, p.color || '#fff', isPersistentAoE ? 4 : 7, 3);
+        particles.addImpactSparks(e.x, e.y - e.height / 2, projDir, p.color || '#fde047', isPersistentAoE ? 4 : 6);
       }
 
       // Specific Knockbacks based on lore weapons
@@ -2295,15 +2306,23 @@ class EnemyManager {
       }
     }
     if (!absorbedByHyperArmor && this.gameRef && this.gameRef.triggerHitstop) {
-      this.gameRef.triggerHitstop(
-        impactTier === 'crit' ? 0.068 : (impactTier === 'heavy' ? 0.046 : 0.022),
-        impactTier === 'crit' ? 6.5 : (impactTier === 'heavy' ? 4.5 : 2.0),
-        hitDirX * (isBigImpact ? 9 : 3.5),
-        isBigImpact ? -2.2 : -0.8
-      );
+      // Crowd & Multi-Hit Smoothness Gate: prevent hitstop/shake spam when hitting 5+ enemies or during continuous AoEs
+      const minGapMs = opts.isMultiHit ? 220 : 115;
+      if (nowMs - (this._lastHitstopAt || 0) >= minGapMs) {
+        this._lastHitstopAt = nowMs;
+        const crowdScale = (this.enemies && this.enemies.length >= 4) ? 0.65 : 1.0;
+        const hsDur = (opts.isMultiHit ? 0.018 : (impactTier === 'crit' ? 0.056 : (impactTier === 'heavy' ? 0.038 : 0.018))) * crowdScale;
+        const hsShake = (opts.isMultiHit ? 1.4 : (impactTier === 'crit' ? 4.2 : (impactTier === 'heavy' ? 2.8 : 1.3))) * crowdScale;
+        const kickX = hitDirX * (opts.isMultiHit ? 1.8 : (isBigImpact ? 5.2 : 2.2)) * crowdScale;
+        const kickY = (opts.isMultiHit ? -0.4 : (isBigImpact ? -1.4 : -0.5)) * crowdScale;
+        this.gameRef.triggerHitstop(hsDur, hsShake, kickX, kickY);
+      }
     }
-    if (!absorbedByHyperArmor && isBigImpact && this.gameRef && this.gameRef.triggerCameraZoom) {
-      this.gameRef.triggerCameraZoom(impactTier === 'crit' ? 0.062 : 0.038, 0.22, e.x, impactY);
+    if (!absorbedByHyperArmor && !opts.suppressZoom && isBigImpact && this.gameRef && this.gameRef.triggerCameraZoom) {
+      if (nowMs - (this._lastZoomAt || 0) >= 360) {
+        this._lastZoomAt = nowMs;
+        this.gameRef.triggerCameraZoom(impactTier === 'crit' ? 0.055 : 0.032, 0.20, e.x, impactY);
+      }
     }
 
     e.comboHitCount = (e.comboHitCount || 0) + 1;
