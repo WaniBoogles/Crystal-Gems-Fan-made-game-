@@ -2308,7 +2308,7 @@ class EnemyManager {
     const impactTier = (isCrit || opts.isFinisher || opts.isFusion) ? 'crit' : (isBigImpact ? 'heavy' : 'light');
     const burstColor = isCrit ? '#fde047' : (typeMeta.color || '#ffd700');
 
-    // Tekken Practice Dojo: Training dummy takes zero permanent damage!
+    // Practice Dojo: Training dummy takes zero permanent damage!
     if (e.isImmortalDummy) {
       e.hp = e.maxHp;
       if (!absorbedByHyperArmor) e.hurtTimer = 0.28;
@@ -2316,7 +2316,7 @@ class EnemyManager {
       if (canShowFeedback) {
         if (particles) {
           particles.addDamageText(e.x, e.y - e.height - 14, isCrit ? `${finalDmg}!` : `${finalDmg}`, isBigImpact, burstColor);
-          if (particles.addTekkenHitBurst) particles.addTekkenHitBurst(e.x, impactY, hitDirX, burstColor, impactTier);
+          if (particles.addImpactBurst) particles.addImpactBurst(e.x, impactY, hitDirX, burstColor, impactTier);
         }
         if (audioEngine) audioEngine.playSfx(impactTier === 'crit' ? 'hitCrit' : (impactTier === 'heavy' ? 'hitHeavy' : 'hitLight'));
       }
@@ -2342,7 +2342,7 @@ class EnemyManager {
     if (canShowFeedback) {
       if (particles) {
         particles.addDamageText(e.x, e.y - e.height - 12, isCrit ? `${finalDmg}!` : `${finalDmg}`, isBigImpact, burstColor);
-        if (particles.addTekkenHitBurst) particles.addTekkenHitBurst(e.x, impactY, hitDirX, burstColor, impactTier);
+        if (particles.addImpactBurst) particles.addImpactBurst(e.x, impactY, hitDirX, burstColor, impactTier);
         else particles.addHitSparks(e.x, impactY, burstColor);
       }
       if (audioEngine && !absorbedByHyperArmor) {

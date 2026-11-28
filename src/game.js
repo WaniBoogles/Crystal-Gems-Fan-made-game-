@@ -397,7 +397,7 @@ class GemAudioEngine {
     src.stop(t + duration);
   }
 
-  // Warm sub-bass body punch drop (visceral Tekken/arcade fighting-game impact weight)
+  // Warm sub-bass body punch drop (visceral arcade fighting-game impact weight)
   _playSubDrop(t, f0 = 115, f1 = 36, duration = 0.16, vol = 0.34, wave = 'sine') {
     if (!this.ctx) return;
     try {
@@ -698,7 +698,7 @@ class GemAudioEngine {
           return;
 
         case 'hitHeavy':
-          // Visceral Tekken-grade heavy punch/finisher impact (sub-drop + crack + body resonance)
+          // Visceral heavy punch/finisher impact (sub-drop + crack + body resonance)
           this._playSubDrop(t, 120, 34, 0.20, 0.44, 'sine');
           this._playSubDrop(t, 250, 72, 0.11, 0.20, 'triangle');
           this._playNoiseBurst(t, 0.095, 920, 1.0, 0.28, 'bandpass');
@@ -1964,8 +1964,8 @@ class ParticleSystem {
     });
   }
 
-  // Tekken / Genshin Dopamine Hit Burst: differentiated light vs heavy vs crit impact choreography
-  addTekkenHitBurst(x, y, dirX = 1, color = '#fde047', tier = 'light') {
+  // Kinetic Dopamine Hit Burst: differentiated light vs heavy vs crit impact choreography
+  addImpactBurst(x, y, dirX = 1, color = '#fde047', tier = 'light') {
     const scale = this.particleScale || 1;
     const facing = dirX >= 0 ? 1 : -1;
     const baseAngle = facing >= 0 ? 0 : Math.PI;
@@ -1991,7 +1991,7 @@ class ParticleSystem {
       this.addShockwaveRing(x, y, 44, color, 2.0);
     }
 
-    // 3. Directional high-velocity Tekken impact streaks
+    // 3. Directional high-velocity impact streaks
     const streakCount = Math.max(3, Math.round((isCrit ? 14 : (isHeavy ? 10 : 6)) * scale));
     for (let i = 0; i < streakCount; i++) {
       const spread = isHeavy ? 1.85 : 1.15;
@@ -2007,7 +2007,7 @@ class ParticleSystem {
         color: (i % 3 === 0) ? '#ffffff' : (isCrit && i % 3 === 1 ? '#fde047' : color),
         life: isHeavy ? 0.52 : 0.38,
         decay: isHeavy ? 0.048 : 0.058,
-        isTekkenStreak: true
+        isImpactStreak: true
       });
     }
 
@@ -2075,7 +2075,7 @@ class ParticleSystem {
         color: i % 2 === 0 ? '#ffffff' : color,
         life: 0.42,
         decay: 0.055,
-        isTekkenStreak: true
+        isImpactStreak: true
       });
     }
   }
@@ -2685,7 +2685,7 @@ class ParticleSystem {
         p.vy += p.gravity * step;
         p.rot += p.rotSpeed * step;
       }
-      if (p.isTekkenStreak) {
+      if (p.isImpactStreak) {
         const damp = Math.pow(0.90, step);
         p.vx *= damp;
         p.vy *= damp;
@@ -2831,7 +2831,7 @@ class ParticleSystem {
         ctx.closePath();
         ctx.fill();
         ctx.restore();
-      } else if (p.isTekkenStreak) {
+      } else if (p.isImpactStreak) {
         ctx.save();
         ctx.globalAlpha = Math.max(0, p.life * 1.8);
         ctx.translate(p.x, p.y);
@@ -5612,7 +5612,7 @@ class PlayerHero {
     this.actionType = null; // 'punch', 'throw', 'shield', 'heal', 'skill'
     this.actionTimer = 0;
     this.actionDuration = 0.28;
-    this.attackRecoveryTimer = 0; // Tekken/Genshin post-attack follow-through pause (cancelable on hit-confirm)
+    this.attackRecoveryTimer = 0; // Post-attack follow-through pause (cancelable on hit-confirm)
     // Per-swing melee hit registry (prevents duplicate frame-by-frame hits per swing)
     this._swingId = 0;
     this._swingHitSet = new Set();
@@ -6185,7 +6185,7 @@ class PlayerHero {
     if (this.isDodging) {
       // Movement velocity is handled smoothly by dodge physics
     } else if (this.attackRecoveryTimer > 0 && this.isGrounded && !this.isSpinDashing) {
-      // Tekken / Genshin / Street Fighter post-attack follow-through pause: crisp stance commitment
+      // Post-attack follow-through pause: crisp stance commitment
       this.vx *= Math.pow(0.002, dt);
       if (Math.abs(this.vx) < 8) this.vx = 0;
       this.walkAnim = 0;
@@ -14461,7 +14461,7 @@ class PlayerHero {
     ctx.ellipse(-2.5, -88 + bob, 3.2, 1.0, -0.15, 0, Math.PI * 2);
     ctx.fill();
 
-    // 6. Front Arm + Cyan Glow Bracelet + Rose's Broadsword (Tekken multi-angle sword guard & slashes)
+    // 6. Front Arm + Cyan Glow Bracelet + Rose's Broadsword (multi-angle sword guard & slashes)
     const comboStep = this.attackCombo || 0;
     const isAct = (actionType === 'punch' || actionType === 'throw' || actionType === 'skill');
     const handX = 14 + strike * (comboStep === 0 ? 22 : 18);
@@ -19011,7 +19011,7 @@ class EnemyManager {
     const impactTier = (isCrit || opts.isFinisher || opts.isFusion) ? 'crit' : (isBigImpact ? 'heavy' : 'light');
     const burstColor = isCrit ? '#fde047' : (typeMeta.color || '#ffd700');
 
-    // Tekken Practice Dojo: Training dummy takes zero permanent damage!
+    // Practice Dojo: Training dummy takes zero permanent damage!
     if (e.isImmortalDummy) {
       e.hp = e.maxHp;
       if (!absorbedByHyperArmor) e.hurtTimer = 0.28;
@@ -19019,7 +19019,7 @@ class EnemyManager {
       if (canShowFeedback) {
         if (particles) {
           particles.addDamageText(e.x, e.y - e.height - 14, isCrit ? `${finalDmg}!` : `${finalDmg}`, isBigImpact, burstColor);
-          if (particles.addTekkenHitBurst) particles.addTekkenHitBurst(e.x, impactY, hitDirX, burstColor, impactTier);
+          if (particles.addImpactBurst) particles.addImpactBurst(e.x, impactY, hitDirX, burstColor, impactTier);
         }
         if (audioEngine) audioEngine.playSfx(impactTier === 'crit' ? 'hitCrit' : (impactTier === 'heavy' ? 'hitHeavy' : 'hitLight'));
       }
@@ -19045,7 +19045,7 @@ class EnemyManager {
     if (canShowFeedback) {
       if (particles) {
         particles.addDamageText(e.x, e.y - e.height - 12, isCrit ? `${finalDmg}!` : `${finalDmg}`, isBigImpact, burstColor);
-        if (particles.addTekkenHitBurst) particles.addTekkenHitBurst(e.x, impactY, hitDirX, burstColor, impactTier);
+        if (particles.addImpactBurst) particles.addImpactBurst(e.x, impactY, hitDirX, burstColor, impactTier);
         else particles.addHitSparks(e.x, impactY, burstColor);
       }
       if (audioEngine && !absorbedByHyperArmor) {
@@ -24171,7 +24171,7 @@ class StevenUniverseGame {
 
     this.overdriveDuration = 12.0;
 
-    // Tekken-Style Combo Tracker
+    // Kinetic Combo Tracker
     this.comboHits = 0;
     this.comboDamage = 0;
     this.comboTimer = 0;
@@ -26399,7 +26399,7 @@ class StevenUniverseGame {
     this.cameraX += (targetCamX - this.cameraX) * Math.min(1, dt * 6.5);
     this.cameraX = Math.max(0, Math.min(this.stageWidth - viewW, this.cameraX));
 
-    // Dynamic Camera Zooming (Genshin / Tekken spicy zoom-in & smooth zoom-out)
+    // Dynamic Camera Zooming (impact zoom-in & smooth zoom-out)
     if (this.zoomImpulseTimer > 0) {
       this.zoomImpulseTimer = Math.max(0, this.zoomImpulseTimer - dt);
       if (this.zoomImpulseTimer <= 0) {
