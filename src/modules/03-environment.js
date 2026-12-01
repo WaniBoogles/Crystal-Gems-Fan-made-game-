@@ -888,6 +888,13 @@ class EnvironmentRenderer {
       ctx.restore();
     }
 
+    // Subtle mid-ground atmospheric separation scrim so combat silhouettes & telegraphs pop cleanly
+    const scrimAlpha = (stageIndex === 4 || stageIndex === 5 || stageIndex === 7 || stageIndex === 10) ? 0.16 : 0.08;
+    ctx.fillStyle = (stageIndex === 10)
+      ? `rgba(15, 23, 42, ${scrimAlpha})`
+      : `rgba(8, 12, 24, ${scrimAlpha})`;
+    ctx.fillRect(0, 0, this.width, this.height);
+
     ctx.restore();
   }
 
@@ -1505,13 +1512,25 @@ class EnvironmentRenderer {
         ctx.stroke();
       }
     } else if (h.type === 'destabilizer') {
-      h.cycleTimer = (h.cycleTimer || 0) + 0.016;
-      const cycle = h.cycleTimer % 4.5;
-      h.active = cycle < 2.6;
+      // cycleTimer, warning, and active are advanced strictly in updateHazards(dt)
       ctx.fillStyle = '#475569';
       ctx.fillRect(h.x, h.y, 8, h.height);
       ctx.fillRect(h.x + h.width - 8, h.y, 8, h.height);
-      if (h.active) {
+      if (h.warning && !h.active) {
+        const pulse = 0.35 + Math.abs(Math.sin(anim * 22)) * 0.5;
+        ctx.fillStyle = `rgba(250, 204, 21, ${pulse * 0.45})`;
+        ctx.fillRect(h.x + 8, h.y, h.width - 16, h.height);
+        ctx.strokeStyle = `rgba(250, 204, 21, ${pulse})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(h.x + h.width / 2, h.y + 6);
+        ctx.lineTo(h.x + h.width / 2, h.y + h.height - 6);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (h.active) {
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.16)';
+        ctx.fillRect(h.x + 8, h.y, h.width - 16, h.height);
         ctx.strokeStyle = '#facc15';
         ctx.lineWidth = 3 + Math.sin(anim * 35) * 1.5;
         ctx.beginPath();
@@ -1524,14 +1543,18 @@ class EnvironmentRenderer {
         ctx.stroke();
       }
     } else if (h.type === 'geyser') {
-      h.cycleTimer = (h.cycleTimer || 0) + 0.016;
-      const cycle = h.cycleTimer % 4.0;
-      h.active = cycle > 2.8;
+      // cycleTimer, warning, and active are advanced strictly in updateHazards(dt)
       ctx.fillStyle = '#450a0a';
       ctx.beginPath();
       ctx.ellipse(h.x + h.width / 2, h.y + 8, h.width / 2, 8, 0, 0, Math.PI * 2);
       ctx.fill();
-      if (h.active) {
+      if (h.warning && !h.active) {
+        const pulse = 0.4 + Math.abs(Math.sin(anim * 24)) * 0.55;
+        ctx.fillStyle = `rgba(249, 115, 22, ${pulse})`;
+        ctx.beginPath();
+        ctx.ellipse(h.x + h.width / 2, h.y + 6, h.width * 0.42, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (h.active) {
         const flameGrad = ctx.createLinearGradient(h.x, h.y, h.x, h.y - h.height);
         flameGrad.addColorStop(0, '#f97316');
         flameGrad.addColorStop(0.6, '#ef4444');
@@ -1586,7 +1609,6 @@ class EnvironmentRenderer {
 
     if (stageIndex === 0 || isPractice) {
       // Balanced Sky Spire Colonnade Arena (1280px single-screen combat ring)
-      // Both endcaps clearly visible, perfectly framed with Holo-Jasper dummy
       return [
         { x: 120, y: 460, width: 220, height: 24, type: pType },
         { x: 220, y: 260, width: 190, height: 22, type: pType },
@@ -1597,25 +1619,116 @@ class EnvironmentRenderer {
       ];
     }
 
-    // Expansive Multi-Tiered Arena Platforms spanning full 2600px width:
-    // Left Wing (X: 120 - 680) • Center Dais & Spire (X: 860 - 1720) • Right Wing (X: 1880 - 2480)
-    // Distributed so no platform is sliced across the initial 1280 screen view
+    // 10 Bespoke Per-Stage Arena Geometries (distinct spatial tactics & verticality per world)
+    const layouts = {
+      1: [ // Beach City Boardwalk: long boardwalk pier decks, Big Donut awning & temple overlook
+        { x: 110, y: 480, width: 320, height: 24, type: 'wood' },
+        { x: 520, y: 390, width: 240, height: 24, type: 'wood' },
+        { x: 900, y: 470, width: 340, height: 26, type: 'wood' },
+        { x: 1160, y: 310, width: 260, height: 24, type: 'wood' },
+        { x: 1520, y: 420, width: 260, height: 24, type: 'wood' },
+        { x: 1890, y: 485, width: 320, height: 24, type: 'wood' },
+        { x: 2140, y: 325, width: 240, height: 24, type: 'wood' }
+      ],
+      2: [ // Ancient Sky Spire / Galaxy Warp: staggered aerial stepping pillars & high central skybridge
+        { x: 140, y: 455, width: 190, height: 22, type: 'stone' },
+        { x: 390, y: 330, width: 200, height: 22, type: 'stone' },
+        { x: 670, y: 220, width: 210, height: 22, type: 'stone' },
+        { x: 1020, y: 345, width: 380, height: 26, type: 'stone' },
+        { x: 1120, y: 185, width: 220, height: 22, type: 'stone' },
+        { x: 1540, y: 240, width: 200, height: 22, type: 'stone' },
+        { x: 1820, y: 365, width: 210, height: 22, type: 'stone' },
+        { x: 2160, y: 460, width: 230, height: 22, type: 'stone' }
+      ],
+      3: [ // Prime Kindergarten: narrow vertical injector gantries & canyon ledges
+        { x: 130, y: 485, width: 210, height: 24, type: 'metal' },
+        { x: 190, y: 330, width: 170, height: 22, type: 'metal' },
+        { x: 540, y: 430, width: 220, height: 24, type: 'metal' },
+        { x: 860, y: 290, width: 220, height: 22, type: 'metal' },
+        { x: 1190, y: 455, width: 250, height: 24, type: 'metal' },
+        { x: 1560, y: 310, width: 220, height: 22, type: 'metal' },
+        { x: 1900, y: 440, width: 220, height: 24, type: 'metal' },
+        { x: 2210, y: 295, width: 210, height: 22, type: 'metal' }
+      ],
+      4: [ // Cluster Magma Core: obsidian cavern ledges straddling thermal geyser fissures
+        { x: 120, y: 450, width: 240, height: 26, type: 'obsidian' },
+        { x: 470, y: 345, width: 230, height: 24, type: 'obsidian' },
+        { x: 850, y: 465, width: 230, height: 26, type: 'obsidian' },
+        { x: 1140, y: 260, width: 320, height: 26, type: 'obsidian' },
+        { x: 1520, y: 465, width: 240, height: 26, type: 'obsidian' },
+        { x: 1880, y: 340, width: 240, height: 24, type: 'obsidian' },
+        { x: 2200, y: 450, width: 260, height: 26, type: 'obsidian' }
+      ],
+      5: [ // Bismuth's Lava Forge: symmetric anvil work-tiers & high crucible catwalk
+        { x: 150, y: 470, width: 260, height: 24, type: 'metal' },
+        { x: 480, y: 340, width: 260, height: 24, type: 'metal' },
+        { x: 920, y: 475, width: 280, height: 26, type: 'metal' },
+        { x: 1080, y: 235, width: 440, height: 24, type: 'metal' },
+        { x: 1400, y: 475, width: 280, height: 26, type: 'metal' },
+        { x: 1860, y: 340, width: 260, height: 24, type: 'metal' },
+        { x: 2190, y: 470, width: 260, height: 24, type: 'metal' }
+      ],
+      6: [ // Frozen North Tundra: asymmetric glacier arches + high icy summit over updraft
+        { x: 130, y: 475, width: 250, height: 24, type: 'stone' },
+        { x: 430, y: 365, width: 200, height: 24, type: 'stone' },
+        { x: 750, y: 260, width: 240, height: 22, type: 'stone' },
+        { x: 1140, y: 420, width: 280, height: 26, type: 'stone' },
+        { x: 1200, y: 190, width: 220, height: 22, type: 'stone' },
+        { x: 1580, y: 320, width: 240, height: 24, type: 'stone' },
+        { x: 1940, y: 465, width: 260, height: 24, type: 'stone' },
+        { x: 2240, y: 285, width: 210, height: 22, type: 'stone' }
+      ],
+      7: [ // Human Space Zoo: curved observation decks feeding aerial bounce-pad loops
+        { x: 160, y: 450, width: 220, height: 24, type: 'stone' },
+        { x: 460, y: 270, width: 230, height: 22, type: 'stone' },
+        { x: 840, y: 410, width: 280, height: 26, type: 'stone' },
+        { x: 1180, y: 215, width: 260, height: 24, type: 'stone' },
+        { x: 1500, y: 410, width: 280, height: 26, type: 'stone' },
+        { x: 1910, y: 270, width: 230, height: 22, type: 'stone' },
+        { x: 2210, y: 450, width: 230, height: 24, type: 'stone' }
+      ],
+      8: [ // Homeworld Warship / Shore: military boarding catwalks flanking destabilizer choke
+        { x: 120, y: 475, width: 260, height: 24, type: 'metal' },
+        { x: 440, y: 350, width: 280, height: 24, type: 'metal' },
+        { x: 880, y: 255, width: 280, height: 22, type: 'metal' },
+        { x: 1240, y: 430, width: 320, height: 26, type: 'metal' },
+        { x: 1620, y: 255, width: 280, height: 22, type: 'metal' },
+        { x: 1940, y: 370, width: 260, height: 24, type: 'metal' },
+        { x: 2230, y: 480, width: 240, height: 24, type: 'metal' }
+      ],
+      9: [ // Diamond Trial Chamber: elevated tribunal dais & high escape ventilation bridges
+        { x: 140, y: 465, width: 240, height: 24, type: 'metal' },
+        { x: 470, y: 330, width: 220, height: 22, type: 'metal' },
+        { x: 820, y: 475, width: 320, height: 26, type: 'metal' },
+        { x: 1120, y: 335, width: 360, height: 26, type: 'metal' },
+        { x: 1180, y: 185, width: 240, height: 22, type: 'metal' },
+        { x: 1520, y: 475, width: 300, height: 26, type: 'metal' },
+        { x: 1930, y: 330, width: 220, height: 22, type: 'metal' },
+        { x: 2220, y: 465, width: 240, height: 24, type: 'metal' }
+      ],
+      10: [ // White Diamond Citadel: grand stepped throne staircase & luminous light-bridges
+        { x: 120, y: 485, width: 260, height: 24, type: 'stone' },
+        { x: 430, y: 380, width: 240, height: 24, type: 'stone' },
+        { x: 740, y: 275, width: 240, height: 24, type: 'stone' },
+        { x: 1080, y: 435, width: 440, height: 28, type: 'stone' },
+        { x: 1150, y: 210, width: 300, height: 24, type: 'stone' },
+        { x: 1620, y: 275, width: 240, height: 24, type: 'stone' },
+        { x: 1930, y: 380, width: 240, height: 24, type: 'stone' },
+        { x: 2220, y: 485, width: 260, height: 24, type: 'stone' }
+      ]
+    };
+
+    const chosen = layouts[stageIndex];
+    if (chosen) return chosen.map(p => ({ ...p }));
+
     return [
-      // Left Wing: Low stepped platform & high sniper perch
       { x: 120, y: 475, width: 240, height: 24, type: pType },
       { x: 400, y: 360, width: 230, height: 24, type: pType },
-      { x: 200, y: 230, width: 190, height: 22, type: pType },
-
-      // Center Arena: Wide central dais, high bridge & sky perch
       { x: 860, y: 460, width: 300, height: 26, type: pType },
       { x: 1200, y: 320, width: 280, height: 26, type: pType },
       { x: 1520, y: 460, width: 280, height: 26, type: pType },
-      { x: 1140, y: 180, width: 200, height: 22, type: pType },
-
-      // Right Wing: Stepped terraces & flyer watchtower
       { x: 1880, y: 360, width: 250, height: 24, type: pType },
-      { x: 2160, y: 475, width: 270, height: 24, type: pType },
-      { x: 2200, y: 230, width: 210, height: 22, type: pType }
+      { x: 2160, y: 475, width: 270, height: 24, type: pType }
     ];
   }
 
@@ -1894,10 +2007,8 @@ class EnvironmentRenderer {
 // cadence, reach, damage curve and a unique finisher based on their real weapon.
 // ============================================================================
 // ============================================================================
-// 3.6. GEM COMBAT TYPES — Pokémon-style matchup engine with show-accurate types
+// 3.6. UNIVERSAL COMBAT TRAITS & STATUS RIDERS
 // ============================================================================
-// Every hero keeps the typing the roster already declares (Steven = FAIRY/PSYCHIC
-// because his powers are empathic/healing, Garnet = FIGHT/PSYCHIC because of Future
-// Vision, Lapis = WATER/FLYING because of hydrokinesis + water wings, and so on).
-// The chart below is the authentic Pokémon chart restricted to the 11 types used by
-// the Steven Universe cast, so matchups behave the way players already expect.
+// Every hero move (J / K / L), fusion move, and enemy species maps onto 3 clean
+// real-time combat traits (Guard Break, Armor Pierce, Elemental Status) with zero
+// hidden rock-paper-scissors immunity walls.

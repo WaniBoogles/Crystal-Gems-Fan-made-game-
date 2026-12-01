@@ -65,6 +65,9 @@
           <div class="hud-hearts" id="hudHearts" title="Health">
             <!-- Dynamically populated hearts -->
           </div>
+          <div class="hud-guard-bar-bg" title="Guard Gauge — Hold [Shift] or [C] to Guard">
+            <div class="hud-guard-bar-fill" id="guardBarFillP1" style="width: 100%;"></div>
+          </div>
           <div class="hud-harmony-container" title="Gem Surge Power-Up Meter">
             <div class="hud-harmony-label">
               <span id="overdriveLabel">STEVEN DIAMOND SURGE</span>
@@ -74,12 +77,25 @@
               <div class="hud-harmony-bar-fill" id="harmonyBarFill"></div>
             </div>
           </div>
+          <!-- Compact Sync / Solo Ultimate Gauge (Tucked cleanly inside P1 HUD) -->
+          <div id="hudFusionContainer" class="hud-fusion-container" style="display: none;">
+            <div class="hud-fusion-header">
+              <span class="hud-fusion-title-wrap"><span id="hudFusionIcon" class="hud-fusion-icon">★</span><span id="hudFusionLabel" class="hud-fusion-label">ULTIMATE</span></span>
+              <span id="hudFusionPct" class="hud-fusion-pct">0%</span>
+            </div>
+            <div class="hud-fusion-track">
+              <div id="hudFusionFill" class="hud-fusion-fill" style="width: 0%;"></div>
+            </div>
+          </div>
           <div class="hud-btn-row">
-            <button id="btnOverdrive" class="btn-overdrive-hud disabled" title="Press [U] or [R] when 100% full to unleash Gem Surge!">
-              <span class="overdrive-text" id="btnOverdriveText">GEM SURGE [U]</span>
+            <button id="btnOverdrive" class="btn-overdrive-hud disabled" title="Press [U] (1P) or [R] (2P) at 100% to unleash Gem Surge!">
+              <span class="overdrive-text" id="btnOverdriveText">SURGE [U]</span>
             </button>
-            <button id="btnFuseHud" class="btn-fuse-hud disabled" type="button" title="Fuse Gems when Sync reaches 100%!">
-              <span class="fuse-btn-text" id="btnFuseText">FUSE [V]</span>
+            <button id="btnTagHud" class="btn-tag-hud" type="button" style="display: none;" title="Press [Q] to Tag Swap with your Partner Gem!">
+              <span id="btnTagText">TAG [Q]</span>
+            </button>
+            <button id="btnFuseHud" class="btn-fuse-hud disabled" type="button" title="Press [V] for Solo Ultimate (100%), Partner Assist (50%+), or Fusion (100%)!">
+              <span class="fuse-btn-text" id="btnFuseText">ULT [V]</span>
             </button>
           </div>
         </div>
@@ -120,7 +136,7 @@
           </div>
         </div>
 
-        <!-- Integrated Slim Boss Health Bar -->
+        <!-- Integrated Slim Boss Health Bar + Breakout Gauge -->
         <div id="bossHud" class="boss-health-container" style="display: none;">
           <div class="boss-title-row">
             <span class="boss-skull">BOSS</span>
@@ -130,6 +146,12 @@
           <div class="boss-hp-track">
             <div class="boss-hp-fill" id="bossHpFill"></div>
           </div>
+          <div id="bossBreakoutRow" class="boss-breakout-row" style="display: none;">
+            <span id="bossBreakoutText" class="boss-breakout-text">BREAKOUT</span>
+            <div class="boss-breakout-track">
+              <div id="bossBreakoutFill" class="boss-breakout-fill" style="width: 0%;"></div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -138,11 +160,14 @@
         <button id="btnPause" class="hud-btn" title="Pause Game (ESC)">❚❚</button>
       </div>
 
-      <!-- Far Right: Player 2 HUD Panel (Active in 2-Player Co-Op Mode) -->
+      <!-- Far Right: Player 2 HUD Panel (Active in 2-Player Co-Op & 1v1 Versus) -->
       <div class="hud-character-panel hud-p2-panel" id="hudP2Panel" style="display: none;">
         <div class="hud-stats">
           <div class="hud-hearts" id="hudHeartsP2" title="P2 Health">
             <!-- Dynamically populated hearts -->
+          </div>
+          <div class="hud-guard-bar-bg" title="P2 Guard Gauge — Hold [Right Shift] or [/] to Guard">
+            <div class="hud-guard-bar-fill" id="guardBarFillP2" style="width: 100%;"></div>
           </div>
           <div class="hud-harmony-container" title="P2 Gem Surge Meter">
             <div class="hud-harmony-label">
@@ -153,9 +178,14 @@
               <div class="hud-harmony-bar-fill" id="harmonyBarFillP2"></div>
             </div>
           </div>
-          <button id="btnOverdriveP2" class="btn-overdrive-hud disabled" title="Press [O] when 100% full to unleash Gem Surge!">
-            <span class="overdrive-text" id="btnOverdriveTextP2">GEM SURGE [O]</span>
-          </button>
+          <div class="hud-btn-row">
+            <button id="btnOverdriveP2" class="btn-overdrive-hud disabled" title="Press [O] when 100% full to unleash Gem Surge!">
+              <span class="overdrive-text" id="btnOverdriveTextP2">GEM SURGE [O]</span>
+            </button>
+            <button id="btnFuseHudP2" class="btn-fuse-hud disabled" type="button" style="display: none;" title="Press [V] or [Enter] to Fuse at 100% Sync!">
+              <span class="fuse-btn-text" id="btnFuseTextP2">FUSE [V]</span>
+            </button>
+          </div>
         </div>
         <div class="hud-avatar-frame" id="hudAvatarFrameP2">
           <div class="hud-avatar-icon" id="hudAvatarIconP2"></div>
@@ -303,15 +333,15 @@
         </button>
         <button class="touch-btn btn-fuse" id="touchFuse" aria-label="Trigger Gem Fusion" style="display: none;">
           <span class="touch-icon">FS</span>
-          <span class="touch-lbl">FUSE</span>
+          <span class="touch-lbl" id="touchLblFuse">FUSE</span>
         </button>
       </div>
     </div>
 
     <!-- UI Overlay Screens -->
-    <!-- 1. Start / Title Screen (Cinematic L4D2-Style Living Lobby) -->
+    <!-- 1. Start / Title Screen (Cinematic Living Landscape Lobby) -->
     <div id="titleScreen" class="overlay-screen splash-pending">
-      <!-- Left 4 Dead 2 Inspired Living Background Landscape Showcase -->
+      <!-- Living Background Landscape Showcase -->
       <div class="lobby-slideshow-container" id="lobbySlideshow" aria-hidden="true">
         <div class="lobby-slide slide-1 active"></div>
         <div class="lobby-slide slide-2"></div>
@@ -365,16 +395,24 @@
 
         <!-- Frameless Concept UI Navigation Menu (No Rectangular Box Backgrounds) -->
         <nav class="main-menu-nav" aria-label="Main Menu">
-          <button id="btnArcadeMode" class="menu-link-btn" type="button">
-            ARCADE MODE
-          </button>
-
           <button id="btnStoryModeEntry" class="menu-link-btn" type="button">
             STORY MODE
           </button>
 
+          <button id="btnArcadeMode" class="menu-link-btn" type="button">
+            ARCADE MODE
+          </button>
+
+          <button id="btnVersusModeEntry" class="menu-link-btn" type="button">
+            VERSUS 1v1
+          </button>
+
           <button id="btnPracticeModeEntry" class="menu-link-btn" type="button">
-            PRACTICE MODE
+            PRACTICE DOJO
+          </button>
+
+          <button id="btnOpenGuide" class="menu-link-btn" type="button">
+            COMBAT GUIDE
           </button>
 
           <button id="btnOpenSettings" class="menu-link-btn" type="button">
@@ -385,7 +423,7 @@
             CREDITS
           </button>
 
-          <button id="btnQuitGame" class="menu-link-btn menu-link-quit" type="button">
+          <button id="btnQuitGame" class="menu-link-btn menu-quit-btn" type="button">
             QUIT GAME
           </button>
         </nav>
@@ -462,10 +500,15 @@
             </div>
           </div>
 
-          <!-- 2P Mode Guardian Tabs -->
+          <!-- 2P Mode / 1P Tag Partner Guardian Tabs -->
           <div class="char-player-tabs" id="charPlayerTabs" style="display: none;">
             <button class="tab-btn active" id="tabSelectP1" type="button">PLAYER 1</button>
             <button class="tab-btn" id="tabSelectP2" type="button">PLAYER 2</button>
+          </div>
+          <div class="solo-partner-bar" id="soloPartnerBar" style="display: none;">
+            <button type="button" class="btn-solo-partner" id="btnSoloNoPartner">
+              PLAY SOLO (NO TAG PARTNER) — UNLOCKS INDIVIDUAL [V] ULTIMATE
+            </button>
           </div>
           <div class="char-grid-8" id="charGrid8">
             <!-- Row 1: Garnet, Amethyst, Pearl, Steven, Connie -->
@@ -621,9 +664,13 @@
           <div class="arcade-stat-line"><span>CURRENT SCORE</span><b id="arcadeWaveScore">0</b></div>
           <div class="arcade-stat-line"><span>GEMS BUBBLED</span><b id="arcadeWaveBubbled">0</b></div>
         </div>
+        <div id="arcadeBoonSection" class="arcade-boon-section">
+          <div class="arcade-boon-heading">CHOOSE 1 GEM BLESSING FOR NEXT WAVE</div>
+          <div id="arcadeBoonGrid" class="arcade-boon-grid"></div>
+        </div>
         <div class="arcade-wave-actions">
-          <button type="button" id="btnArcadeContinue" class="btn-primary hover-float">CONTINUE (ENTER)</button>
-          <button type="button" id="btnArcadeGemOut" class="btn-secondary hover-float">GEM OUT (RETURN / ESC)</button>
+          <button type="button" id="btnArcadeContinue" class="btn-primary hover-float">CONTINUE</button>
+          <button type="button" id="btnArcadeGemOut" class="btn-secondary hover-float">GEM OUT</button>
         </div>
       </div>
     </div>
@@ -661,8 +708,8 @@
           <div class="arcade-stat-line"><span>WAVES SURVIVED</span><b id="arcadeResultWaves" style="color: #38bdf8;">1</b></div>
         </div>
         <div class="arcade-wave-actions">
-          <button type="button" id="btnArcadeMainMenu" class="btn-secondary hover-float">MAIN MENU (ESC / RETURN)</button>
           <button type="button" id="btnArcadeRetry" class="btn-primary hover-float">RETRY</button>
+          <button type="button" id="btnArcadeMainMenu" class="btn-secondary hover-float">MAIN MENU</button>
         </div>
       </div>
     </div>
@@ -713,6 +760,7 @@
         <div class="modal-footer puzzle-footer">
           <button type="button" class="btn-secondary hover-float" id="btnPuzzleHint" aria-expanded="false">SHOW HINT</button>
           <button type="button" class="btn-secondary hover-float" id="btnPuzzleReset">RESET PUZZLE</button>
+          <button type="button" class="btn-primary hover-float" id="btnPuzzleSkipFooter">SKIP TO BATTLE ➔</button>
         </div>
       </div>
     </div>
@@ -990,127 +1038,62 @@
       <div class="stage-veil-blur"></div>
     </div>
 
-    <!-- 2. How to Play & Lore Modal -->
+    <!-- 2. Combat Guide & Controls Modal -->
     <div id="howToPlayScreen" class="overlay-screen modal-screen" style="display: none;">
       <div class="modal-card">
         <div class="modal-header">
-          <h2>Combat Techniques & Lore</h2>
+          <h2>Combat Guide &amp; Controls</h2>
           <button class="btn-close" id="btnCloseHowToPlay">✕</button>
         </div>
         <div class="modal-body">
-          <div class="guide-grid">
-            <div class="guide-item">
-              <h3>Primary Controls</h3>
-              <p><b>A</b> and <b>D</b> to move, <b>W</b> or <b>Space</b> to jump (twice for a double jump). <b>J</b> throws your combo, <b>K</b> fires your special, <b>L</b> calls up your signature move. Hold <b>S</b> to guard.</p>
-            </div>
-            <div class="guide-item" style="border-color: #ff6097; background: rgba(255, 20, 147, 0.12);">
-              <h3 style="color: #ff6097;">Gem Surge Power-Up (Future Resonance)</h3>
-              <p>Build your Gem Surge meter by poofing monsters and collecting gems. When full (100%), press <b>[U]</b> (or <b>[R]</b>/<b>[O]</b> in 2P) or tap <b>SURGE</b> to enter Gem Surge for 12 seconds: <b>+85% Speed, 2X Damage, 3X Faster Cooldowns, and 50% Damage Resistance</b> — and works seamlessly during Fusion!</p>
-            </div>
-            <div class="guide-item">
-              <h3>Top Row Guardians</h3>
-              <ul>
-                <li><b>Steven:</b> [J] Shield Bash Combo, [K] Bouncing Ricochet Shield (3 bounces), [L] Rose's Bubble Shield & Healing Saliva (+1 Heart — his canon healing power)! Hold [S] / Down to Guard!</li>
-                <li><b>Garnet:</b> [J] Gauntlet 1-2 Flurry (POW!), [K] Jet Rocket Gauntlet Launch, [L] <b>Giant Gauntlets Seismic Slam</b> (enlarges gauntlets to titanic size and slams both giant fists down in an earthquake)!</li>
-                <li><b>Amethyst:</b> [J] Dual Spiked Whip Flurry, [K] <b>Sonic Spin Dash (Quartz Buzzsaw)</b> (complete damage immunity while rolling through ranks!), [L] Dual Whip Violet Energy Geysers (4 rising purple flame plumes)!</li>
-                <li><b>Pearl:</b> [J] Piercing Spear Flurry, [K] Triple Laser Spear Beam spread, [L] Holo-Pearl Clone Duelist (autonomous fencing ally)!</li>
+          <div class="guide-grid guide-grid-clean">
+            <div class="guide-card">
+              <div class="guide-card-title">1P MOVEMENT &amp; ATTACKS</div>
+              <ul class="guide-list">
+                <li><kbd>A</kbd> <kbd>D</kbd><span>Move · Double-tap to Sprint</span></li>
+                <li><kbd>W</kbd> <kbd>Space</kbd><span>Jump &amp; Double Jump</span></li>
+                <li><kbd>S</kbd><span>Crouch / Drop Through / Fast-Fall</span></li>
+                <li><kbd>J</kbd><span>Combo · <kbd>↑</kbd>+<kbd>J</kbd> Launcher · <kbd>↓</kbd>+<kbd>J</kbd> Sweep · Air <kbd>↓</kbd>+<kbd>J</kbd> Plunge</span></li>
+                <li><kbd>K</kbd> <kbd>L</kbd><span>Special &amp; Signature Skill</span></li>
+                <li><kbd>I</kbd> <kbd>U</kbd><span>Dodge / Tech-Roll · Gem Surge (100%)</span></li>
               </ul>
             </div>
-            <div class="guide-item">
-              <h3>Bottom Row Guardians</h3>
-              <ul>
-                <li><b>Bismuth:</b> [J] Blacksmith War Hammer Smash (heavy knockback!), [K] Forged Anvil Launcher Cannon (staggers foes), [L] <b>Molten Forge Breaking Point</b> (colossal knockback throwing monsters across the screen)!</li>
-                <li><b>Peridot:</b> [J] Ferrokinetic Scrap Swipes, [K] Scrap Metal Salvo (levitates & hurls 3 magnetic scrap chunks: girder, gear, trash lid), [L] <b>Homeworld Flask Robonoid Drone</b> + Magnetic EMP Vortex Field!</li>
-                <li><b>Lapis Lazuli:</b> [J] Liquid Water Scythe Slashes, [K] Surging Hydro-Fist projectile, [L] Oceanic Tidal Wave Surge (towering ocean tsunami)!</li>
-                <li><b>Rose Quartz:</b> [J] Rose Broadsword Crescent Slashes, [K] Thorny Rose Crest Shield, [L] <b>Sacred Tears of Resurrection</b> (blooming 8-petaled Rose mandala, celestial light rays, +2 Full Hearts heal)!</li>
+
+            <div class="guide-card guide-card-cyan">
+              <div class="guide-card-title">GUARD, PARRY &amp; TELEGRAPHS</div>
+              <ul class="guide-list">
+                <li><kbd>Shift</kbd> <kbd>C</kbd><span>Hold to Guard (drains Guard Gauge)</span></li>
+                <li><span class="guide-tag tag-gold">PARRY</span><span>Tap Guard/Dodge at impact for 1.5x Counter + 20% Meter</span></li>
+                <li><span class="guide-tag tag-gold">GOLD !</span><span>Blockable or Parryable strike</span></li>
+                <li><span class="guide-tag tag-red">CRIMSON !!</span><span>Unblockable — Dodge or Jump</span></li>
+                <li><span class="guide-tag tag-violet">VIOLET</span><span>Ranged projectile telegraph</span></li>
               </ul>
             </div>
-            <div class="guide-item" style="border-color: #38bdf8; background: rgba(56, 189, 248, 0.10);">
-              <h3 style="color: #38bdf8;">Gem Typing &amp; Matchups</h3>
-              <p>Every guardian channels a <b>gem type</b> on each move — the same matchup chart as the classic monster RPGs, using the real Steven Universe typings. <b>Super effective</b> hits deal double damage and flash "SUPER EFFECTIVE!", resisted hits deal half. Landing a move that matches the guardian's own typing adds <b>STAB +20%</b>. Riders: <b>WATER</b> soaks (slows), <b>ELECTR</b> overloads (stuns), <b>FIGHT</b> staggers, <b>FAIRY</b> charms (slower attacks), <b>STEEL/DRAGON</b> shatter armour (+damage taken), <b>FIRE</b> scorches (damage over time), <b>FLYING</b> launches, <b>DARK</b> corrupts.</p>
-              <p style="margin-top:6px;font-size:11px;opacity:0.9;">FIGHT ➔ STEEL / DARK / NORMAL · PSYCHIC ➔ FIGHT · FAIRY ➔ FIGHT / DARK / DRAGON · ELECTR ➔ WATER / FLYING · WATER ➔ FIRE · FIRE ➔ STEEL · DARK ➔ PSYCHIC · DRAGON ➔ DRAGON · FLYING ➔ FIGHT · STEEL ➔ FAIRY · NORMAL ➔ nothing (reliable)</p>
+
+            <div class="guide-card guide-card-pink">
+              <div class="guide-card-title">ULTIMATES, TAG-TEAM &amp; 2P</div>
+              <ul class="guide-list">
+                <li><kbd>V</kbd><span><b>Solo 1P:</b> Individual Gem Ultimate at 100%</span></li>
+                <li><kbd>Q</kbd><span><b>Tag 1P:</b> Tag-Swap with entry strike</span></li>
+                <li><kbd>V</kbd><span><b>Tag 1P:</b> Assist (50%) · Fusion / Dual Ult (100%)</span></li>
+                <li><span class="guide-tag tag-pink">2P / 1v1</span><span>P1: WASD + F/G/H + E + LShift + R</span></li>
+                <li><span class="guide-tag tag-violet">P2 KEYS</span><span>Arrows + J/K/L + I + RShift + O · V/Enter Fuse</span></li>
+              </ul>
             </div>
-            <div class="guide-item">
-              <h3>Gem Power-Ups &amp; Healing Hearts</h3>
-              <p>Defeat corrupted monsters to poof them! Monsters have a <b>35–40% chance to drop healing Hearts (or Cookie Cats)</b> to restore your HP, while raw gemstones can be collected for an instant <b>Gem Power-Up (+25% Gem Surge & +500 PTS)</b> and safely stored in the Crystal Temple!</p>
-            </div>
-            <div class="guide-item">
-              <h3>10 Episodes Across Seasons 1 - 5</h3>
-              <p>Journey through the entire story: Beach City ➔ Galaxy Warp ➔ Kindergarten ➔ Earth's Mantle Core ➔ Lava Forge ➔ North Sea ➔ Space Zoo ➔ Homeworld Trial ➔ Diamond Reunion ➔ Battle of Heart and Mind (White Diamond)! Defeat bosses with the top-center health bar to achieve Era 3 Peace!</p>
+
+            <div class="guide-card">
+              <div class="guide-card-title">COMBAT TRAITS &amp; MODES</div>
+              <ul class="guide-list">
+                <li><span class="guide-tag tag-gold">BREAK</span><span>Shatters enemy front shields &amp; guard</span></li>
+                <li><span class="guide-tag tag-cyan">PIERCE</span><span>Breaks brute Hyper Armor</span></li>
+                <li><span class="guide-tag tag-violet">STATUS</span><span>Burn · Chill (Slow) · Shock (+25% on Chill)</span></li>
+                <li><span class="guide-tag tag-pink">MODES</span><span>Story retries current stage · Arcade grants Gem Boons · Versus 1v1 Best-of-3</span></li>
+              </ul>
             </div>
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn-primary" id="btnHowToPlayGotIt">READY TO BELIEVE IN THE CRYSTAL GEMS!</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 3. Temple Bubble Room Modal -->
-    <div id="bubbleRoomScreen" class="overlay-screen modal-screen" style="display: none;">
-      <div class="modal-card bubble-room-modal">
-        <div class="modal-header">
-          <h2>The Burning Room</h2>
-          <button class="btn-close" id="btnCloseBubbleRoom">✕</button>
-        </div>
-        <div class="modal-body">
-          <p class="bubble-room-intro">Corrupted gems bubbled and safely kept in stasis away from darkness:</p>
-          <div class="bubbles-gallery" id="bubblesGallery"></div>
-          <div class="bubble-stats-row">
-            <div>Total Corrupted Gems Bubbled: <b id="totalBubbledStat">0</b></div>
-            <div>High Score: <b id="highScoreStat">0</b></div>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button class="btn-secondary" id="btnCloseBubbleRoomBtn">BACK TO MENU</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 3.5. Android & Xiaomi Shortcut / Install Guide Modal -->
-    <div id="installModalScreen" class="overlay-screen modal-screen" style="display: none;">
-      <div class="modal-card install-card">
-        <div class="modal-header">
-          <div style="display: flex; align-items: center; gap: 12px;">
-            <img src="../assets/images/icon-192.png" alt="Steven Universe Star Icon" style="width: 48px; height: 48px; border-radius: 12px; box-shadow: 0 4px 12px rgba(255,96,151,0.6);">
-            <div>
-              <h2 style="font-size: 17px; margin: 0; color: #ff6097;">ADD TO PHONE HOME SCREEN</h2>
-              <div style="font-size: 12px; color: #cbd5e1;">Play fullscreen with the Pink Star app icon!</div>
-            </div>
-          </div>
-          <button class="btn-close" id="btnCloseInstallModalX">✕</button>
-        </div>
-        <div class="modal-body" style="text-align: left; padding: 12px 4px;">
-          <div class="install-step">
-            <div class="step-num">1</div>
-            <div class="step-text">
-              <strong>Open on Phone in Chrome or Mi Browser:</strong><br>
-              Connect your phone to the same Wi-Fi as your PC and open the local game link or scan the QR code.
-            </div>
-          </div>
-          <div class="install-step">
-            <div class="step-num">2</div>
-            <div class="step-text">
-              <strong>Tap "Install App" or Browser Menu (⋮):</strong><br>
-              Tap the <strong>[INSTALL NOW]</strong> button below, OR tap the 3 dots (⋮) in the top-right corner of Chrome/Browser and choose <em>"Install app"</em> or <em>"Add to Home screen"</em>.
-            </div>
-          </div>
-          <div class="install-step">
-            <div class="step-num">3</div>
-            <div class="step-text">
-              <strong>⭐ Launch from Your Phone's Home Screen:</strong><br>
-              The <strong>Pink Star icon</strong> will be placed on your home screen. Tapping it opens the game fullscreen like a native app and works 100% offline!
-            </div>
-          </div>
-          <div class="xiaomi-tip-box">
-            <strong style="color: #ffd700;">⚠️ Xiaomi MIUI / HyperOS Note:</strong><br>
-            If the icon does not appear on your Xiaomi home screen, Xiaomi's security may have blocked shortcuts. Enable it in:<br>
-            <strong>Phone Settings ➔ Apps ➔ Manage Apps ➔ Chrome (or Mi Browser) ➔ Other permissions ➔ Home screen shortcuts ➔ Set to "Always allow" (Green checkmark)</strong>.
-          </div>
-        </div>
-        <div class="modal-footer" style="display: flex; gap: 10px; justify-content: flex-end;">
-          <button id="btnTriggerInstallNative" class="btn-install" style="font-size: 14px; padding: 8px 18px;">⭐ INSTALL NOW</button>
-          <button id="btnCloseInstallModal" class="btn-secondary" style="font-size: 14px; padding: 8px 18px;">CLOSE</button>
+          <button class="btn-primary" id="btnHowToPlayGotIt">GOT IT</button>
         </div>
       </div>
     </div>
@@ -1161,6 +1144,7 @@
 
         <div class="pause-btn-group">
           <button id="btnResume" class="btn-primary">RESUME BATTLE</button>
+          <button id="btnPauseGuide" class="btn-secondary">COMBAT GUIDE &amp; CONTROLS</button>
           <button id="btnRestartStage" class="btn-secondary">RESTART STAGE (R)</button>
           <button id="btnQuitToMenu" class="btn-text">QUIT TO MAIN MENU</button>
         </div>
@@ -1197,7 +1181,7 @@
         <div class="victory-actions">
           <button id="btnNextStage" class="btn-primary">NEXT STAGE ➔</button>
           <button id="btnVictoryCredits" class="btn-secondary">CREDITS</button>
-          <button id="btnVictoryMenu" class="btn-secondary">MAIN MENU (ESC / RETURN)</button>
+          <button id="btnVictoryMenu" class="btn-secondary">MAIN MENU</button>
         </div>
       </div>
     </div>
@@ -1213,23 +1197,38 @@
           <div>Bubbled Gems: <b id="goBubbled">0</b></div>
         </div>
         <div class="game-over-actions">
-          <button id="btnRetry" class="btn-primary">TRY AGAIN (BELIEVE IN STEVEN!)</button>
-          <button id="btnGameOverMenu" class="btn-secondary">MAIN MENU (ESC / RETURN)</button>
+          <button id="btnRetry" class="btn-primary">RETRY CURRENT STAGE</button>
+          <button id="btnRestartStory1" class="btn-secondary" style="display: none;">RESTART FROM EPISODE 1</button>
+          <button id="btnGameOverMenu" class="btn-secondary">MAIN MENU</button>
         </div>
       </div>
     </div>
 
-    <!-- 7. Quit Confirmation / Farewell Screen -->
-    <div id="quitScreen" class="overlay-screen modal-screen" style="display: none;">
-      <div class="modal-card quit-card" style="text-align: center; max-width: 440px; padding: 24px;">
-        <div class="star-badge" style="font-size: 42px; margin-bottom: 8px;">🌟</div>
-        <h2 style="font-family: var(--su-font-display); color: #ffd700; margin-bottom: 8px;">THANK YOU FOR PLAYING!</h2>
-        <p style="color: #e2e8f0; font-size: 14px; line-height: 1.4; margin-bottom: 20px;">
-          Crystal Gems! is shutting down. You can safely close this window, or return to the main menu below:
-        </p>
-        <div style="display: flex; gap: 10px; justify-content: center;">
-          <button class="btn-primary" id="btnCancelQuit">RETURN TO TITLE (ESC / RETURN)</button>
+    <!-- 7. Quit Confirmation Modal (Triggered by Main Menu QUIT GAME or ESC on Title Screen) -->
+    <div id="quitConfirmModal" class="overlay-screen modal-screen" style="display: none;">
+      <div class="modal-card quit-confirm-card">
+        <div class="modal-header">
+          <h2>EXIT CRYSTAL GEMS?</h2>
+          <button class="btn-close" id="btnCloseQuitConfirm">✕</button>
         </div>
+        <div class="modal-body" style="text-align: center; padding: 18px 22px;">
+          <p class="settings-desc" style="margin: 0 0 18px; font-size: 14px; color: #e2e8f0;">
+            Are you sure you want to quit the game? Your saved progress and high scores are safely stored.
+          </p>
+          <div style="display: flex; gap: 10px; justify-content: center;">
+            <button id="btnQuitStay" class="btn-secondary" style="flex: 1;">STAY</button>
+            <button id="btnQuitConfirm" class="btn-primary btn-danger" style="flex: 1;">QUIT GAME</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 8. Farewell Screen (Fallback if browser restricts window.close()) -->
+    <div id="quitScreen" class="overlay-screen modal-screen" style="display: none;">
+      <div class="modal-card quit-confirm-card" style="text-align: center; padding: 28px 24px;">
+        <h2 style="margin: 0 0 10px;">SEE YOU IN BEACH CITY!</h2>
+        <p class="settings-desc" style="margin: 0 0 18px;">You can now safely close this window or tab.</p>
+        <button id="btnQuitReturn" class="btn-secondary" style="width: 100%;">RETURN TO TITLE</button>
       </div>
     </div>
   </div>

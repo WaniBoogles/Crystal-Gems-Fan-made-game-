@@ -1,11 +1,14 @@
 // Hoisted O(1) projectile classification sets (zero per-frame allocation)
 const PERSISTENT_AOE_TYPES = new Set([
   'purpleGeyser', 'tidalWave', 'moltenShockwave',
-  'seismicShockwave', 'giantGauntletSlam', 'bubbleShockwave',
+  'seismicShockwave', 'giantGauntletSlam', 'bubbleShockwave', 'plungeShockwave',
   'roseShockwave', 'magneticVortex', 'connieShadowSlash',
   'amethystSpinDashHit', 'jasperSpinDashHit', 'flaskRobonoid',
   'fusionRoseSwordWave', 'fusionCyclone', 'fusionPrismCannon',
   'fusionSupernova', 'fusionFlailCataclysm', 'fusionShowstopper',
+  'ultStevenDome', 'ultGarnetRocket', 'ultAmethystCyclone', 'ultPearlSpear',
+  'ultBismuthAnvil', 'ultPeridotScrap', 'ultLapisTsunami', 'ultRoseSanctuary',
+  'ultConnieCrescent', 'ultJasperComet',
   'fusionTsunamiCage', 'fusionPrismRose',
   // All 9 Fusion Hyper/Ultimate waves (persist through crowds on 320ms hitMap)
   'hyperRoseSwordWave', 'hyperYoYoCyclone', 'hyperPrismaticLaser',
@@ -50,7 +53,7 @@ const EPISODE_WAVES = {
       { enemies: ['spire_harpy', 'spire_harpy', 'blade_quartz', 'ice_monster', 'blade_quartz', 'spire_harpy'] },
       { isHugeWave: true, enemies: ['spire_harpy', 'spire_harpy', 'blade_quartz', 'blade_quartz', 'ice_monster', 'ice_monster', 'blade_quartz'] }
     ],
-    boss: 'boss_ice_guardian',
+    boss: 'boss_giant_bird',
     bossName: 'ANCIENT SPIRE GIANT BIRD'
   },
   3: {
@@ -660,7 +663,7 @@ class EnemyManager {
     // --- Freebuff AI profile: combat role, telegraph length, elite & stage scaling ---
     const ranged = ENEMY_RANGED_TYPES.has(type);
     enemy.hasRanged = ranged;
-    // Gem combat typing (drives the Pokémon-style damage chart)
+    // Enemy combat traits (drives status reactions & counterplay indicators)
     enemy.types = (ENEMY_TYPES[type] || ['dark']).slice();
     enemy.vulnMult = 1;
     enemy.vulnTimer = 0;
@@ -678,20 +681,18 @@ class EnemyManager {
     enemy.bossPatternLast = -1;
     enemy.bossDashCooldown = 0;
 
-    // Towering Terrifying Boss Presence & Threat Multiplier
+    // Towering Boss Presence (no hidden stacked 1.5x sponge multiplier!)
     if (isBoss && type !== 'boss_jasper_dummy') {
-      enemy.visualScale = Math.max(1.72, (enemy.visualScale || 1.35) * 1.32);
-      enemy.width = Math.round((enemy.width || 140) * 1.24);
-      enemy.height = Math.round((enemy.height || 140) * 1.24);
-      enemy.hp = Math.round(enemy.hp * 1.50);
-      enemy.maxHp = enemy.hp;
-      enemy.speed = Math.round((enemy.speed || 100) * 1.18);
+      enemy.visualScale = Math.max(1.72, (enemy.visualScale || 1.35) * 1.28);
+      enemy.width = Math.round((enemy.width || 140) * 1.22);
+      enemy.height = Math.round((enemy.height || 140) * 1.22);
+      enemy.speed = Math.round((enemy.speed || 100) * 1.14);
     }
 
     // Elite corrupted gems: rarer, gold-tinged, tougher versions at higher difficulty
     if (!isBoss && this.eliteChance > 0 && Math.random() < this.eliteChance * (1 + (this.wave - 1) * 0.12)) {
       enemy.isElite = true;
-      const eliteMult = this.eliteHpMult || 1.6;
+      const eliteMult = Math.min(1.85, this.eliteHpMult || 1.45);
       enemy.hp = Math.round(enemy.hp * eliteMult);
       enemy.maxHp = Math.round(enemy.maxHp * eliteMult);
       enemy.speed = Math.round(enemy.speed * 1.08);
@@ -699,17 +700,22 @@ class EnemyManager {
       enemy.gemColor = '#fbbf24';
     }
 
-    // Difficulty tier boss durability
+    // Difficulty tier boss durability (capped cleanly against runaway HP sponges)
     if (isBoss && this.bossHpMult && this.bossHpMult !== 1) {
-      enemy.hp = Math.round(enemy.hp * this.bossHpMult);
-      enemy.maxHp = Math.round(enemy.maxHp * this.bossHpMult);
+      const cappedBossMult = Math.min(1.65, this.bossHpMult);
+      enemy.hp = Math.round(enemy.hp * cappedBossMult);
+      enemy.maxHp = Math.round(enemy.maxHp * cappedBossMult);
     }
 
-    // Later episodes creep upward in durability (bosses scale at half rate)
-    const hpScale = isBoss ? Math.min(1.22, this.stageHpScale || 1) : (this.stageHpScale || 1);
+    // Episode & Endless Arcade scaling (Arcade scales progressively past Wave 7!)
+    const arcadeWaveMult = (this.arcadeWaveMult && this.arcadeWaveMult > 1) ? this.arcadeWaveMult : 1;
+    const hpScale = (isBoss ? Math.min(1.22, this.stageHpScale || 1) : (this.stageHpScale || 1)) * arcadeWaveMult;
     if (hpScale !== 1) {
       enemy.hp = Math.round(enemy.hp * hpScale);
       enemy.maxHp = Math.round(enemy.maxHp * hpScale);
+    }
+    if (arcadeWaveMult > 1) {
+      enemy.speed = Math.round(enemy.speed * Math.min(1.38, 1 + (arcadeWaveMult - 1) * 0.25));
     }
 
     enemy.baseSpeed = enemy.speed;
@@ -821,10 +827,11 @@ class EnemyManager {
         }
       }
 
-      // --- GEM COMBAT TYPE STATUSES ----------------------------------------
+      // --- GEM COMBAT STATUSES ---------------------------------------------
       if (e.vulnTimer > 0) { e.vulnTimer -= dt; if (e.vulnTimer <= 0) e.vulnMult = 1; }
       if (e.charmTimer > 0) e.charmTimer -= dt;
-      if (e.dazeTimer > 0) { e.dazeTimer -= dt; e.windup = 0; }
+      if (e.dazeTimer > 0) e.dazeTimer -= dt;
+      if (e.punishTimer > 0) e.punishTimer = Math.max(0, e.punishTimer - dt);
       if (e.stunTimer > 0) {
         e.stunTimer -= dt;
         e.hurtTimer = Math.max(e.hurtTimer, 0.16);
@@ -1131,23 +1138,42 @@ class EnemyManager {
           e.attackTimer = 0;
           e.aiState = 'recover';
           this.executeEnemyAttack(e, targetPlayer, projectiles, audioEngine, particles);
-          if (particles) particles.addSparkle(e.x + e.facing * 24, e.y - 30, e.gemColor || '#ef4444', 10, 4);
+          if (e.isBoss) e.punishTimer = e.phase2 ? 0.55 : 0.78;
+          if (particles) particles.addSparkle(e.x + e.facing * 24, e.y - 30, e.gemColor || '#ef4444', 8, 4);
         }
-      } else if (readyToFire) {
+      } else if (readyToFire && (e.punishTimer || 0) <= 0) {
         const committed = this.enemies.reduce((n, other) => n + (other.windup > 0 ? 1 : 0), 0);
         const hasSlot = e.isBoss || committed < (this.maxAttackers || 2);
         if (hasSlot) {
           e.windup = this.getEnemyTelegraph(e);
           e.windupMax = e.windup;
           e.aiState = 'windup';
-          // Heavy brute enemies gain brief Hyper-Armor during windup charge (broken by Armor Break, [L], Fusion, or 2x weakness)
-          if (e.type === 'cluster' || e.type === 'obsidian' || e.type === 'forge_automaton') {
+          // Color-Coded Telegraph Classification:
+          // 'unblockable' (Crimson !! -> must Dodge/Jump), 'ranged' (Violet ✦), 'parry' (Gold ! -> Parryable/Blockable)
+          const isHeavyBrute = (e.type === 'cluster' || e.type === 'obsidian' || e.type === 'forge_automaton');
+          if (e.isBoss) {
+            e.bossNextUsePattern = (Math.random() < 0.55);
+            if (e.bossNextUsePattern) {
+              const numPats = e.phase2 ? 6 : 5;
+              let pat = Math.floor(Math.random() * numPats);
+              if (pat === e.bossPatternLast) pat = (pat + 1) % numPats;
+              e.bossQueuedPattern = pat;
+              e.telegraphKind = (pat === 1 || pat === 5) ? 'unblockable' : ((pat === 0 || pat === 3 || pat === 4) ? 'ranged' : 'parry');
+            } else {
+              e.telegraphKind = (e.type === 'boss_cluster_titan' || e.type === 'boss_forge_guardian' || e.type === 'boss_topaz_fusion') ? 'unblockable' : (e.type === 'boss_white_diamond' || e.type === 'boss_spitter' ? 'ranged' : 'parry');
+            }
+          } else if (isHeavyBrute) {
+            e.telegraphKind = 'unblockable';
             e.hyperArmorTimer = Math.min(0.55, e.windup + 0.08);
+          } else if (e.hasRanged) {
+            e.telegraphKind = 'ranged';
+          } else {
+            e.telegraphKind = 'parry';
           }
           if (audioEngine) audioEngine.playSfx('windup');
           if (particles) {
-            particles.addDamageText(e.x, e.y - e.height - 26, '!', true, '#ef4444');
-            particles.addHitSpark(e.x, e.y - e.height - 10, '#fde047', 16, 0);
+            const tCol = e.telegraphKind === 'unblockable' ? '#ef4444' : (e.telegraphKind === 'ranged' ? '#c084fc' : '#facc15');
+            particles.addHitSpark(e.x, e.y - e.height - 10, tCol, 14, 0);
           }
         } else {
           // No attack slot: hold fire instead of forming a firing squad
@@ -1155,15 +1181,14 @@ class EnemyManager {
         }
       }
 
-      // Difficulty-scaled evasion: back-hop out of melee pressure
+      // Difficulty-scaled evasion: back-hop out of melee pressure (targets active attacker in 1P & 2P!)
       e.evasionCooldown = Math.max(0, (e.evasionCooldown || 0) - dt);
-      if (!e.isBoss && this.evasionChance > 0 && e.evasionCooldown <= 0 && e.windup <= 0 && e.hurtTimer <= 0 && player.isAttacking) {
-        if (Math.abs(player.x - e.x) < 135 && Math.random() < this.evasionChance) {
+      if (!e.isBoss && this.evasionChance > 0 && e.evasionCooldown <= 0 && e.windup <= 0 && e.hurtTimer <= 0 && targetPlayer && targetPlayer.isAttacking) {
+        if (Math.abs(targetPlayer.x - e.x) < 135 && Math.random() < this.evasionChance) {
           e.evasionCooldown = 2.2;
           e.vx = -e.facing * 300;
           e.vy = -380;
           e.isGrounded = false;
-
         }
       }
 
@@ -1234,49 +1259,225 @@ class EnemyManager {
   }
 
   getEnemyTelegraph(e) {
-    const base = e.isBoss ? 0.46 : (ENEMY_TELEGRAPH_BASE[e.type] ?? 0.50);
-    const phaseScale = e.phase2 ? 0.78 : 1.0;
-    return Math.max(0.20, base * (this.telegraphMult || 1) * phaseScale);
+    const base = e.isBoss ? 0.50 : (ENEMY_TELEGRAPH_BASE[e.type] ?? 0.52);
+    const phaseScale = e.phase2 ? 0.84 : 1.0;
+    // Fair reaction-time floor: never drop below 340ms (mobs) or 380ms (bosses)!
+    return Math.max(e.isBoss ? 0.38 : 0.34, base * (this.telegraphMult || 1) * phaseScale);
   }
 
   executeEnemyAttack(e, player, projectiles, audioEngine, particles) {
     // Trigger dynamic attack lunge & elemental skill VFX on the monster/boss itself
     e.attackVisualMax = e.isBoss ? 0.42 : 0.30;
     e.attackVisualTimer = e.attackVisualMax;
+    const isUnblockable = (e.telegraphKind === 'unblockable');
+    const aimScatter = (e.dazeTimer > 0) ? ((Math.random() - 0.5) * 0.45) : 0;
 
-    if (e.type === 'centipeetle' || e.type === 'acid_centipeetle') {
+    // Clean Single-Pattern Boss Execution: run EITHER rotating authored pattern OR bespoke signature attack — NEVER both!
+    if (e.isBoss && !e.isImmortalDummy && e.bossNextUsePattern) {
+      const pat = (typeof e.bossQueuedPattern === 'number') ? e.bossQueuedPattern : 0;
+      e.bossPatternLast = pat;
+      const bossColor = e.gemColor || '#ef4444';
+      const volleyCount = e.phase2 ? 5 : 3;
+
+      if (pat === 0) {
+        // Multi-angle Barrage Volley (ranged)
+        audioEngine.playSfx('laser');
+        for (let vi = 0; vi < volleyCount; vi++) {
+          const offset = vi - Math.floor(volleyCount / 2);
+          const ang = offset * 0.22 + aimScatter;
+          projectiles.push({
+            x: e.x + e.facing * 45,
+            y: e.y - e.height * 0.55,
+            vx: e.facing * Math.cos(ang) * 395,
+            vy: Math.sin(ang) * 300 - 25,
+            radius: 13,
+            damage: 1,
+            type: 'enemyShard',
+            color: bossColor,
+            life: 1.7
+          });
+        }
+      } else if (pat === 1) {
+        // Meteor Pounce Leap & Jumpable Low Ground Shockwaves (Unblockable Crimson!)
+        audioEngine.playSfx('explosion');
+        e.vy = -520;
+        e.vx = e.facing * 390;
+        e.currentPlatform = null;
+        for (const dir of [-1, 1]) {
+          projectiles.push({
+            x: e.x + dir * 46,
+            y: this.groundY - 22,
+            vx: dir * 370,
+            width: 120,
+            height: 36,
+            damage: 1.25,
+            heavy: true,
+            unblockable: true,
+            type: 'enemyShockwave',
+            color: '#ef4444',
+            life: 0.58
+          });
+        }
+      } else if (pat === 2) {
+        // Dash-Lunge Heavy Cleave (Parryable Gold Melee Arc!)
+        audioEngine.playSfx('whoosh');
+        e.vx = e.facing * 420;
+        projectiles.push({
+          x: e.x + e.facing * 56,
+          y: e.y - e.height * 0.45,
+          vx: 0,
+          vy: 0,
+          width: 96,
+          height: 78,
+          damage: 1.15,
+          heavy: true,
+          followEnemy: e,
+          offsetX: e.facing * 54,
+          offsetY: -e.height * 0.45,
+          type: 'enemyMeleeHit',
+          color: bossColor,
+          life: 0.24
+        });
+        if (particles) particles.addSparkle(e.x + e.facing * 42, e.y - e.height * 0.5, '#facc15', 10, 5);
+      } else if (pat === 3) {
+        // Tracking Corruption Orbs
+        audioEngine.playSfx('laser');
+        const orbCount = e.phase2 ? 3 : 2;
+        for (let oi = 0; oi < orbCount; oi++) {
+          projectiles.push({
+            x: e.x + e.facing * 40,
+            y: e.y - e.height * 0.65 - oi * 22,
+            vx: e.facing * 245,
+            vy: -80 - oi * 30,
+            radius: 14,
+            damage: 1,
+            homing: 80,
+            type: 'enemyLaser',
+            color: '#a855f7',
+            life: 2.1
+          });
+        }
+      } else if (pat === 4) {
+        // Corrupted Radial Shard Nova (360-degree burst)
+        audioEngine.playSfx('laser');
+        const spikes = e.phase2 ? 8 : 6;
+        for (let si = 0; si < spikes; si++) {
+          const ang = (Math.PI * 2 * si) / spikes + aimScatter;
+          projectiles.push({
+            x: e.x,
+            y: e.y - e.height * 0.5,
+            vx: Math.cos(ang) * 295,
+            vy: Math.sin(ang) * 245,
+            radius: 12,
+            damage: 1,
+            type: 'enemyShard',
+            color: '#c084fc',
+            life: 1.35
+          });
+        }
+        if (particles) particles.addShockwaveRing(e.x, e.y - e.height * 0.5, 115, '#c084fc', 3.8);
+      } else {
+        // Phase-2 Telegraphed Sky Corruption Rain (no cheap zero-windup cross-up teleport!)
+        audioEngine.playSfx('explosion');
+        const targetX = player ? player.x : e.x;
+        e.vx = (targetX >= e.x ? 1 : -1) * 280;
+        for (let mi = -1; mi <= 1; mi++) {
+          projectiles.push({
+            x: Math.max(80, Math.min(this.stageWidth - 80, targetX + mi * 125)),
+            y: Math.max(40, this.groundY - 410 - Math.abs(mi) * 55),
+            vx: mi * 20,
+            vy: 300,
+            radius: 15,
+            damage: 1.2,
+            heavy: true,
+            unblockable: true,
+            type: 'enemyShard',
+            color: '#ef4444',
+            life: 1.9
+          });
+        }
+        if (particles) particles.addShockwaveRing(e.x, e.y - e.height * 0.5, 100, '#ef4444', 3.5);
+      }
+      return;
+    }
+
+    if (e.type === 'centipeetle') {
+      // Close-range Acid Bite Melee Lunge (real melee hitbox!)
+      audioEngine.playSfx('hit');
+      e.vx = e.facing * 260;
+      projectiles.push({
+        x: e.x + e.facing * 32,
+        y: e.y - 28,
+        vx: 0,
+        vy: 0,
+        width: 62,
+        height: 52,
+        damage: 1,
+        followEnemy: e,
+        offsetX: e.facing * 32,
+        offsetY: -28,
+        type: 'enemyMeleeHit',
+        color: '#4ade80',
+        life: 0.20
+      });
+      particles.addSparkle(e.x + e.facing * 26, e.y - 28, '#4ade80', 6, 3);
+    } else if (e.type === 'acid_centipeetle') {
       audioEngine.playSfx('laser');
       projectiles.push({
         x: e.x + e.facing * 24,
         y: e.y - 28,
-        vx: e.facing * 330,
-        vy: 0,
+        vx: e.facing * Math.cos(aimScatter) * 330,
+        vy: Math.sin(aimScatter) * 160,
         radius: 9,
         damage: 1,
         type: 'enemyAcid',
         color: '#22c55e',
         life: 1.5
       });
-      particles.addSparkle(e.x + e.facing * 24, e.y - 28, '#4ade80', 8, 3);
+      particles.addSparkle(e.x + e.facing * 24, e.y - 28, '#4ade80', 6, 3);
     } else if (e.type === 'blade_quartz' || e.type === 'carnelian_enforcer') {
-      audioEngine.playSfx('hit');
-      e.vx = e.facing * 260;
+      // Real Melee Weapon Cleave Lunge!
+      audioEngine.playSfx('whoosh');
+      e.vx = e.facing * 310;
+      const col = e.type === 'carnelian_enforcer' ? '#fb923c' : '#f43f5e';
       projectiles.push({
-        x: e.x + e.facing * 30,
-        y: e.y - 30,
-        vx: e.facing * 380,
+        x: e.x + e.facing * 36,
+        y: e.y - 34,
+        vx: 0,
         vy: 0,
-        radius: 12,
+        width: 72,
+        height: 60,
         damage: 1,
-        type: 'enemyShard',
-        color: e.type === 'carnelian_enforcer' ? '#fb923c' : '#f43f5e',
-        life: 1.4
+        followEnemy: e,
+        offsetX: e.facing * 36,
+        offsetY: -34,
+        type: 'enemyMeleeHit',
+        color: col,
+        life: 0.22
       });
-      particles.addSparkle(e.x + e.facing * 30, e.y - 30, e.type === 'carnelian_enforcer' ? '#fb923c' : '#f43f5e', 8, 3);
+      particles.addSparkle(e.x + e.facing * 30, e.y - 30, col, 6, 3);
     } else if (e.type === 'cluster') {
-      audioEngine.playSfx('hit');
-      e.vx = e.facing * 360;
-      particles.addSparkle(e.x + e.facing * 22, e.y - 32, '#c084fc', 10, 4);
+      // Heavy Unblockable Cluster Slam Lunge (fixes unarmed cluster bug on Easy!)
+      audioEngine.playSfx('hammer');
+      e.vx = e.facing * 350;
+      projectiles.push({
+        x: e.x + e.facing * 38,
+        y: e.y - 36,
+        vx: 0,
+        vy: 0,
+        width: 78,
+        height: 68,
+        damage: 1.15,
+        heavy: true,
+        unblockable: isUnblockable,
+        followEnemy: e,
+        offsetX: e.facing * 38,
+        offsetY: -36,
+        type: 'enemyMeleeHit',
+        color: '#ef4444',
+        life: 0.24
+      });
+      particles.addSparkle(e.x + e.facing * 24, e.y - 32, '#ef4444', 8, 4);
     } else if (e.type === 'ice_monster' || e.type === 'snow_monster') {
       audioEngine.playSfx('laser');
       projectiles.push({
@@ -1561,26 +1762,43 @@ class EnemyManager {
       });
     } else if (e.type === 'forge_automaton' || e.type === 'obsidian') {
       audioEngine.playSfx('hammer');
-      e.vx = e.facing * 340;
+      e.vx = e.facing * 320;
       projectiles.push({
-        x: e.x + e.facing * 30,
+        x: e.x + e.facing * 38,
+        y: e.y - 36,
+        vx: 0,
+        vy: 0,
+        width: 78,
+        height: 66,
+        damage: 1.15,
+        heavy: true,
+        unblockable: isUnblockable,
+        followEnemy: e,
+        offsetX: e.facing * 38,
+        offsetY: -36,
+        type: 'enemyMeleeHit',
+        color: '#ef4444',
+        life: 0.24
+      });
+      projectiles.push({
+        x: e.x + e.facing * 34,
         y: this.groundY - 22,
         vx: e.facing * 320,
         width: 85,
-        height: 28,
+        height: 30,
         damage: 1,
         type: 'enemyShockwave',
         color: '#f97316',
         life: 0.55
       });
-      particles.addSparkle(e.x + e.facing * 24, e.y - 20, '#fb923c', 10, 4);
+      particles.addSparkle(e.x + e.facing * 24, e.y - 20, '#fb923c', 8, 4);
     } else if (e.type === 'destabilizer_soldier') {
       audioEngine.playSfx('laser');
       projectiles.push({
         x: e.x + e.facing * 25,
         y: e.y - 30,
-        vx: e.facing * 360,
-        vy: 0,
+        vx: e.facing * Math.cos(aimScatter) * 360,
+        vy: Math.sin(aimScatter) * 140,
         radius: 10,
         damage: 1,
         type: 'enemyLaser',
@@ -1589,116 +1807,8 @@ class EnemyManager {
       });
     }
 
-    // Terrifying Unpredictable Boss Maneuver Selector (6 distinct rotating threats!)
+    // Boss bespoke signature attacks return cleanly here (never double-firing into the rotating pattern selector!)
     if (e.isBoss && !e.isImmortalDummy) {
-      const numPats = e.phase2 ? 6 : 5;
-      let pat = Math.floor(Math.random() * numPats);
-      if (pat === e.bossPatternLast) pat = (pat + 1) % numPats;
-      e.bossPatternLast = pat;
-      const bossColor = e.gemColor || '#ef4444';
-      const volleyCount = e.phase2 ? 5 : 3;
-
-      if (pat === 0) {
-        // Multi-angle Barrage Volley
-        for (let vi = 0; vi < volleyCount; vi++) {
-          const offset = vi - Math.floor(volleyCount / 2);
-          const ang = offset * 0.22;
-          projectiles.push({
-            x: e.x + e.facing * 45,
-            y: e.y - e.height * 0.55,
-            vx: e.facing * Math.cos(ang) * 410,
-            vy: Math.sin(ang) * 320 - 30,
-            radius: 14,
-            damage: 1.15,
-            type: 'enemyShard',
-            color: bossColor,
-            life: 1.7
-          });
-        }
-      } else if (pat === 1) {
-        // Meteor Pounce Leap & Dual Shockwave Slam
-        e.vy = -560;
-        e.vx = e.facing * 430;
-        e.currentPlatform = null;
-        for (const dir of [-1, 1]) {
-          projectiles.push({
-            x: e.x + dir * 42,
-            y: this.groundY - 26,
-            vx: dir * 390,
-            width: 140,
-            height: 36,
-            radius: 32,
-            damage: 1.15,
-            type: 'enemyShockwave',
-            color: bossColor,
-            life: 0.55
-          });
-        }
-      } else if (pat === 2) {
-        // Corruption Blink Ambush toward / across player
-        if (particles) particles.addPoof(e.x, e.y - e.height * 0.5, bossColor);
-        const targetX = player ? player.x : e.x;
-        const stepX = (targetX > e.x ? 1 : -1) * Math.min(200, Math.abs(targetX - e.x) * 0.7 + 85);
-        e.x = Math.max(90, Math.min(this.stageWidth - 90, e.x + stepX));
-        e.vx = e.facing * 370;
-        if (particles) particles.addSparkle(e.x, e.y - e.height * 0.5, '#ef4444', 14, 5);
-      } else if (pat === 3) {
-        // Tracking Corruption Orbs
-        const orbCount = e.phase2 ? 3 : 2;
-        for (let oi = 0; oi < orbCount; oi++) {
-          projectiles.push({
-            x: e.x + e.facing * 40,
-            y: e.y - e.height * 0.65 - oi * 22,
-            vx: e.facing * 260,
-            vy: -90 - oi * 35,
-            radius: 15,
-            damage: 1.1,
-            homing: 95,
-            type: 'enemyLaser',
-            color: '#a855f7',
-            life: 2.2
-          });
-        }
-      } else if (pat === 4) {
-        // Corrupted Radial Shard Nova (360-degree burst)
-        const spikes = e.phase2 ? 8 : 6;
-        for (let si = 0; si < spikes; si++) {
-          const ang = (Math.PI * 2 * si) / spikes;
-          projectiles.push({
-            x: e.x,
-            y: e.y - e.height * 0.5,
-            vx: Math.cos(ang) * 310,
-            vy: Math.sin(ang) * 260,
-            radius: 12,
-            damage: 1.05,
-            type: 'enemyShard',
-            color: '#f43f5e',
-            life: 1.35
-          });
-        }
-        if (particles) particles.addShockwaveRing(e.x, e.y - e.height * 0.5, 130, '#ef4444', 4.5);
-      } else {
-        // Phase-2 Shadow-Feint Cross-Up + Sky Corruption Rain
-        const targetX = player ? player.x : e.x;
-        const flankX = Math.max(100, Math.min(this.stageWidth - 100, targetX + (e.x < targetX ? 140 : -140)));
-        if (particles) particles.addPoof(e.x, e.y - e.height * 0.5, '#7e22ce');
-        e.x = flankX;
-        e.facing = targetX >= e.x ? 1 : -1;
-        for (let mi = -1; mi <= 1; mi++) {
-          projectiles.push({
-            x: Math.max(80, Math.min(this.stageWidth - 80, targetX + mi * 115)),
-            y: Math.max(60, this.groundY - 380 - Math.abs(mi) * 45),
-            vx: mi * 25,
-            vy: 340,
-            radius: 16,
-            damage: 1.2,
-            type: 'enemyShard',
-            color: '#ef4444',
-            life: 1.8
-          });
-        }
-        if (particles) particles.addSparkle(e.x, e.y - e.height * 0.5, '#ef4444', 18, 6);
-      }
       return;
     }
 
@@ -1788,8 +1898,11 @@ class EnemyManager {
       player._spinDashZoomed = false;
     }
 
-    // Melee Attack Check with Elevation Overlap & Strict Facing Direction
-    if (player.isAttacking && (player.attackFrame >= 0.2 || player.actionTimer > 0)) {
+    // Melee Attack Check — Strictly gated on Active Frame window (no Frame-1 hits, no phantom K/L melee!)
+    const meleeActive = (typeof player.isMeleeActive === 'function')
+      ? player.isMeleeActive()
+      : (player.isAttacking && player.attackType === 'J' && player.attackFrame >= 0.45 && player.attackFrame <= 2.35);
+    if (meleeActive) {
       let hitRange = 85;
       if (player.isFusion) hitRange = 165;
       else if (player.activeChar === 'amethyst') hitRange = 120;
@@ -1825,6 +1938,7 @@ class EnemyManager {
           isFinisher: isFinisherHit,
           suppressZoom: !(firstSwingZoom && isFinisherHit),
           armorBreak: !!player.attackArmorBreak,
+          forceStatus: player.attackInflictsScorch ? 'scorched' : null,
           attackerX: player.x,
           attackerFacing: player.facing,
           attackSlot: player.attackType || 'J',
@@ -1832,7 +1946,7 @@ class EnemyManager {
           player
         };
         const hitRes = this.damageEnemy(e, dmg, particles, audioEngine, onPoofed, enemyIndex, player.getMoveType(player.attackType), player.getStabMultiplier(player.attackType), meleeOpts);
-        if (hitRes && (hitRes.blocked || hitRes.hyperArmored)) {
+        if (hitRes && (hitRes.blocked || hitRes.hyperArmored || hitRes.breakout || hitRes.defeated)) {
           return;
         }
         if (typeof player.markHitConfirm === 'function') {
@@ -1928,12 +2042,15 @@ class EnemyManager {
         }
         e.attackTimer = 0;
 
-        // Airborne Juggle State: Striking airborne enemies in mid-air suspends both aloft
+        // Airborne Juggle State: Striking airborne enemies suspends both aloft (capped at 2 refreshes per jump)
         if (!player.isGrounded && !e.isGrounded) {
-          player.vy = Math.min(player.vy, -50);
+          if ((player.airJuggleRefreshes || 0) < 2) {
+            player.vy = Math.min(player.vy, -85);
+            player.airJuggleRefreshes = (player.airJuggleRefreshes || 0) + 1;
+          }
           player.airComboCount = (player.airComboCount || 0) + 1;
-          particles.addHitSpark(e.x, e.y - e.height / 2, '#38bdf8', 22, -Math.PI / 4);
-          particles.addDamageText(e.x, e.y - e.height - 12, `AIR COMBO x${player.airComboCount}!`, true, '#38bdf8');
+          particles.addHitSpark(e.x, e.y - e.height / 2, '#38bdf8', 18, -Math.PI / 4);
+          particles.addCalloutText(e.x, e.y - e.height - 14, `AIR COMBO x${player.airComboCount}!`, '#38bdf8', 1);
         } else if (player.isGrounded) {
           player.airComboCount = 0;
         }
@@ -2180,9 +2297,9 @@ class EnemyManager {
     }
   }
 
-  // Type-status rider applied on every damaging hit.
-  applyTypeStatus(e, moveType, particles) {
-    const status = TYPE_STATUS[moveType];
+  // Readable real-time combat status rider applied on damaging hits
+  applyTypeStatus(e, moveType, particles, forceStatus = null) {
+    const status = forceStatus ? { id: forceStatus } : TYPE_STATUS[moveType];
     if (!status || e.isImmortalDummy) return;
     const already = (id) => {
       if (id === 'soaked') return e.soakTimer > 0;
@@ -2196,35 +2313,40 @@ class EnemyManager {
     const fresh = !already(status.id);
 
     switch (status.id) {
-      case 'soaked':   e.soakTimer = 4.0; break;                                  // Lapis: waterlogged, slowed
-      case 'shocked':  e.stunTimer = Math.max(e.stunTimer || 0, 0.9); e.windup = 0; break; // Garnet/Peridot
-      case 'dazed':    e.dazeTimer = 3.0; e.windup = 0; break;                    // Future Vision scrambles aim
-      case 'charmed':  e.charmTimer = 5.0; break;                                 // Steven: empathy disarms
-      case 'cracked':  e.vulnTimer = 5.0; e.vulnMult = Math.max(e.vulnMult || 1, 1.18); break;
-      case 'shattered':e.vulnTimer = 4.0; e.vulnMult = Math.max(e.vulnMult || 1, 1.25); break;
-      case 'corrupted':e.vulnTimer = 5.0; e.vulnMult = Math.max(e.vulnMult || 1, 1.10); break;
-      case 'scorched': e.scorchTimer = 3.0; break;                                // Bismuth / firebird heat
-      case 'launched': e.launchBoost = 1.35; break;                               // water wings / pegasus
-      case 'stagger':  e.windup = 0; e.aiState = 'staggered'; break;              // quartz fists
+      case 'soaked':   e.soakTimer = 4.0; break;
+      case 'shocked':  e.stunTimer = Math.max(e.stunTimer || 0, 0.75); e.windup = 0; break;
+      case 'dazed':    e.dazeTimer = 3.0; break;
+      case 'charmed':  e.charmTimer = 4.5; break;
+      case 'cracked':  e.vulnTimer = 4.5; e.vulnMult = Math.max(e.vulnMult || 1, 1.16); break;
+      case 'shattered':e.vulnTimer = 4.0; e.vulnMult = Math.max(e.vulnMult || 1, 1.24); break;
+      case 'corrupted':e.vulnTimer = 4.5; e.vulnMult = Math.max(e.vulnMult || 1, 1.12); break;
+      case 'scorched': e.scorchTimer = 3.2; e.shieldCooldown = Math.max(e.shieldCooldown || 0, 2.5); break;
+      case 'launched': e.vy = Math.min(e.vy || 0, -240); e.isGrounded = false; break;
       default: break;
     }
 
-    // Status effect applied silently without cluttering popup text
+    if (fresh && particles && particles.addCalloutText && status.label && (status.id === 'scorched' || status.id === 'soaked' || status.id === 'shocked')) {
+      particles.addCalloutText(e.x, e.y - e.height - 20, status.label, status.color || '#fde047', 1);
+    }
   }
 
   damageEnemy(e, dmg, particles, audioEngine, onPoofed, enemyIndex, attackType = null, stabMult = 1, combatOpts = null) {
     if (e.isPoofed) return { ignored: true };
 
     const moveType = attackType ? String(attackType).toLowerCase() : null;
-    const typeMeta = getTypeMeta(moveType || 'normal');
+    const typeMeta = getTypeMeta(moveType || 'strike');
+    const moveTrait = typeMeta.trait || 'strike';
     const typeMult = typeMultiplier(moveType, e.types);
+    // Clean elemental synergy: Chilled/Soaked + Shock = +25% Conductive Burst!
+    const synergyMult = (e.soakTimer > 0 && (moveType === 'shock' || moveType === 'electr')) ? 1.25 : 1.0;
     const vulnMult = (e.vulnTimer > 0 ? (e.vulnMult || 1) : 1);
     const opts = combatOpts || {};
     const attackerX = (typeof opts.attackerX === 'number') ? opts.attackerX : (this.gameRef && this.gameRef.player ? this.gameRef.player.x : e.x - (e.facing || 1) * 60);
     const hitDirX = (typeof opts.attackerFacing === 'number' && opts.attackerFacing !== 0) ? opts.attackerFacing : (e.x >= attackerX ? 1 : -1);
     const attackSlot = String(opts.attackSlot || '').toUpperCase();
     const isHeavyMove = !!(opts.isHeavy || opts.isFinisher || opts.isFusion || attackSlot === 'K' || attackSlot === 'L');
-    const isShieldBreaker = !!(opts.armorBreak || opts.isFinisher || opts.isFusion || attackSlot === 'K' || attackSlot === 'L');
+    const isShieldBreaker = !!(opts.armorBreak || moveTrait === 'guard_break' || opts.isFinisher || opts.isFusion || attackSlot === 'K' || attackSlot === 'L');
+    const isArmorPiercer = !!(opts.armorBreak || moveTrait === 'armor_pierce' || attackSlot === 'L' || opts.isFusion);
 
     // Critical Chance & Critical Damage roll from active guardian's lore stats
     const fallbackStats = (this.gameRef && this.gameRef.player && typeof this.gameRef.player.getCombatStats === 'function')
@@ -2239,13 +2361,16 @@ class EnemyManager {
     const isCrit = (opts.allowCrit !== false) && (Math.random() < critChance);
     const critMult = isCrit ? critDamage : 1.0;
 
-    let finalDmg = Math.max(1, Math.round(dmg * typeMult * (stabMult || 1) * vulnMult * critMult));
+    let finalDmg = Math.max(1, Math.round(dmg * typeMult * synergyMult * (stabMult || 1) * vulnMult * critMult));
     const impactY = e.y - e.height * 0.5;
+    if (synergyMult > 1 && particles && particles.addCalloutText) {
+      particles.addCalloutText(e.x, e.y - e.height - 28, '⚡ CONDUCTIVE BURST!', '#facc15', 2);
+    }
 
     // --- DEFENSIVE COUNTERPLAY 1: FRONT-GUARD ENERGY SHIELD (Destabilizer Guard & Agate Warden) ---
     const attackerInFront = ((attackerX - e.x) * (e.facing || -1)) > 0;
     if (e.shieldActive && attackerInFront && (e.windup || 0) <= 0 && (e.hurtTimer || 0) <= 0 && (e.stunTimer || 0) <= 0) {
-      e.shieldHp = Math.max(0, (e.shieldHp || 0) - finalDmg);
+      e.shieldHp = Math.max(0, (e.shieldHp || 0) - finalDmg * (isShieldBreaker ? 1.5 : 1.0));
       if (isShieldBreaker || e.shieldHp <= 0) {
         // GUARD SHATTER! Opens enemy to full stun & combo punish!
         e.shieldActive = false;
@@ -2254,12 +2379,13 @@ class EnemyManager {
         e.stunTimer = Math.max(e.stunTimer || 0, 1.15);
         e.hitRecoilX = hitDirX * 14;
         if (particles && particles.addGuardShatterVFX) particles.addGuardShatterVFX(e.x + e.facing * 26, impactY, '#38bdf8');
+        if (particles && particles.addCalloutText) particles.addCalloutText(e.x, e.y - e.height - 22, 'GUARD SHATTER!', '#38bdf8', 2);
         if (audioEngine) audioEngine.playSfx('shieldBreak');
-        if (this.gameRef && this.gameRef.triggerHitstop) this.gameRef.triggerHitstop(0.072, 6.8, hitDirX * 10, -2);
-        if (this.gameRef && this.gameRef.triggerCameraZoom) this.gameRef.triggerCameraZoom(0.068, 0.28, e.x, impactY);
+        if (this.gameRef && this.gameRef.triggerHitstop) this.gameRef.triggerHitstop(0.072, 6.2, hitDirX * 9, -1.8);
+        if (this.gameRef && this.gameRef.triggerCameraZoom) this.gameRef.triggerCameraZoom(0.06, 0.26, e.x, impactY);
         if (this.gameRef && this.gameRef.showCombatBadge) this.gameRef.showCombatBadge('GUARD SHATTER!', '#38bdf8');
       } else {
-        // FRONTAL LIGHT HIT BLOCKED: 25% chip damage, metallic cyan ripple, encourages flanking or heavy break
+        // FRONTAL LIGHT HIT BLOCKED: 25% chip damage, metallic cyan ripple, encourages flanking or Guard Break
         const chipDmg = Math.max(1, Math.round(finalDmg * 0.25));
         e.shieldFlashTimer = 0.18;
         e.hitRecoilX = hitDirX * 4;
@@ -2268,22 +2394,23 @@ class EnemyManager {
           if (particles.addShieldBlockRipple) particles.addShieldBlockRipple(e.x + e.facing * 24, impactY, e.facing, '#38bdf8', 36);
           particles.addDamageText(e.x, e.y - e.height - 10, `${chipDmg}`, false, '#67e8f9');
         }
-        if (audioEngine) audioEngine.playSfx('shieldBlock');
+        if (audioEngine) audioEngine.playSfx('guardBlock');
         if (this.gameRef && this.gameRef.triggerHitstop) this.gameRef.triggerHitstop(0.018, 1.6, hitDirX * 2.5, 0);
         if (this.gameRef && this.gameRef.showCombatBadge) this.gameRef.showCombatBadge('GUARDED — FLANK OR BREAK!', '#67e8f9');
         return { blocked: true, isCrit: false, isHeavy: false };
       }
     }
 
-    // --- DEFENSIVE COUNTERPLAY 2: BRUTE HYPER-ARMOR CHARGE (Cluster, Obsidian, Forge Automaton) ---
+    // --- DEFENSIVE COUNTERPLAY 2: BRUTE HYPER-ARMOR CHARGE (Broken by ARMOR PIERCE / [L] / Fusion!) ---
     let absorbedByHyperArmor = false;
     if ((e.hyperArmorTimer || 0) > 0) {
-      const breaksArmor = !!(opts.armorBreak || attackSlot === 'L' || opts.isFusion || typeMult >= 2);
-      if (breaksArmor) {
+      if (isArmorPiercer) {
         e.hyperArmorTimer = 0;
+        e.windup = 0;
         if (particles && particles.addArmorClangVFX) particles.addArmorClangVFX(e.x, impactY, '#fde047');
+        if (particles && particles.addCalloutText) particles.addCalloutText(e.x, e.y - e.height - 22, 'ARMOR PIERCE!', '#38bdf8', 2);
         if (audioEngine) audioEngine.playSfx('shieldBreak');
-        if (this.gameRef && this.gameRef.showCombatBadge) this.gameRef.showCombatBadge('ARMOR BREAK!', '#fbbf24');
+        if (this.gameRef && this.gameRef.showCombatBadge) this.gameRef.showCombatBadge('ARMOR PIERCE!', '#38bdf8');
       } else {
         absorbedByHyperArmor = true;
         finalDmg = Math.max(1, Math.round(finalDmg * 0.75));
@@ -2292,6 +2419,10 @@ class EnemyManager {
         if (audioEngine) audioEngine.playSfx('armorClang');
         if (this.gameRef && this.gameRef.triggerHitstop) this.gameRef.triggerHitstop(0.022, 2.2, hitDirX * 3, 0);
       }
+    }
+
+    if (opts.forceStatus) {
+      this.applyTypeStatus(e, moveType, particles, opts.forceStatus);
     }
 
     if (this.onComboHit) {
@@ -3104,59 +3235,63 @@ class EnemyManager {
 
     if (e.windup > 0 && e.windupMax > 0) {
       const progress = 1 - (e.windup / e.windupMax);
+      const kind = e.telegraphKind || 'parry';
+      // Color-Coded Telegraphs: Gold ! = Parryable/Blockable, Crimson !! = Unblockable (Dodge/Jump!), Violet ✦ = Ranged
+      const tColor = (kind === 'unblockable') ? '#ef4444' : (kind === 'ranged' ? '#c084fc' : '#facc15');
+      const tSymbol = (kind === 'unblockable') ? '!!' : (kind === 'ranged' ? '✦' : '!');
       ctx.save();
-      ctx.globalAlpha = 0.55 + 0.4 * Math.sin(e.animTime * 20);
-      ctx.strokeStyle = e.phase2 ? '#f97316' : '#ef4444';
-      ctx.lineWidth = 3;
+      ctx.globalAlpha = 0.65 + 0.35 * Math.sin(e.animTime * 22);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      ctx.strokeStyle = tColor;
+      ctx.lineWidth = kind === 'unblockable' ? 3.5 : 2.8;
       ctx.beginPath();
-      ctx.arc(e.x, e.y - e.height - 26, 12 + progress * 5, 0, Math.PI * 2);
+      ctx.arc(e.x, e.y - e.height - 28, 13 + progress * 4, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = e.phase2 ? '#f97316' : '#ef4444';
-      ctx.font = 'bold 18px sans-serif';
+      ctx.fillStyle = tColor;
+      ctx.font = '900 16px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('!', e.x, e.y - e.height - 26);
+      ctx.fillText(tSymbol, e.x, e.y - e.height - 27);
 
-      // Distinct enemy eye-gleam spark indicator
+      // Distinct enemy eye-gleam spark indicator matching telegraph color
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(e.x + e.facing * 14, e.y - e.height * 0.72, 4 + progress * 3, 0, Math.PI * 2);
+      ctx.arc(e.x + e.facing * 14, e.y - e.height * 0.72, 3.5 + progress * 3, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
   }
 
-  // --- CEL-HORROR HELPERS FOR CORRUPTED GEMS & MONSTERS ---
+  // --- CEL-HORROR HELPERS FOR CORRUPTED GEMS & MONSTERS (Decluttered: only renders on danger states!) ---
   drawCorruptedAura(ctx, e) {
     if (e.isImmortalDummy) return;
+    const danger = e.windup > 0 || e.isFrenzied || e.phase2 || e.burstTimer > 0;
+    if (!danger) return;
     const t = e.animTime || 0;
     const h = e.height || 80;
     const w = e.width || 70;
-    const danger = e.windup > 0 || e.isFrenzied || e.phase2 || e.burstTimer > 0;
     ctx.save();
-    // Dark jagged corruption tendril spikes pulsing around enemy silhouette
     const col = e.isFrenzied ? '#ef4444' : (e.gemColor || '#a855f7');
-    ctx.globalAlpha = danger ? 0.24 : 0.12;
+    ctx.globalAlpha = 0.16;
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.arc(0, -h * 0.45, Math.max(w, h) * 0.72, 0, Math.PI * 2);
+    ctx.arc(0, -h * 0.45, Math.max(w, h) * 0.64, 0, Math.PI * 2);
     ctx.fill();
 
-    // Jagged flickering corruption lightning arcs when winding up, frenzied, or bursting
-    if (danger) {
-      ctx.globalAlpha = 0.72 + 0.25 * Math.sin(t * 20);
-      ctx.strokeStyle = e.isFrenzied ? '#fca5a5' : col;
-      ctx.lineWidth = 2;
-      for (let k = 0; k < 4; k++) {
-        const ang = t * 5 + k * (Math.PI / 2);
-        const rx = Math.cos(ang) * (w * 0.45);
-        const ry = -h * 0.48 + Math.sin(ang) * (h * 0.38);
-        ctx.beginPath();
-        ctx.moveTo(rx * 0.7, ry);
-        ctx.lineTo(rx * 1.15, ry - 8);
-        ctx.lineTo(rx * 1.32, ry + 5);
-        ctx.stroke();
-      }
+    // Crisp corruption lightning arcs only while actively dangerous
+    ctx.globalAlpha = 0.65 + 0.25 * Math.sin(t * 20);
+    ctx.strokeStyle = e.isFrenzied ? '#fca5a5' : col;
+    ctx.lineWidth = 1.8;
+    for (let k = 0; k < 3; k++) {
+      const ang = t * 5 + k * ((Math.PI * 2) / 3);
+      const rx = Math.cos(ang) * (w * 0.45);
+      const ry = -h * 0.48 + Math.sin(ang) * (h * 0.38);
+      ctx.beginPath();
+      ctx.moveTo(rx * 0.7, ry);
+      ctx.lineTo(rx * 1.15, ry - 7);
+      ctx.lineTo(rx * 1.3, ry + 4);
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -5487,6 +5622,22 @@ class EnemyManager {
         ctx.rect(-barWidth / 2, yOff, barWidth * pct, barHeight);
       }
       ctx.fill();
+    }
+
+    // Active Elemental Status & Trait indicator dots beside health bar
+    let dotX = barWidth / 2 + 6;
+    const dotY = yOff + barHeight / 2;
+    const dots = [];
+    if (e.scorchTimer > 0) dots.push('#f97316');
+    if (e.soakTimer > 0) dots.push('#38bdf8');
+    if (e.stunTimer > 0) dots.push('#facc15');
+    if (e.vulnTimer > 0) dots.push('#c084fc');
+    for (const dCol of dots) {
+      ctx.fillStyle = dCol;
+      ctx.beginPath();
+      ctx.arc(dotX, dotY, 3, 0, Math.PI * 2);
+      ctx.fill();
+      dotX += 7;
     }
     ctx.restore();
   }
