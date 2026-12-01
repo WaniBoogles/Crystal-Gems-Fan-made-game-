@@ -1344,13 +1344,17 @@ body.mobile-device .touch-controls.active {
   animation: fadeIn 0.25s ease-out;
 }
 
+.modal-screen {
+  z-index: 65;
+}
+
 @keyframes fadeIn {
   from { opacity: 0; transform: scale(0.98); }
   to { opacity: 1; transform: scale(1); }
 }
 
 /* ==========================================================
-   LEFT 4 DEAD 2-STYLE LIVING LOBBY LANDSCAPE SLIDESHOW
+   CINEMATIC LIVING LOBBY LANDSCAPE SLIDESHOW
    ========================================================== */
 #titleScreen {
   position: absolute;
@@ -3441,7 +3445,7 @@ body.mobile-device .touch-controls.active {
 
 
 /* ==========================================================
-   POKÉMON-STYLE GEM TYPE BADGES (CANONICAL COMBAT TYPES)
+   GEM COMBAT TRAIT BADGES (UNIVERSAL COMBAT TRAITS)
    ========================================================== */
 .gem-type-badge {
   display: inline-flex;
@@ -5057,4 +5061,703 @@ body.display-mode-fullscreen #game-container {
   border: none;
   box-shadow: none;
   transition: transform 0.22s ease, border-radius 0.22s ease, box-shadow 0.22s ease;
+}
+
+/* ==========================================================
+   OVERHAUL UI: GUARD GAUGE, TAG/FUSION HUD, BREAKOUT & BOONS
+   ========================================================== */
+:root {
+  --su-font-main: var(--su-font-body, 'Nunito', system-ui, sans-serif);
+}
+
+.hud-guard-bar-bg {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.hud-guard-bar-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #38bdf8, #67e8f9);
+  border-radius: 999px;
+  transition: width 0.06s linear;
+}
+
+.hud-guard-bar-fill.low {
+  background: linear-gradient(90deg, #f59e0b, #fde047);
+}
+
+.hud-guard-bar-fill.broken {
+  background: #ef4444;
+  animation: guardPulse 0.45s ease-in-out infinite alternate;
+}
+
+@keyframes guardPulse {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+
+.btn-tag-hud {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-family: var(--su-font-display);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: #e0f2fe;
+  background: #1d4e6f;
+  border: 2px solid #7dd3fc;
+  box-shadow: 0 2px 0 #0c2336;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-tag-hud.cooldown {
+  opacity: 0.48;
+  background: #23203a;
+  border-color: #5b547e;
+  box-shadow: none;
+}
+
+/* Compact Sync / Ultimate Gauge tucked cleanly inside P1 HUD */
+.hud-fusion-container {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  margin-top: 2px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.hud-fusion-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--su-font-display);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: #fde68a;
+  text-shadow: 0 1px 0 #0d0a1a;
+}
+
+.hud-fusion-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-fusion-icon {
+  font-size: 10px;
+  line-height: 1;
+}
+
+.hud-fusion-pct {
+  color: #fff7e6;
+  flex-shrink: 0;
+}
+
+.hud-fusion-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 3px;
+  background: #0e0b1c;
+  border: 1px solid #493f72;
+  overflow: hidden;
+  box-shadow: none;
+}
+
+.hud-fusion-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: #f472b6;
+  box-shadow: none;
+  transition: width 0.16s ease-out;
+}
+
+.boss-breakout-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+}
+
+.boss-breakout-text {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  color: #fde047;
+  white-space: nowrap;
+}
+
+.boss-breakout-track {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.85);
+  overflow: hidden;
+}
+
+.boss-breakout-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #38bdf8, #f59e0b, #ef4444);
+}
+
+.arcade-boon-section {
+  width: 100%;
+  margin: 10px 0 12px;
+}
+
+.arcade-boon-heading {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: #fde047;
+  margin-bottom: 8px;
+  text-align: center;
+}
+
+.arcade-boon-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.arcade-boon-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.84);
+  border: 1.5px solid rgba(148, 163, 184, 0.35);
+  color: #f8fafc;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.arcade-boon-card:hover {
+  transform: translateY(-2px);
+  border-color: #fde047;
+}
+
+.arcade-boon-card.selected {
+  border-color: #fde047;
+  background: rgba(30, 41, 59, 0.96);
+  box-shadow: 0 0 16px rgba(250, 204, 21, 0.35);
+}
+
+.arcade-boon-icon {
+  font-size: 22px;
+}
+
+.arcade-boon-name {
+  font-size: 12px;
+  font-weight: 900;
+  color: #fde047;
+}
+
+.arcade-boon-desc {
+  font-size: 10px;
+  line-height: 1.3;
+  color: #cbd5e1;
+}
+
+/* ============================================================================
+   STYLIZED 2D CRYSTAL TEMPLE UI PASS
+   Replaces generic dark-navy neon glassmorphism with crisp cel-shaded game frames
+   ============================================================================ */
+.hud-character-panel,
+.hud-center-panel,
+.hud-score-pill,
+.hud-actions-pill,
+.hud-action-bar {
+  background: #17142b;
+  border: 2px solid #4d4378;
+  border-radius: 8px;
+  box-shadow: 0 4px 0 rgba(9, 7, 20, 0.78);
+  backdrop-filter: none;
+}
+
+.hud-character-panel {
+  padding: 7px 11px;
+  gap: 9px;
+}
+
+.hud-avatar-icon {
+  border-radius: 6px;
+  background: #231d3f;
+  border: 2px solid #f7e4bc;
+  box-shadow: 0 2px 0 #0d0a1a;
+}
+
+.hud-character-name {
+  color: #fff7e6;
+  letter-spacing: 0.6px;
+}
+
+.hud-harmony-container {
+  width: 100%;
+  min-width: 176px;
+}
+
+.hud-harmony-label {
+  color: #d6ceef;
+  font-size: 9px;
+  letter-spacing: 0.45px;
+}
+
+.hud-harmony-bar-bg {
+  height: 6px;
+  background: #0e0b1c;
+  border: 1px solid #493f72;
+  border-radius: 3px;
+  box-shadow: none;
+}
+
+.hud-harmony-bar-fill {
+  border-radius: 2px;
+  background: linear-gradient(90deg, #fb7185, #fbbf24);
+}
+
+.hud-guard-bar-bg {
+  height: 5px;
+  background: #0e0b1c;
+  border: 1px solid #3c537a;
+  border-radius: 3px;
+}
+
+.hud-guard-bar-fill {
+  border-radius: 2px;
+  background: #38bdf8;
+}
+
+.hud-btn-row {
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.hud-btn-row .btn-overdrive-hud,
+.hud-btn-row .btn-fuse-hud {
+  border-radius: 6px;
+  padding: 4px 7px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.35px;
+  background: #241f40;
+  border: 2px solid #564b82;
+  color: #e2daf8;
+  box-shadow: 0 2px 0 #0d0a1a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.btn-overdrive-hud.ready {
+  background: #d9386a;
+  border-color: #ffd6e4;
+  color: #ffffff;
+  box-shadow: 0 2px 0 #6b1230;
+  animation: none;
+}
+
+.btn-overdrive-hud.active {
+  background: #b91c48;
+  border-color: #fde047;
+  color: #fef08a;
+  box-shadow: 0 2px 0 #5b0d24;
+}
+
+.btn-fuse-hud.ready {
+  background: #7c3aed;
+  border-color: #fde68a;
+  color: #ffffff;
+  box-shadow: 0 2px 0 #3b137a;
+  animation: none;
+}
+
+.btn-fuse-hud.fused {
+  background: #0284c7;
+  border-color: #bae6fd;
+  color: #ffffff;
+  box-shadow: 0 2px 0 #083d5e;
+}
+
+.hud-center-panel {
+  width: 300px;
+  padding: 6px 12px 7px;
+  gap: 4px;
+}
+
+.hud-stage-badge {
+  color: #fff5db;
+  font-size: 10px;
+  letter-spacing: 0.65px;
+}
+
+.hud-action-bar {
+  padding: 5px 10px 6px;
+  border-radius: 8px;
+}
+
+.hud-action-bar-p1 {
+  border-color: #f472b6;
+  box-shadow: 0 4px 0 rgba(9, 7, 20, 0.78);
+}
+
+.hud-action-bar-p2 {
+  border-color: #a78bfa;
+  box-shadow: 0 4px 0 rgba(9, 7, 20, 0.78);
+}
+
+.action-key-badge {
+  border-radius: 5px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.55);
+}
+
+/* Crisp Cel-Shaded Story Dialogue Card (No pulsing neon glow) */
+.dialogue-box {
+  background: #1a1530;
+  border: 3px solid #f6c4d8;
+  border-radius: 10px;
+  box-shadow: 0 6px 0 rgba(8, 6, 18, 0.82);
+}
+
+.dialogue-box.dialogue-in {
+  animation: none;
+}
+
+.dialogue-portrait-frame {
+  border-radius: 8px;
+  background: #251e42;
+  border: 2px solid #f7d98b;
+  box-shadow: 0 3px 0 #0d0a1a;
+}
+
+.dialogue-nameplate {
+  border-radius: 6px;
+  background: #d9467a;
+  border: 2px solid #ffe4ee;
+  box-shadow: 0 3px 0 #5b1430;
+}
+
+/* Crisp Stylized Modals & Soundtrack Bar */
+.modal-card {
+  background: #17142b;
+  border: 2.5px solid #594e8a;
+  border-radius: 10px;
+  box-shadow: 0 8px 0 rgba(8, 6, 18, 0.85);
+}
+
+.lobby-jukebox-bar {
+  background: rgba(23, 20, 43, 0.92);
+  border: 2px solid #564b82;
+  border-radius: 8px;
+  box-shadow: 0 4px 0 rgba(8, 6, 18, 0.75);
+}
+
+.lobby-select-bgm {
+  background: #221d3d;
+  border: 1.5px solid #7d70b5;
+  border-radius: 5px;
+  box-shadow: none;
+}
+
+.btn-lobby-music {
+  background: #2b244d;
+  border: 1.5px solid #9b8ed6;
+  border-radius: 5px;
+  box-shadow: 0 2px 0 #0d0a1a;
+}
+
+/* Main Menu Quit Link & Quit Confirm Modal */
+.menu-quit-btn {
+  margin-top: 6px;
+  color: #fda4af;
+}
+
+.menu-quit-btn:hover {
+  color: #fff1f2;
+}
+
+.quit-confirm-card {
+  max-width: 420px;
+  width: min(420px, 92vw);
+}
+
+.btn-danger {
+  background: #dc2626 !important;
+  border-color: #fecaca !important;
+  color: #ffffff !important;
+}
+
+/* Character Select 1P Solo Toggle & Duplicate-Partner Lock */
+.solo-partner-bar {
+  display: flex;
+  justify-content: center;
+  margin: 0 0 8px;
+}
+
+.btn-solo-partner {
+  width: 100%;
+  padding: 7px 12px;
+  border-radius: 6px;
+  background: #231e3f;
+  border: 2px solid #6b5fa3;
+  color: #e9e3ff;
+  font-family: var(--su-font-display);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #0d0a1a;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-solo-partner:hover {
+  background: #2e2752;
+  border-color: #fde68a;
+}
+
+.btn-solo-partner.active {
+  background: #3b2a66;
+  border-color: #fde047;
+  color: #fef08a;
+}
+
+.char-grid-item.partner-locked {
+  opacity: 0.34;
+  filter: grayscale(0.85);
+  cursor: not-allowed;
+  position: relative;
+}
+
+.char-grid-item.partner-locked::after {
+  content: 'MAIN';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  font-size: 8px;
+  font-weight: 900;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: #17142b;
+  color: #fde047;
+  border: 1px solid #fde047;
+}
+
+/* ============================================================================
+   UNIFIED CLEAN TYPOGRAPHY, ORGANIZED ACTION BAR & COMBAT GUIDE
+   ============================================================================ */
+body,
+button,
+input,
+select,
+.modal-card,
+.hud-overlay,
+.hud-action-bar {
+  font-family: var(--su-font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+.hud-character-name {
+  font-family: var(--su-font-body);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.65px;
+  text-transform: uppercase;
+  color: #f8fafc;
+}
+
+.action-bar-name {
+  font-family: var(--su-font-body);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.75px;
+  text-transform: uppercase;
+  color: #f8fafc;
+}
+
+.action-slot {
+  padding: 4px 8px;
+  gap: 7px;
+  border-radius: 6px;
+}
+
+.action-info {
+  gap: 2px;
+}
+
+.action-name {
+  font-family: var(--su-font-body);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.35px;
+  text-transform: uppercase;
+  color: #f8fafc;
+  line-height: 1.15;
+}
+
+.action-type {
+  font-family: var(--su-font-body);
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.65px;
+  text-transform: uppercase;
+}
+
+.arcade-boon-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  background: #231e3f;
+  border: 1.5px solid #564b82;
+  margin-bottom: 2px;
+}
+
+.arcade-boon-name {
+  font-family: var(--su-font-body);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.45px;
+  text-transform: uppercase;
+  color: #fde68a;
+}
+
+.arcade-boon-desc {
+  font-family: var(--su-font-body);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: #cbd5e1;
+}
+
+/* Organized Combat Guide & Controls Grid */
+.guide-grid-clean {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.guide-card {
+  background: #1f1b38;
+  border: 1.5px solid #493f72;
+  border-radius: 8px;
+  padding: 11px 13px;
+  text-align: left;
+}
+
+.guide-card-cyan {
+  border-color: #38bdf8;
+  background: #18233a;
+}
+
+.guide-card-pink {
+  border-color: #f472b6;
+  background: #281938;
+}
+
+.guide-card-title {
+  font-family: var(--su-font-body);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.75px;
+  text-transform: uppercase;
+  color: #fde68a;
+  margin-bottom: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.guide-card-cyan .guide-card-title { color: #7dd3fc; }
+.guide-card-pink .guide-card-title { color: #fbcfe8; }
+
+.guide-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.guide-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: #e2e8f0;
+}
+
+.guide-list li span {
+  flex: 1;
+  min-width: 0;
+}
+
+.guide-list kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #120f24;
+  border: 1.5px solid #6b5fa3;
+  box-shadow: 0 2px 0 #090714;
+  color: #fff7e6;
+  font-family: var(--su-font-body);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  flex-shrink: 0;
+}
+
+.guide-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.guide-tag.tag-gold { background: rgba(250, 204, 21, 0.18); color: #fde047; border: 1px solid #eab308; }
+.guide-tag.tag-red { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid #ef4444; }
+.guide-tag.tag-cyan { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid #38bdf8; }
+.guide-tag.tag-violet { background: rgba(192, 132, 252, 0.18); color: #e9d5ff; border: 1px solid #a855f7; }
+.guide-tag.tag-pink { background: rgba(244, 114, 182, 0.18); color: #fbcfe8; border: 1px solid #ec4899; }
+
+@media (max-width: 720px) {
+  .guide-grid-clean {
+    grid-template-columns: 1fr;
+  }
 }

@@ -186,7 +186,7 @@ class GemAudioEngine {
     this.sfxBuffers = this.sfxBuffers || {};
 
     for (const [key, b64] of Object.entries(AUTHENTIC_SFX)) {
-      if (!b64 || key === 'jump' || key === 'coin') continue;
+      if (!b64 || key === 'jump' || key === 'coin' || key === 'land') continue;
       try {
         const bin = (typeof atob === 'function') ? atob(b64) : null;
         if (!bin) continue;
@@ -1046,6 +1046,79 @@ class GemAudioEngine {
           sRetGain.connect(this.getSfxDestination());
           sRetOsc.start(t);
           sRetOsc.stop(t + 0.16);
+          break;
+
+        case 'shieldBreak':
+          // Dramatic glass-crystal guard crush shatter
+          this._playSubDrop(t, 165, 36, 0.24, 0.44, 'sawtooth');
+          this._playNoiseBurst(t, 0.16, 2200, 1.4, 0.30, 'bandpass');
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(880, t);
+          osc.frequency.exponentialRampToValueAtTime(140, t + 0.22);
+          gain.gain.setValueAtTime(0.18, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+          osc.start(t);
+          osc.stop(t + 0.25);
+          break;
+
+        case 'guardBlock':
+          // Crisp crystalline shield deflection clack
+          this._playSubDrop(t, 190, 78, 0.08, 0.22, 'triangle');
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(520, t);
+          osc.frequency.exponentialRampToValueAtTime(760, t + 0.06);
+          gain.gain.setValueAtTime(0.13, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
+          osc.start(t);
+          osc.stop(t + 0.09);
+          break;
+
+        case 'armorClang':
+          // Heavy metallic super-armor soak thud
+          this._playSubDrop(t, 145, 52, 0.13, 0.34, 'triangle');
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(420, t);
+          osc.frequency.exponentialRampToValueAtTime(240, t + 0.10);
+          gain.gain.setValueAtTime(0.11, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+          osc.start(t);
+          osc.stop(t + 0.12);
+          break;
+
+        case 'techRoll':
+          // Agile crisp recovery whoosh + chime
+          this._playNoiseBurst(t, 0.09, 1300, 1.3, 0.16, 'bandpass');
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(460, t);
+          osc.frequency.exponentialRampToValueAtTime(720, t + 0.08);
+          gain.gain.setValueAtTime(0.12, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+          osc.start(t);
+          osc.stop(t + 0.095);
+          break;
+
+        case 'tagSwap':
+          // Sparkling warp-in harmonic chime for 1P Tag-Team swap
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(523.25, t);
+          osc.frequency.exponentialRampToValueAtTime(783.99, t + 0.07);
+          osc.frequency.exponentialRampToValueAtTime(1046.5, t + 0.16);
+          gain.gain.setValueAtTime(0.16, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.20);
+          osc.start(t);
+          osc.stop(t + 0.21);
+          break;
+
+        case 'boonPick':
+          // Warm uplifting gem blessing chord
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(440, t);
+          osc.frequency.exponentialRampToValueAtTime(659.25, t + 0.08);
+          osc.frequency.exponentialRampToValueAtTime(880, t + 0.18);
+          gain.gain.setValueAtTime(0.16, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+          osc.start(t);
+          osc.stop(t + 0.25);
           break;
       }
     } catch (e) {

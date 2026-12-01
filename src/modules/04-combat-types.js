@@ -1,136 +1,186 @@
+// Universal Combat Traits & Elemental Riders (replaces complex matchup charts with clear real-time tactics)
 const TYPE_META = {
-  normal:  { label: 'NORMAL',  color: '#a8a878', icon: '⭐' },
-  fight:   { label: 'FIGHT',   color: '#c03028', icon: '🥊' },
-  flying:  { label: 'FLYING',  color: '#a890f0', icon: '🪶' },
-  psychic: { label: 'PSYCHIC', color: '#f85888', icon: '🔮' },
-  fairy:   { label: 'FAIRY',   color: '#ee99ac', icon: '💗' },
-  steel:   { label: 'STEEL',   color: '#9fa8c7', icon: '⚙️' },
-  electr:  { label: 'ELECTR',  color: '#d9a800', icon: '⚡' },
-  water:   { label: 'WATER',   color: '#6890f0', icon: '💧' },
-  fire:    { label: 'FIRE',    color: '#e8762c', icon: '🔥' },
-  dark:    { label: 'DARK',    color: '#7c6250', icon: '🌑' },
-  dragon:  { label: 'DRAGON',  color: '#7038f8', icon: '🐉' }
+  strike:  { label: 'STRIKE',  color: '#e2e8f0', icon: '✦', trait: 'strike' },
+  break:   { label: 'BREAK',   color: '#f59e0b', icon: '💥', trait: 'guard_break' },
+  pierce:  { label: 'PIERCE',  color: '#94a3b8', icon: '⚔️', trait: 'armor_pierce' },
+  burn:    { label: 'BURN',    color: '#f97316', icon: '🔥', trait: 'elemental', status: 'scorched' },
+  chill:   { label: 'CHILL',   color: '#38bdf8', icon: '❄️', trait: 'elemental', status: 'soaked' },
+  shock:   { label: 'SHOCK',   color: '#facc15', icon: '⚡', trait: 'elemental', status: 'shocked' },
+  launch:  { label: 'LAUNCH',  color: '#c084fc', icon: '🌪️', trait: 'elemental', status: 'launched' },
+  restore: { label: 'SANCTUARY', color: '#f472b6', icon: '💗', trait: 'support', status: 'charmed' },
+  // Legacy aliases mapped cleanly onto the streamlined combat traits so older callers never break
+  normal:  { label: 'STRIKE',  color: '#e2e8f0', icon: '✦', trait: 'strike' },
+  fight:   { label: 'BREAK',   color: '#f59e0b', icon: '💥', trait: 'guard_break' },
+  steel:   { label: 'PIERCE',  color: '#94a3b8', icon: '⚔️', trait: 'armor_pierce' },
+  fire:    { label: 'BURN',    color: '#f97316', icon: '🔥', trait: 'elemental', status: 'scorched' },
+  water:   { label: 'CHILL',   color: '#38bdf8', icon: '❄️', trait: 'elemental', status: 'soaked' },
+  electr:  { label: 'SHOCK',   color: '#facc15', icon: '⚡', trait: 'elemental', status: 'shocked' },
+  flying:  { label: 'LAUNCH',  color: '#c084fc', icon: '🌪️', trait: 'elemental', status: 'launched' },
+  psychic: { label: 'PIERCE',  color: '#e879f9', icon: '🔮', trait: 'armor_pierce', status: 'dazed' },
+  fairy:   { label: 'SANCTUARY', color: '#f472b6', icon: '💗', trait: 'support', status: 'charmed' },
+  dark:    { label: 'BREAK',   color: '#a855f7', icon: '💥', trait: 'guard_break', status: 'cracked' },
+  dragon:  { label: 'PIERCE',  color: '#fb923c', icon: '⚔️', trait: 'armor_pierce', status: 'shattered' }
 };
 
-// attacker -> { defender: multiplier }. Anything unspecified is 1x.
-const TYPE_CHART = {
-  normal:  { steel: 0.5 },
-  fight:   { normal: 2, steel: 2, dark: 2, flying: 0.5, psychic: 0.5, fairy: 0.5 },
-  flying:  { fight: 2, steel: 0.5, electr: 0.5 },
-  psychic: { fight: 2, steel: 0.5, psychic: 0.5, dark: 0 },
-  fairy:   { fight: 2, dragon: 2, dark: 2, steel: 0.5 },
-  steel:   { fairy: 2, steel: 0.5, water: 0.5, electr: 0.5, fire: 0.5 },
-  electr:  { water: 2, flying: 2, dragon: 0.5, electr: 0.5 },
-  water:   { fire: 2, water: 0.5, dragon: 0.5 },
-  fire:    { steel: 2, water: 0.5, fire: 0.5, dragon: 0.5 },
-  dark:    { psychic: 2, fight: 0.5, dark: 0.5, fairy: 0.5 },
-  dragon:  { dragon: 2, fairy: 0, steel: 0.5 }
+// Streamlined 3-Trait Combat System:
+// 1) guard_break  -> shatters enemy front shields & drains player Guard Gauge faster
+// 2) armor_pierce -> breaks enemy/boss Hyper Armor cleanly
+// 3) elemental    -> applies readable status riders (Burn, Chill, Shock, Launch)
+const COMBAT_TRAITS = {
+  guard_break:  { label: 'GUARD BREAK',  color: '#f59e0b', desc: 'Shatters front shields and drains Guard Gauge 1.5x faster.' },
+  armor_pierce: { label: 'ARMOR PIERCE', color: '#38bdf8', desc: 'Breaks enemy Hyper Armor and exposes bosses to punish combos.' },
+  elemental:    { label: 'ELEMENTAL',    color: '#c084fc', desc: 'Inflicts Burn (DoT), Chill (Slow), Shock (Stun/Amplify), or Launch.' },
+  support:      { label: 'SANCTUARY',    color: '#f472b6', desc: 'Protects allies, softens enemy aggression, or restores Hearts.' },
+  strike:       { label: 'PRECISION',    color: '#e2e8f0', desc: 'Fast frame startup and crisp combo-extension links.' }
 };
 
-// Canon-flavoured rider effects, one per damage type.
+// No hidden rock-paper-scissors immunity/resistance walls: every hero deals reliable full damage.
+const TYPE_CHART = {};
+
+// Readable real-time combat status riders
 const TYPE_STATUS = {
-  fight:   { id: 'stagger',  label: 'STAGGERED',   color: '#c03028' },
-  psychic: { id: 'dazed',    label: 'DAZED',       color: '#f85888' },
-  fairy:   { id: 'charmed',  label: 'CHARMED',     color: '#ee99ac' },
-  steel:   { id: 'cracked',  label: 'ARMOR CRACK', color: '#9fa8c7' },
-  electr:  { id: 'shocked',  label: 'OVERLOADED',  color: '#f8d030' },
-  water:   { id: 'soaked',   label: 'SOAKED',      color: '#6890f0' },
-  fire:    { id: 'scorched', label: 'SCORCHED',    color: '#f08030' },
-  dark:    { id: 'corrupted',label: 'CORRUPTED',   color: '#7c6250' },
-  dragon:  { id: 'shattered',label: 'SHATTERED',   color: '#7038f8' },
-  flying:  { id: 'launched', label: 'LAUNCHED',    color: '#a890f0' },
-  normal:  { id: 'focused',  label: 'FOCUSED',     color: '#a8a878' }
+  break:   { id: 'cracked',   label: 'GUARD BREAK',  color: '#f59e0b' },
+  pierce:  { id: 'shattered', label: 'ARMOR PIERCE', color: '#38bdf8' },
+  burn:    { id: 'scorched',  label: 'BURNED',       color: '#f97316' },
+  chill:   { id: 'soaked',    label: 'CHILLED',      color: '#38bdf8' },
+  shock:   { id: 'shocked',   label: 'SHOCKED',      color: '#facc15' },
+  launch:  { id: 'launched',  label: 'LAUNCHED',     color: '#c084fc' },
+  restore: { id: 'charmed',   label: 'SOOTHED',      color: '#f472b6' },
+  strike:  { id: 'focused',   label: 'PRECISION',    color: '#e2e8f0' },
+  // Legacy key mappings
+  fight:   { id: 'cracked',   label: 'GUARD BREAK',  color: '#f59e0b' },
+  psychic: { id: 'dazed',     label: 'DAZED',        color: '#e879f9' },
+  fairy:   { id: 'charmed',   label: 'SOOTHED',      color: '#f472b6' },
+  steel:   { id: 'cracked',   label: 'ARMOR PIERCE', color: '#94a3b8' },
+  electr:  { id: 'shocked',   label: 'SHOCKED',      color: '#facc15' },
+  water:   { id: 'soaked',    label: 'CHILLED',      color: '#38bdf8' },
+  fire:    { id: 'scorched',  label: 'BURNED',       color: '#f97316' },
+  dark:    { id: 'cracked',   label: 'GUARD BREAK',  color: '#a855f7' },
+  dragon:  { id: 'shattered', label: 'ARMOR PIERCE', color: '#fb923c' },
+  flying:  { id: 'launched',  label: 'LAUNCHED',     color: '#c084fc' },
+  normal:  { id: 'focused',   label: 'PRECISION',    color: '#e2e8f0' }
 };
 
-// Which element each of a hero's three moves actually channels.
+// Which combat trait/element each of a hero's three moves channels.
 // J = primary weapon/combo, K = special, L = signature skill.
 const HERO_MOVE_TYPES = {
-  steven:   { j: 'fairy',   k: 'fairy',   l: 'psychic' }, // Rose's shield + empathic healing
-  garnet:   { j: 'fight',   k: 'fight',   l: 'electr'  }, // gauntlets + electrokinesis
-  amethyst: { j: 'fight',   k: 'fight',   l: 'dark'    }, // whips + Violet geysers
-  pearl:    { j: 'fight',   k: 'steel',   l: 'psychic' }, // spear thrust + Holo-Pearl
-  bismuth:  { j: 'steel',   k: 'steel',   l: 'fire'    }, // forge hammer + magma
-  peridot:  { j: 'steel',   k: 'electr',  l: 'steel'   }, // ferrokinesis + robonoid
-  lapis:    { j: 'water',   k: 'water',   l: 'flying'  }, // hydrokinesis + water wings
-  rose:     { j: 'fight',   k: 'fairy',   l: 'fairy'   }, // sword + bubble/healing tears
-  connie:   { j: 'normal',  k: 'fight',   l: 'normal'  }, // Rose's sword fencing
-  jasper:   { j: 'fight',   k: 'dragon',  l: 'fight'   }  // crash helmet + quartz fury
+  steven:   { j: 'break',   k: 'break',   l: 'restore' }, // Rose's shield + empathic sanctuary
+  garnet:   { j: 'break',   k: 'pierce',  l: 'shock'   }, // gauntlets + electrokinesis
+  amethyst: { j: 'strike',  k: 'break',   l: 'launch'  }, // whips + spin rush + geyser launch
+  pearl:    { j: 'strike',  k: 'pierce',  l: 'launch'  }, // precision spear + piercing beam + Holo-Pearl
+  bismuth:  { j: 'pierce',  k: 'break',   l: 'burn'    }, // forge hammer + anvil smash + magma burn
+  peridot:  { j: 'pierce',  k: 'shock',   l: 'pierce'  }, // ferrokinesis + electric scrap + robonoid
+  lapis:    { j: 'chill',   k: 'chill',   l: 'launch'  }, // hydrokinesis + water wings launch
+  rose:     { j: 'break',   k: 'restore', l: 'restore' }, // broadsword/shield + healing sanctuary
+  connie:   { j: 'strike',  k: 'pierce',  l: 'strike'  }, // lightning swordsmanship
+  jasper:   { j: 'break',   k: 'pierce',  l: 'break'   }  // crash helmet + quartz juggernaut
 };
 
 const FUSION_MOVE_TYPES = {
-  stevonnie:      { j: 'fight', k: 'fairy',   l: 'fairy'   },
-  smoky:          { j: 'fight', k: 'fairy',   l: 'dark'    },
-  rainbow2:       { j: 'fairy', k: 'psychic', l: 'psychic' },
-  sunstone:       { j: 'fight', k: 'fairy',   l: 'fire'    },
-  sugilite:       { j: 'fight', k: 'fight',   l: 'electr'  },
-  sardonyx:       { j: 'fight', k: 'steel',   l: 'psychic' },
-  opal:           { j: 'fight', k: 'psychic', l: 'fairy'   },
-  malachite:      { j: 'water', k: 'water',   l: 'dragon'  },
-  rainbowClassic: { j: 'fairy', k: 'fairy',   l: 'psychic' }
+  stevonnie:      { j: 'break',   k: 'restore', l: 'pierce'  },
+  smoky:          { j: 'launch',  k: 'break',   l: 'launch'  },
+  rainbow2:       { j: 'strike',  k: 'launch',  l: 'restore' },
+  sunstone:       { j: 'break',   k: 'restore', l: 'burn'    },
+  sugilite:       { j: 'break',   k: 'pierce',  l: 'shock'   },
+  sardonyx:       { j: 'break',   k: 'pierce',  l: 'shock'   },
+  opal:           { j: 'pierce',  k: 'pierce',  l: 'launch'  },
+  malachite:      { j: 'chill',   k: 'chill',   l: 'pierce'  },
+  rainbowClassic: { j: 'strike',  k: 'restore', l: 'restore' }
 };
 
-// Projectiles are tagged with the element of the move that spawned them.
+// Projectiles tagged with their combat trait/element
 const PROJECTILE_TYPE_ELEMENTS = {
-  stevenShield: 'fairy', roseShield: 'fairy', roseShockwave: 'fairy',
-  garnetGauntlet: 'fight', giantGauntletSlam: 'fight', seismicShockwave: 'fight',
-  amethystSpinDashHit: 'fight', purpleGeyser: 'dark', magneticVortex: 'steel',
-  pearlLaser: 'steel', holoPearl: 'psychic', bismuthAnvil: 'steel', moltenShockwave: 'fire',
-  tidalWave: 'water', hydroFist: 'water', connieSwordBeam: 'fight', connieShadowSlash: 'normal',
-  jasperCrashHelmet: 'dragon', jasperSpinDashHit: 'fight',
-  comboRosePulse: 'fairy', comboGauntletQuake: 'fight', comboWhipCyclone: 'dark',
-  comboSpearFlurry: 'steel', comboAnvilEcho: 'steel', comboMagneticBurst: 'steel',
-  comboTidalLash: 'water', comboRoseThorn: 'fairy', comboCrescentSlash: 'fight',
-  comboSeismicSlam: 'fight', flaskRobonoid: 'steel',
-  fusionOpalArrow: 'psychic', fusionCelestialRain: 'fairy',
-  comboSwordStarWave: 'fairy', comboYoYoStar: 'fight', comboPrismBeam: 'psychic',
-  comboSolarWave: 'fire', comboFlailQuake: 'fight', comboShowtimeWave: 'psychic',
-  comboGlacialClaw: 'water', comboRainbowVeil: 'fairy'
+  stevenShield: 'break', roseShield: 'restore', roseShockwave: 'restore',
+  garnetGauntlet: 'pierce', giantGauntletSlam: 'break', seismicShockwave: 'shock',
+  amethystSpinDashHit: 'break', purpleGeyser: 'launch', magneticVortex: 'pierce',
+  pearlLaser: 'pierce', holoPearl: 'launch', bismuthAnvil: 'break', moltenShockwave: 'burn',
+  tidalWave: 'chill', hydroFist: 'chill', connieSwordBeam: 'pierce', connieShadowSlash: 'strike',
+  jasperCrashHelmet: 'pierce', jasperSpinDashHit: 'break',
+  metalGirder: 'pierce', scrapGear: 'shock', trashLid: 'shock',
+  plungeShockwave: 'break',
+  comboRosePulse: 'restore', comboGauntletQuake: 'break', comboWhipCyclone: 'launch',
+  comboSpearFlurry: 'pierce', comboAnvilEcho: 'burn', comboMagneticBurst: 'shock',
+  comboTidalLash: 'chill', comboRoseThorn: 'restore', comboCrescentSlash: 'pierce',
+  comboSeismicSlam: 'pierce', flaskRobonoid: 'pierce',
+  fusionOpalArrow: 'pierce', fusionCelestialRain: 'launch',
+  fusionStevonnieShield: 'restore', fusionSmokyYoYo: 'launch', fusionRainbowBeam: 'launch',
+  fusionSunstoneBeam: 'burn', fusionSugiliteFlail: 'pierce', fusionSardonyxHammer: 'pierce',
+  fusionMalachiteIce: 'chill', fusionRainbowClassicWave: 'restore',
+  comboSwordStarWave: 'pierce', comboYoYoStar: 'launch', comboPrismBeam: 'launch',
+  comboSolarWave: 'burn', comboFlailQuake: 'pierce', comboShowtimeWave: 'shock',
+  comboGlacialClaw: 'chill', comboRainbowVeil: 'restore'
 };
 
-// Enemy defensive typings (corrupted gems skew DARK; forged/robotic units skew STEEL).
+// Enemy combat archetypes (used for readable role tags & status display)
 const ENEMY_TYPES = {
-  centipeetle: ['dark'], acid_centipeetle: ['dark'], winged_centipeetle: ['dark', 'flying'],
-  blade_quartz: ['fight'], cluster: ['dark'], ice_monster: ['water'], snow_monster: ['water'],
-  ice_gargoyle: ['water', 'flying'], spire_harpy: ['flying', 'dark'],
-  volcanic_firebird: ['fire', 'flying'], forge_automaton: ['steel'],
-  destabilizer_soldier: ['steel'], robonoid_scout: ['steel', 'electr'],
-  carnelian_enforcer: ['fight'], obsidian: ['dark'],
-  boss_spitter: ['dark'], boss_centipeetle: ['dark'], boss_ice_guardian: ['water', 'flying'],
-  boss_cluster_titan: ['dark'], boss_cluster_core: ['dark', 'steel'],
-  boss_forge_guardian: ['steel', 'fire'], boss_jasper: ['fight', 'dragon'],
-  boss_quartz_beast: ['fight'], boss_agate_warden: ['psychic', 'fight'],
-  boss_topaz_fusion: ['fight', 'steel'], boss_robonoid_titan: ['steel', 'electr'],
-  boss_white_diamond: ['psychic', 'fairy'], boss_giant_bird: ['flying', 'dark'],
-  boss_jasper_dummy: ['fight']
+  centipeetle: ['strike'], acid_centipeetle: ['burn'], winged_centipeetle: ['launch'],
+  blade_quartz: ['break'], cluster: ['break'], ice_monster: ['chill'], snow_monster: ['chill'],
+  ice_gargoyle: ['chill', 'launch'], spire_harpy: ['launch'],
+  volcanic_firebird: ['burn', 'launch'], forge_automaton: ['pierce'],
+  destabilizer_soldier: ['shock'], robonoid_scout: ['shock'],
+  carnelian_enforcer: ['break'], obsidian: ['pierce'],
+  boss_spitter: ['burn'], boss_centipeetle: ['break'], boss_ice_guardian: ['chill', 'launch'],
+  boss_cluster_titan: ['break'], boss_cluster_core: ['pierce'],
+  boss_forge_guardian: ['pierce', 'burn'], boss_jasper: ['break', 'pierce'],
+  boss_quartz_beast: ['break'], boss_agate_warden: ['shock', 'break'],
+  boss_topaz_fusion: ['break', 'pierce'], boss_robonoid_titan: ['shock', 'pierce'],
+  boss_white_diamond: ['pierce', 'shock'], boss_giant_bird: ['launch'],
+  boss_jasper_dummy: ['strike']
 };
 
 function getTypeMeta(type) {
-  return TYPE_META[(type || '').toLowerCase()] || TYPE_META.normal;
+  return TYPE_META[(type || '').toLowerCase()] || TYPE_META.strike;
 }
 
+function getMoveTrait(type) {
+  return getTypeMeta(type).trait || 'strike';
+}
+
+function isGuardBreakMove(type) {
+  return getMoveTrait(type) === 'guard_break';
+}
+
+function isArmorPierceMove(type) {
+  return getMoveTrait(type) === 'armor_pierce';
+}
+
+// Flat 1.0x base multiplier: damage is driven by spacing, combos, traits, statuses, and crits rather than hidden type walls.
 function typeMultiplier(attackType, defenderTypes) {
   if (!attackType || !defenderTypes || !defenderTypes.length) return 1;
-  const row = TYPE_CHART[String(attackType).toLowerCase()] || {};
-  let mult = 1;
-  for (const def of defenderTypes) {
-    const key = String(def).toLowerCase();
-    mult *= (row[key] !== undefined ? row[key] : 1);
-  }
-  return mult;
+  return 1;
 }
 
 function typeEffectLabel(mult) {
-  if (mult <= 0) return { text: 'IMMUNE!', color: '#94a3b8' };
-  if (mult >= 2) return { text: 'SUPER EFFECTIVE!', color: '#facc15' };
-  if (mult <= 0.5) return { text: 'RESISTED…', color: '#94a3b8' };
+  if (mult >= 1.5) return { text: 'CRITICAL BREAK!', color: '#facc15' };
   return null;
+}
+
+// Explicit Startup -> Active -> Recovery frame timing (in seconds) per attack cadence & directional variant
+function getMoveFrameData(baseCadence = 0.20, variant = 'neutral', isFinisher = false) {
+  const c = Math.max(0.11, baseCadence || 0.20);
+  if (variant === 'up') {
+    return { startup: 0.085, active: 0.115, recovery: 0.145, total: 0.345 };
+  }
+  if (variant === 'down') {
+    return { startup: 0.070, active: 0.110, recovery: 0.130, total: 0.310 };
+  }
+  if (variant === 'air') {
+    return { startup: 0.055, active: 0.115, recovery: 0.105, total: 0.275 };
+  }
+  if (variant === 'plunge') {
+    return { startup: 0.065, active: 0.380, recovery: 0.150, total: 0.595 };
+  }
+  const startup = Math.max(0.045, Math.min(0.135, c * (isFinisher ? 0.34 : 0.28)));
+  const active = Math.max(0.085, Math.min(0.145, c * 0.44));
+  const recovery = Math.max(0.080, Math.min(0.220, c * (isFinisher ? 0.58 : 0.42)));
+  return { startup, active, recovery, total: startup + active + recovery };
 }
 
 const HERO_PASSIVES = {
   steven: {
     name: 'Spiked Pink Bubble', icon: '🛡️', role: 'TANK / HEALER', hasHeal: true, kTag: 'RANGED SHIELD',
-    desc: 'Holding [S] deploys a Spiked Rose Bubble that blocks hits, reflects 18 thorn DMG, & knocks attackers back!',
-    howToUse: 'Hold [S] when enemies close in to spike-counter them; press [L] for Healing Saliva (+1 Heart).',
+    desc: 'Holding Guard [Shift]/[C] deploys a reinforced Spiked Bubble (+40% Guard capacity, reflects 18 thorn DMG & knockback)!',
+    howToUse: 'Hold [Shift]/[C] to block & spike-counter rushers; tap just before impact to Perfect Parry; [L] heals +1 Heart.',
     bars: { offense: 2, defense: 5, support: 5, speed: 3 }
   },
   garnet: {
@@ -171,19 +221,19 @@ const HERO_PASSIVES = {
   },
   rose: {
     name: 'Maternal Sanctuary', icon: '🌹', role: 'PALADIN / HEALER', hasHeal: true, kTag: 'SHIELD & HEAL',
-    desc: 'Periodically drifts healing petals to herself & 2P ally, plus finishing a 4-hit [J] combo heals +1 Heart!',
-    howToUse: 'Complete full 3-hit [J] Paladin combos to heal, and press [L] Sacred Tears (+2 Hearts) in emergencies.',
+    desc: 'Periodically drifts healing petals to herself & allies, plus finishing a 3-hit [J] combo heals +0.5 Heart!',
+    howToUse: 'Complete full 3-hit [J] Paladin combos to sustain your team, and press [L] Sacred Tears (+2 Hearts) in emergencies.',
     bars: { offense: 2, defense: 5, support: 5, speed: 3 }
   },
   connie: {
     name: "Knight's Riposte", icon: '⚔️', role: 'SPEED SWORDMASTER', hasHeal: false, kTag: 'IAI DASH CUT',
-    desc: 'Dodging [Shift] or finishing a 5-hit [J] combo triggers +35% Riposte DMG & +25% movement speed for 2.8s.',
+    desc: 'Dodging [I]/[E] or finishing a 5-hit [J] combo triggers +35% Riposte DMG & +25% movement speed for 2.8s.',
     howToUse: 'Dodge through enemy swings, then blitz back in with [K] Sword Iai-Lunge and 5-hit [J] Iaido chains.',
     bars: { offense: 4, defense: 2, support: 1, speed: 5 }
   },
   jasper: {
     name: 'Apex Quartz', icon: '☄️', role: 'APEX JUGGERNAUT', hasHeal: false, kTag: 'HELMET RUSH',
-    desc: 'Unflinching Super Armor during attacks & up to +35% Berserker damage as her HP gets lower.',
+    desc: 'Unflinching Super Armor during attacks (-35% DMG taken while swinging) & up to +35% Berserker damage at low HP.',
     howToUse: 'Plow straight through attacks with 3-hit [J] Armored Ram combos and [K] Crash Helmet Bull-Rush.',
     bars: { offense: 5, defense: 4, support: 1, speed: 3 }
   }

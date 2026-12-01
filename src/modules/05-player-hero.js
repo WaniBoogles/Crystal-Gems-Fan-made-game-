@@ -70,22 +70,48 @@ class PlayerHero {
     this.isSprinting = false;
     this.sprintBurstTimer = 0;
 
-    // Steven Bubble Shield state (Fully movable!)
+    // Universal Finite Guard Gauge & Shield State (Decoupled from Down/Drop-Through)
     this.isShielding = false;
     this.bubbleTimer = 0;
+    this.guardMax = 100;
+    this.guardMeter = 100;
+    this.guardBrokenTimer = 0;
+    this.guardRegenDelay = 0;
+    this.guardHitDebounce = 0;
 
-    // Amethyst Spin Dash state (Smooth & Fluid!)
+    // Amethyst / Jasper Spin Dash state
     this.isSpinDashing = false;
     this.spinDashTimer = 0;
 
-    // Action Animation System (Moving animations for Punch, Throw, Shield, Heal, Skills)
-    this.actionType = null; // 'punch', 'throw', 'shield', 'heal', 'skill'
+    // Action Animation & Explicit Startup -> Active -> Recovery Frame Machine
+    this.actionType = null; // 'punch', 'throw', 'shield', 'heal', 'skill', 'hitstun', 'tech'
     this.actionTimer = 0;
     this.actionDuration = 0.28;
-    this.attackRecoveryTimer = 0; // Post-attack follow-through pause (cancelable on hit-confirm)
+    this.attackPhase = 'idle'; // 'idle' | 'startup' | 'active' | 'recovery'
+    this.attackElapsed = 0;
+    this.attackStartupDur = 0.06;
+    this.attackActiveDur = 0.11;
+    this.attackRecoveryDur = 0.12;
+    this.attackVariant = 'neutral'; // 'neutral' | 'up' | 'down' | 'air' | 'plunge'
+    this.attackInflictsScorch = false;
+    this.isPlunging = false;
+    this.airJuggleRefreshes = 0;
+    this.isCrouching = false;
+    this.attackRecoveryTimer = 0; // Runs strictly during recovery phase (cancelable on hit-confirm)
     // Per-swing melee hit registry (prevents duplicate frame-by-frame hits per swing)
     this._swingId = 0;
     this._swingHitSet = new Set();
+    // Pause/hitstop-safe scheduled combat actions (replaces gameplay setTimeout calls)
+    this._scheduledActions = [];
+    // Tracked cooldown maxima for accurate HUD sweep bars
+    this.maxAttackCd = 0.25;
+    this.maxSpecialCd = 0.85;
+    this.maxSkillCd = 3.2;
+
+    // Player Hitstun, Knockback & Tech-Roll Recovery
+    this.hitstunTimer = 0;
+    this.canTechRoll = false;
+    this.parryCounterTimer = 0; // 1.5x damage counter window after Perfect Parry
 
     this.invulnerableTimer = 0;
     this.walkAnim = 0;
@@ -106,6 +132,7 @@ class PlayerHero {
 
     // Acrobatics & Jump Enhancements (Reach platforms effortlessly!)
     this.canDoubleJump = true;
+    this.airJumpsLeft = 1;
     this.jumpDebounce = false;
     this.inputBuffer = null; // 6-frame (105ms) rising-edge & hitstop-safe input buffer ({ action, timer })
     this.prevInputs = { attack: false, special: false, skill: false, dodge: false, jump: false };
@@ -173,10 +200,35 @@ class PlayerHero {
       this.reviveTotal = 0;
       this.isReforming = false;
       this.reformProgress = 0;
+      this.invulnerableTimer = 0;
+      this.attackCooldown = 0;
+      this.specialCooldown = 0;
+      this.skillCooldown = 0;
+      this.dodgeCooldown = 0;
+      this.bubbleTimer = 0;
+      this.parryCounterTimer = 0;
+      this.parryWindow = 0;
+      this.isDodging = false;
+      this.dodgeTimer = 0;
+      this.isAttacking = false;
       if (charName !== 'connie') this.isPinkRevived = false;
       this.actionType = null;
       this.actionTimer = 0;
+      this.attackPhase = 'idle';
+      this.attackElapsed = 0;
+      this.attackRecoveryTimer = 0;
+      this.hitstunTimer = 0;
+      this.canTechRoll = false;
+      this.isPlunging = false;
+      this.isCrouching = false;
+      this.airJuggleRefreshes = 0;
+      this._scheduledActions = [];
+      this.guardMax = this.getGuardMax();
+      this.guardMeter = this.guardMax;
+      this.guardBrokenTimer = 0;
+      this.guardRegenDelay = 0;
       this.vx = 0;
+      this.vy = 0;
       if (audioEngine) audioEngine.playSfx('switch');
       if (particles) {
         particles.addSparkle(this.x, this.y - 40, '#ffd700', 16, 5);
@@ -185,8 +237,71 @@ class PlayerHero {
     }
   }
 
-  // --- GEM COMBAT TYPES -----------------------------------------------------
-  // The element channelled by a given move slot ('j' | 'k' | 'l').
+  getGuardMax() {
+    let base = 100;
+    if (!this.isFusion) {
+      if (this.activeChar === 'steven' || this.activeChar === 'rose') base = 140;
+      else if (this.activeChar === 'connie' || this.activeChar === 'bismuth') base = 120;
+    } else {
+      base = 145;
+    }
+    const boonMult = (this.gameRef && this.gameRef.arcadeBoons && this.gameRef.arcadeBoons.guardMult) ? this.gameRef.arcadeBoons.guardMult : 1;
+    return Math.round(base * boonMult);
+  }
+
+  getHpRatio() {
+    if (!this.gameRef) return 1;
+    if (this.playerId === 'p2') {
+      const max = this.gameRef.maxHeartHpP2 || 1;
+      return Math.max(0, Math.min(1, (this.gameRef.heartHpP2 ?? max) / max));
+    }
+    const max = this.gameRef.maxHeartHpP1 || 1;
+    return Math.max(0, Math.min(1, (this.gameRef.heartHpP1 ?? max) / max));
+  }
+
+  // Strict active-frame melee hitbox gate (prevents Frame-1 startup hits & phantom K/L melee hits)
+  isMeleeActive() {
+    return this.isAttacking && this.attackType === 'J' && this.attackPhase === 'active';
+  }
+
+  // Crouching shrinks hurtbox top so players can duck high projectiles cleanly
+  getHurtbox() {
+    const h = this.isCrouching ? 44 : 68;
+    const hw = this.isFusion ? 24 : 18;
+    return {
+      x: this.x - hw,
+      y: this.y - h,
+      w: hw * 2,
+      h,
+      left: this.x - hw,
+      right: this.x + hw,
+      top: this.y - h,
+      bottom: this.y
+    };
+  }
+
+  getMeleeReach() {
+    let base = 78;
+    if (this.isFusion) {
+      base = 135;
+    } else if (this.activeChar === 'amethyst' || this.activeChar === 'lapis' || this.activeChar === 'peridot') {
+      base = 112;
+    } else if (this.activeChar === 'pearl' || this.activeChar === 'connie' || this.activeChar === 'rose') {
+      base = 98;
+    } else if (this.activeChar === 'bismuth' || this.activeChar === 'jasper') {
+      base = 92;
+    }
+    return base + (this.attackRangeBonus || 0);
+  }
+
+  scheduleAction(delaySec, fn) {
+    if (typeof fn !== 'function') return;
+    if (!this._scheduledActions) this._scheduledActions = [];
+    this._scheduledActions.push({ delay: Math.max(0, delaySec || 0), fn });
+  }
+
+  // --- GEM COMBAT TRAITS ----------------------------------------------------
+  // The combat trait/element channelled by a given move slot ('j' | 'k' | 'l').
   getMoveType(slot = 'j') {
     const key = String(slot || 'j').toLowerCase();
     if (this.isFusion && this.fusionData) {
@@ -194,12 +309,10 @@ class PlayerHero {
       if (fusionSet && fusionSet[key]) return fusionSet[key];
     }
     const set = HERO_MOVE_TYPES[this.activeChar] || HERO_MOVE_TYPES.steven;
-    return set[key] || 'normal';
+    return set[key] || 'strike';
   }
 
-  // Canonical typing from the roster dossier (lowercased for the matchup chart).
   getTypeList() {
-    // A fusion carries both partners' gem types, so either partner's element gets STAB.
     if (this.isFusion && this.fusionData && Array.isArray(this.fusionData.gems)) {
       const merged = [];
       this.fusionData.gems.forEach(gemId => {
@@ -212,21 +325,30 @@ class PlayerHero {
       if (merged.length) return merged;
     }
     const data = (typeof GUARDIAN_DATA !== 'undefined' && GUARDIAN_DATA[this.activeChar]) || null;
-    const raw = (data && data.types) || ['FAIRY', 'PSYCHIC'];
+    const raw = (data && data.types) || ['strike'];
     return raw.map(t => String(t).toLowerCase());
   }
 
-  // Same-type attack bonus, exactly like the games the chart comes from.
+  // Signature weapon resonance bonus
   getStabMultiplier(slot = 'j') {
     const moveType = this.getMoveType(slot);
-    return this.getTypeList().includes(moveType) ? 1.2 : 1.0;
+    return (moveType === 'break' || moveType === 'pierce') ? 1.1 : 1.0;
   }
 
   getCombatStats() {
-    if (typeof getHeroCombatStats === 'function') {
-      return getHeroCombatStats(this.activeChar, (this.isFusion && this.fusionData) ? this.fusionData : null, !!this.isPinkRevived);
+    const base = (typeof getHeroCombatStats === 'function')
+      ? { ...getHeroCombatStats(this.activeChar, (this.isFusion && this.fusionData) ? this.fusionData : null, !!this.isPinkRevived) }
+      : { hp: 140, attack: 34, magic: 36, defense: 35, critChance: 0.16, critDamage: 1.65 };
+    const boons = this.gameRef && this.gameRef.arcadeBoons;
+    if (boons) {
+      if (boons.atkMult) {
+        base.attack = Math.round(base.attack * boons.atkMult);
+        base.magic = Math.round(base.magic * boons.atkMult);
+      }
+      if (boons.critChanceAdd) base.critChance = Math.min(0.65, base.critChance + boons.critChanceAdd);
+      if (boons.critDmgAdd) base.critDamage += boons.critDmgAdd;
     }
-    return { hp: 140, attack: 34, magic: 36, defense: 35, critChance: 0.16, critDamage: 1.65 };
+    return base;
   }
 
   activatePinkOverdrive(audioOrDuration = 12.0, particles = null) {
@@ -278,6 +400,16 @@ class PlayerHero {
     this.isShielding = false;
     this.isSpinDashing = false;
     this.isDodging = false;
+    this.attackPhase = 'idle';
+    this.attackElapsed = 0;
+    this.attackRecoveryTimer = 0;
+    this.hitstunTimer = 0;
+    this.canTechRoll = false;
+    this.isPlunging = false;
+    this._scheduledActions = [];
+    this.guardMax = this.getGuardMax();
+    this.guardMeter = this.guardMax;
+    this.guardBrokenTimer = 0;
     if (audioEngine) {
       try {
         audioEngine.playSfx('stageClear');
@@ -340,6 +472,18 @@ class PlayerHero {
       return;
     }
 
+    // Tick pause/hitstop-safe scheduled combat actions (replaces gameplay setTimeout calls)
+    if (this._scheduledActions && this._scheduledActions.length > 0) {
+      for (let i = this._scheduledActions.length - 1; i >= 0; i--) {
+        const act = this._scheduledActions[i];
+        act.delay -= dt;
+        if (act.delay <= 0) {
+          this._scheduledActions.splice(i, 1);
+          try { act.fn(); } catch (e) {}
+        }
+      }
+    }
+
     // Cooldown decrements
     if (this.attackCooldown > 0) this.attackCooldown -= dt;
     if (this.specialCooldown > 0) this.specialCooldown -= dt;
@@ -347,10 +491,22 @@ class PlayerHero {
     if (this.dodgeCooldown > 0) this.dodgeCooldown -= dt;
     if (this.invulnerableTimer > 0) this.invulnerableTimer -= dt;
     if (this.parryWindow > 0) this.parryWindow -= dt;
+    if (this.parryCounterTimer > 0) this.parryCounterTimer -= dt;
     if (this.counterBuffTimer > 0) this.counterBuffTimer -= dt;
     if (this.riposteTimer > 0) this.riposteTimer -= dt;
     if (this.attackGuardTimer > 0) this.attackGuardTimer -= dt;
     if (this.attackSuperArmorTimer > 0) this.attackSuperArmorTimer -= dt;
+    if (this.guardBrokenTimer > 0) {
+      this.guardBrokenTimer = Math.max(0, this.guardBrokenTimer - dt);
+      if (this.guardBrokenTimer === 0) {
+        this.guardMeter = Math.max(this.guardMeter, this.guardMax * 0.40);
+      }
+    }
+    if (this.guardRegenDelay > 0) this.guardRegenDelay = Math.max(0, this.guardRegenDelay - dt);
+    if (this.guardHitDebounce > 0) this.guardHitDebounce = Math.max(0, this.guardHitDebounce - dt);
+    if (this.hitstunTimer > 0) this.hitstunTimer = Math.max(0, this.hitstunTimer - dt);
+    this.guardMax = this.getGuardMax();
+    if (this.guardMeter > this.guardMax) this.guardMeter = this.guardMax;
 
     // --- UNIQUE CHARACTER PASSIVES TICK (ALL 10 GUARDIANS) ---
     if (!this.isFusion) {
@@ -417,18 +573,15 @@ class PlayerHero {
         if (this.sanctuaryHealTimer >= 6.5) {
           this.sanctuaryHealTimer = 0;
           if (particles) particles.addRosePetals(this.x, this.y - 36, 8);
-          if (typeof this.hp === 'number' && typeof this.maxHp === 'number' && this.hp < this.maxHp) {
-            this.hp = Math.min(this.maxHp, this.hp + 1);
-            if (particles) particles.addDamageText(this.x, this.y - 84, '🌹 SANCTUARY +1❤', false, '#fbcfe8');
-          }
           if (typeof this.onTeamHeal === 'function') this.onTeamHeal(this, 1);
+          if (particles) particles.addCalloutText(this.x, this.y - 84, '🌹 SANCTUARY +1❤', '#fbcfe8');
         }
       }
     }
 
-    // Guard / Shield input edge detection for Perfect Parry
-    const shieldHeld = !!(input.shield || (input.down && !input.jump));
-    if (shieldHeld && !this.prevShieldPressed) {
+    // Guard / Shield input edge detection for Perfect Parry (strictly decoupled from Down/Drop-Through!)
+    const shieldHeld = !!input.shield;
+    if (shieldHeld && !this.prevShieldPressed && this.guardBrokenTimer <= 0 && this.guardMeter > 8) {
       this.parryWindow = 0.14;
     }
     this.prevShieldPressed = shieldHeld;
@@ -479,38 +632,65 @@ class PlayerHero {
       if (this.inputBuffer.timer <= 0) this.inputBuffer = null;
     }
 
-    // Dodge Action Execution Check (with Hit-Confirm Dash Cancel!)
-    const canDashCancel = this.hitConfirmTimer > 0 && (this.isAttacking || this.attackRecoveryTimer > 0);
-    const tryDodgeDirect = input.dodge || (this.inputBuffer?.action === 'dodge' && (this.actionTimer <= 0 || canDashCancel));
-    if (tryDodgeDirect && (this.dodgeCooldown <= 0 || (canDashCancel && this.dodgeCooldown <= 0.18)) && !this.isDodging && !this.isSpinDashing) {
+    // Dodge / Tech-Roll Execution Check (Strict Hit-Confirm Dash Cancel — no raw-whiff bypass!)
+    if (this.canTechRoll && this.hitstunTimer > 0 && this.hitstunTimer <= 0.16 && (input.dodge || this.inputBuffer?.action === 'dodge')) {
+      // Agile Tech-Roll out of knockback recovery!
+      if (this.inputBuffer?.action === 'dodge') this.inputBuffer = null;
+      this.hitstunTimer = 0;
+      this.canTechRoll = false;
+      this.isDodging = true;
+      this.dodgeDuration = 0.24;
+      this.dodgeTimer = 0.24;
+      this.dodgeCooldown = 0.36;
+      this.invulnerableTimer = 0.26;
+      const tDir = input.left ? -1 : (input.right ? 1 : -this.facing);
+      this.facing = tDir;
+      this.dodgeDirection = tDir;
+      this.dodgeVx = tDir * 560;
+      this.vy = Math.min(0, this.vy);
+      this.actionType = 'dodge';
+      if (audioEngine) audioEngine.playSfx('techRoll');
+      if (particles) {
+        particles.addCalloutText(this.x, this.y - 78, 'TECH ROLL!', '#38bdf8', 2);
+        particles.addShockwaveRing(this.x, this.y - 24, 52, '#38bdf8', 2.6);
+      }
+    }
+
+    const canDashCancel = this.hitConfirmTimer > 0 && (this.attackPhase === 'active' || this.attackPhase === 'recovery');
+    const dodgeReady = this.hitstunTimer <= 0 && !this.isDodging && !this.isSpinDashing && (this.dodgeCooldown <= 0 || (canDashCancel && this.dodgeCooldown <= 0.16));
+    const dodgeActionable = (this.attackPhase === 'idle' || canDashCancel);
+    const tryDodge = dodgeActionable && ((input.dodge && !prev.dodge) || this.inputBuffer?.action === 'dodge');
+    if (tryDodge && dodgeReady) {
       if (this.inputBuffer?.action === 'dodge') this.inputBuffer = null;
       if (canDashCancel) {
         this.actionTimer = 0;
+        this.attackPhase = 'idle';
         this.attackRecoveryTimer = 0;
         this.attackCooldown = 0;
         this.dodgeCooldown = 0;
         this.hitConfirmTimer = 0;
+        this.isAttacking = false;
+        this.isPlunging = false;
         this.lastCancelTag = 'DASH CANCEL';
         this.lastCancelTimer = 0.85;
       }
       this.executeDodge(audioEngine, particles, input);
     }
 
-    // Active Dodge Slide Physics & Invulnerability
+    // Active Dodge Slide Physics & Crisp Timed Invulnerability (0.22s inside 0.30s dash)
     if (this.isDodging) {
       this.dodgeTimer -= dt;
-      this.invulnerableTimer = Math.max(this.invulnerableTimer, 0.16);
       this.vx = this.dodgeVx * Math.max(0.28, this.dodgeTimer / this.dodgeDuration);
 
       this.afterimageTimer += dt;
-      if (this.afterimageTimer >= 0.05 && this.afterimages.length < 5) {
+      if (this.afterimageTimer >= 0.055 && this.afterimages.length < 4) {
         this.afterimageTimer = 0;
         this.afterimages.push({
           x: this.x,
           y: this.y,
           facing: this.facing,
-          life: 0.22,
-          maxLife: 0.22,
+          life: 0.20,
+          maxLife: 0.20,
           isDodge: true
         });
       }
@@ -518,7 +698,7 @@ class PlayerHero {
       if (this.dodgeTimer <= 0) {
         this.isDodging = false;
         this.vx = 0;
-        this.dodgeCooldown = Math.max(this.dodgeCooldown, 0.25);
+        this.dodgeCooldown = Math.max(this.dodgeCooldown, 0.28);
       }
     }
 
@@ -556,13 +736,31 @@ class PlayerHero {
       }
     }
 
-    // Steven Bubble Shield Timer (Deflects damage while allowing movement)
-    if (this.isShielding) {
-      this.bubbleTimer -= dt;
-      this.invulnerableTimer = 0.2;
-      if (this.bubbleTimer <= 0) {
+    // Steven Temporary [L] Bubble Barrier Timer + Universal Finite Guard Gauge Drain/Regen
+    if (this.bubbleTimer > 0) {
+      this.bubbleTimer = Math.max(0, this.bubbleTimer - dt);
+      this.isShielding = true;
+      if (this.bubbleTimer <= 0 && !input.shield) {
         this.isShielding = false;
       }
+    } else if (this.isShielding) {
+      // Holding Guard drains the Guard Gauge cleanly (Steven & Rose drain slower!)
+      const drainRate = (!this.isFusion && (this.activeChar === 'steven' || this.activeChar === 'rose')) ? 14 : 22;
+      this.guardMeter = Math.max(0, this.guardMeter - drainRate * dt);
+      this.guardRegenDelay = 0.55;
+      if (this.guardMeter <= 0) {
+        this.isShielding = false;
+        this.guardBrokenTimer = 2.0;
+        this.hitstunTimer = Math.max(this.hitstunTimer, 0.85);
+        this.actionType = 'hitstun';
+        if (audioEngine) audioEngine.playSfx('shieldBreak');
+        if (particles) {
+          particles.addCalloutText(this.x, this.y - 84, 'GUARD CRUSH!', '#ef4444', 3);
+          particles.addShockwaveRing(this.x, this.y - 36, 85, '#ef4444', 3.5);
+        }
+      }
+    } else if (this.guardBrokenTimer <= 0 && this.guardRegenDelay <= 0 && this.guardMeter < this.guardMax) {
+      this.guardMeter = Math.min(this.guardMax, this.guardMeter + 30 * dt);
     }
 
     // Amethyst / Jasper Spin Dash Timer (Smooth throttled trail, zero per-frame particle lag!)
@@ -645,17 +843,26 @@ class PlayerHero {
     }
     this.wasGrounded = this.isGrounded;
 
-    // Fluid Horizontal Movement (Responsive ramp + strike step impulse, zero drift when idle)
+    // Fluid Horizontal Movement (Hitstun friction, Guard stance lock, Recovery commitment, or Crisp Walk)
     const targetVx = input.left ? -speed : (input.right ? speed : (this.isSpinDashing ? this.facing * 480 : 0));
     if (this.comboImpulseTimer > 0) {
       this.comboImpulseTimer = Math.max(0, this.comboImpulseTimer - dt);
       if (this.comboImpulseTimer <= 0) this.comboImpulseVx = 0;
     }
     const strideRate = (this.isFusion ? 11.5 : 14) * (this.isSprinting ? 1.52 : 1.0);
-    if (this.isDodging) {
+    if (this.hitstunTimer > 0) {
+      // Knockback friction during hitstun
+      this.vx *= Math.pow(0.08, dt);
+      this.walkAnim = 0;
+    } else if (this.isDodging) {
       // Movement velocity is handled smoothly by dodge physics
-    } else if (this.attackRecoveryTimer > 0 && this.isGrounded && !this.isSpinDashing) {
-      // Post-attack follow-through pause: crisp stance commitment
+    } else if (this.isShielding && this.bubbleTimer <= 0) {
+      // Active Guard roots movement cleanly
+      this.vx *= Math.pow(0.001, dt);
+      if (Math.abs(this.vx) < 8) this.vx = 0;
+      this.walkAnim = 0;
+    } else if (this.attackPhase === 'recovery' && this.isGrounded && !this.isSpinDashing) {
+      // Strict post-attack recovery commitment (only runs in recovery phase, cancelable via hit-confirm)
       this.vx *= Math.pow(0.002, dt);
       if (Math.abs(this.vx) < 8) this.vx = 0;
       this.walkAnim = 0;
@@ -694,42 +901,52 @@ class PlayerHero {
       this.currentPlatform = null;
     }
 
-    // Enhanced Jump & Double Jump System with 6-Frame Input Buffer & Hit-Confirm Jump Cancel
-    const canJumpCancel = this.hitConfirmTimer > 0 && (this.isAttacking || this.attackRecoveryTimer > 0);
-    const tryJump = (input.jump && !this.jumpDebounce && !input.down) || ((this.isGrounded || canJumpCancel) && this.inputBuffer?.action === 'jump');
+    // Enhanced Jump & Double Jump System with 6-Frame Input Buffer, Extra Air Jump Boons & Hit-Confirm Jump Cancel
+    const maxAirJumps = 1 + ((this.gameRef && this.gameRef.arcadeBoons && this.gameRef.arcadeBoons.extraAirJump) || 0);
+    const canJumpCancel = this.hitConfirmTimer > 0 && (this.attackPhase === 'active' || this.attackPhase === 'recovery');
+    const jumpAllowed = this.hitstunTimer <= 0 && !this.isShielding;
+    const tryJump = jumpAllowed && ((input.jump && !this.jumpDebounce && !input.down) || ((this.isGrounded || canJumpCancel) && this.inputBuffer?.action === 'jump'));
     if (tryJump) {
       if (this.inputBuffer?.action === 'jump') this.inputBuffer = null;
       if (canJumpCancel) {
         this.actionTimer = 0;
+        this.attackPhase = 'idle';
         this.attackRecoveryTimer = 0;
         this.isAttacking = false;
+        this.isPlunging = false;
         this.attackCooldown = Math.min(this.attackCooldown, 0.05);
         this.hitConfirmTimer = 0;
         this.lastCancelTag = 'JUMP CANCEL';
         this.lastCancelTimer = 0.85;
       }
       if (this.isGrounded) {
-        this.vy = -680; // Powerful crisp leap: reaches 192px apex
+        this.vy = -680; // Crisp leap: reaches 192px apex
         this.isGrounded = false;
         this.canDoubleJump = true;
+        this.airJumpsLeft = maxAirJumps;
+        this.airJuggleRefreshes = 0;
         this.currentPlatform = null;
         this.jumpDebounce = true;
         if (audioEngine) audioEngine.playSfx('jump');
-        if (particles) particles.addSparkle(this.x, this.y, '#ffffff', 8, 3);
-      } else if (this.canDoubleJump) {
+        if (particles) particles.addSparkle(this.x, this.y, '#ffffff', 6, 3);
+      } else if (this.airJumpsLeft > 0 || this.canDoubleJump) {
         this.vy = -600; // Gem Aerial Flutter / Double Jump
-        this.canDoubleJump = false;
+        this.airJumpsLeft = Math.max(0, (this.airJumpsLeft || 1) - 1);
+        this.canDoubleJump = this.airJumpsLeft > 0;
         this.jumpDebounce = true;
         if (audioEngine) audioEngine.playSfx('jump');
         if (particles) {
-          particles.addSparkle(this.x, this.y - 15, '#fde047', 14, 5);
-          particles.addSparkle(this.x, this.y - 15, '#c084fc', 12, 4);
+          particles.addSparkle(this.x, this.y - 15, '#fde047', 10, 4.5);
+          particles.addSparkle(this.x, this.y - 15, '#c084fc', 8, 3.8);
         }
       }
     }
     if (!input.jump) {
       this.jumpDebounce = false;
     }
+
+    // Track Crouching stance (lets players duck high beams/projectiles cleanly!)
+    this.isCrouching = !!(this.isGrounded && input.down && !this.currentPlatform && !this.isAttacking && !this.isDodging && this.hitstunTimer <= 0);
 
     // Fast-Fall Mechanic (Reference: Jump and Land)
     // "for characters who do a double jump and press keyboard 'S', double the pace of character's going down when that key is pressed"
@@ -773,9 +990,12 @@ class PlayerHero {
             this.vy = 0;
             this.isGrounded = true;
             this.canDoubleJump = true;
+            this.airJumpsLeft = maxAirJumps;
+            this.airJuggleRefreshes = 0;
             this.currentPlatform = plat;
             landedOnPlat = true;
             this.isFastFalling = false;
+            this.isPlunging = false;
             if (prevVy > 220) {
               if (audioEngine) audioEngine.playSfx('land');
               if (particles) {
@@ -805,14 +1025,49 @@ class PlayerHero {
     if (this.y >= this.groundY) {
       const wasAirborne = !this.isGrounded;
       const hadFastFall = this.isFastFalling;
+      const wasPlunging = this.isPlunging;
       this.y = this.groundY;
       this.vy = 0;
       this.isGrounded = true;
       this.canDoubleJump = true;
+      this.airJumpsLeft = maxAirJumps;
+      this.airJuggleRefreshes = 0;
       this.currentPlatform = null;
       this.isFastFalling = false;
+      this.isPlunging = false;
 
-      if (wasAirborne && prevVy > 220) {
+      if (wasPlunging) {
+        // Meteor Plunge Dive impact shockwave!
+        if (audioEngine) audioEngine.playSfx('explosion');
+        if (particles) {
+          particles.addHeavyLanding(this.x, this.groundY, '#fde047');
+          particles.addShockwaveRing(this.x, this.groundY, 125, '#f59e0b', 4.2);
+          particles.addDebris(this.x, this.groundY, '#f59e0b', 8);
+          particles.addCalloutText(this.x, this.groundY - 72, 'METEOR SLAM!', '#fde047', 2);
+        }
+        if (projectiles) {
+          const odMult = this.isPinkOverdrive ? 2.0 : 1.0;
+          projectiles.push({
+            x: this.x,
+            y: this.groundY - 24,
+            width: 190,
+            height: 56,
+            vx: 0,
+            vy: 0,
+            damage: Math.round(44 * odMult * (this.isFusion ? 1.4 : 1.0)),
+            type: 'plungeShockwave',
+            color: '#f59e0b',
+            life: 0.28,
+            knockX: 310,
+            knockY: -260
+          });
+        }
+        this.attackPhase = 'recovery';
+        this.attackRecoveryTimer = 0.14;
+        this.actionTimer = 0.14;
+        this.actionDuration = 0.14;
+        this.attackElapsed = (this.attackStartupDur || 0.065) + (this.attackActiveDur || 0.380);
+      } else if (wasAirborne && prevVy > 220) {
         if (audioEngine) audioEngine.playSfx('land');
         if (particles) {
           particles.addHeavyLanding(this.x, this.groundY, hadFastFall ? '#fbbf24' : '#e2e8f0');
@@ -879,64 +1134,90 @@ class PlayerHero {
       this.isWallSliding = false;
     }
 
-    // Attack Triggers (J, K, L) with 5-Frame Input Buffering
-    const isActionable = this.actionTimer <= 0 && !this.isDodging && !this.isSpinDashing;
-    const tryAttack = input.attack || (isActionable && this.inputBuffer?.action === 'attack');
-    const trySpecial = input.special || (isActionable && this.inputBuffer?.action === 'special');
-    const trySkill = input.skill || (isActionable && this.inputBuffer?.action === 'skill');
-
-    if (tryAttack && this.attackCooldown <= 0) {
-      if (this.inputBuffer?.action === 'attack') this.inputBuffer = null;
-      this.executeAttackJ(audioEngine, particles, projectiles);
-    }
-    if (trySpecial && this.specialCooldown <= 0) {
-      if (this.inputBuffer?.action === 'special') this.inputBuffer = null;
-      this.executeSpecialK(audioEngine, particles, projectiles);
-    }
-    if (trySkill && this.skillCooldown <= 0) {
-      if (this.inputBuffer?.action === 'skill') this.inputBuffer = null;
-      this.executeSkillL(audioEngine, particles, pickups, projectiles);
-    }
-
-    // Guard / Shielding Stance: Steven & Rose can hold Down/S to raise protective shield
-    if ((input.down || input.shield) && (this.activeChar === 'steven' || this.activeChar === 'rose' || this.activeChar === 'connie')) {
+    // Guard / Shielding Stance (Universal Finite Guard Gauge — strictly [Shift]/[C] / P2 [RShift]/[/], NEVER [S]!)
+    const canHoldGuard = this.isShielding ? (this.guardMeter > 0) : (this.guardMeter >= 20);
+    if (input.shield && this.guardBrokenTimer <= 0 && canHoldGuard && this.hitstunTimer <= 0 && !this.isDodging && !this.isSpinDashing && this.attackPhase === 'idle') {
       this.isShielding = true;
       this.actionType = 'shield';
       this.vx = 0;
     } else if (this.bubbleTimer <= 0) {
-      if (this.actionType === 'shield' && !input.skill) {
+      if (this.isShielding) {
         this.isShielding = false;
+        if (this.actionType === 'shield') this.actionType = null;
       }
     }
 
-    // Attack animation frame calculation & action countdown
+    // Attack Triggers (J, K, L) — Strict Frame Discipline (No raw-key bypass on whiff; cancels require hit-confirm!)
+    const canChainCancel = this.hitConfirmTimer > 0 && this.attackPhase === 'recovery';
+    const isActionable = this.hitstunTimer <= 0 && !this.isDodging && !this.isSpinDashing && !(this.isShielding && this.bubbleTimer <= 0) && (this.attackPhase === 'idle' || canChainCancel);
+    const tryAttack = isActionable && ((input.attack && !prev.attack) || (input.attack && this.attackCooldown <= 0 && this.attackPhase === 'idle') || this.inputBuffer?.action === 'attack');
+    const trySpecial = isActionable && ((input.special && !prev.special) || this.inputBuffer?.action === 'special');
+    const trySkill = isActionable && ((input.skill && !prev.skill) || this.inputBuffer?.action === 'skill');
+
+    if (tryAttack && this.attackCooldown <= 0) {
+      if (this.inputBuffer?.action === 'attack') this.inputBuffer = null;
+      this.executeAttackJ(audioEngine, particles, projectiles, input);
+    } else if (trySpecial && this.specialCooldown <= 0) {
+      if (this.inputBuffer?.action === 'special') this.inputBuffer = null;
+      this.executeSpecialK(audioEngine, particles, projectiles);
+    } else if (trySkill && this.skillCooldown <= 0) {
+      if (this.inputBuffer?.action === 'skill') this.inputBuffer = null;
+      this.executeSkillL(audioEngine, particles, pickups, projectiles);
+    }
+
+    // Explicit Startup -> Active -> Recovery Frame Machine
     if (this.actionTimer > 0) {
       this.actionTimer -= dt;
-      this.attackFrame = (1 - this.actionTimer / this.actionDuration) * 3;
+      this.attackElapsed = (this.attackElapsed || 0) + dt;
+      this.attackFrame = (1 - Math.max(0, this.actionTimer) / Math.max(0.01, this.actionDuration)) * 3;
+      if (this.attackPhase !== 'idle') {
+        const sDur = this.attackStartupDur || 0.06;
+        const aDur = this.attackActiveDur || 0.11;
+        if (this.attackElapsed < sDur) {
+          this.attackPhase = 'startup';
+          this.attackRecoveryTimer = 0;
+        } else if (this.attackElapsed < sDur + aDur) {
+          this.attackPhase = 'active';
+          this.attackRecoveryTimer = 0;
+        } else {
+          this.attackPhase = 'recovery';
+          this.attackRecoveryTimer = Math.max(0, this.actionTimer);
+        }
+      }
       if (this.actionTimer <= 0) {
         this.actionTimer = 0;
         this.isAttacking = false;
+        this.attackPhase = 'idle';
+        this.attackElapsed = 0;
+        this.attackRecoveryTimer = 0;
         this.attackFrame = 0;
-        if (this.actionType !== 'shield' || (!input.down && !input.shield && this.bubbleTimer <= 0)) {
+        if (this.actionType !== 'shield' || (!input.shield && this.bubbleTimer <= 0)) {
           this.actionType = null;
         }
       }
     } else {
       this.isAttacking = false;
+      this.attackPhase = 'idle';
+      this.attackElapsed = 0;
+      this.attackRecoveryTimer = 0;
       this.attackFrame = 0;
+      if (this.hitstunTimer <= 0 && this.actionType === 'hitstun') {
+        this.actionType = null;
+        this.canTechRoll = false;
+      }
     }
   }
 
-  // --- UNIVERSAL DODGE / EVASIVE DASH (ALL 8 GEMS) ---
+  // --- UNIVERSAL DODGE / EVASIVE DASH (ALL 10 GUARDIANS) ---
   executeDodge(audioEngine, particles, input = null) {
-    if (this.dodgeCooldown > 0 || this.isDodging || this.isSpinDashing) return;
+    if (this.dodgeCooldown > 0 || this.isDodging || this.isSpinDashing || this.hitstunTimer > 0) return;
 
     this.isDodging = true;
     this.dodgeDuration = 0.30;
     this.dodgeTimer = this.dodgeDuration;
-    this.dodgeCooldown = 0.55;
-    this.invulnerableTimer = 0.38; // Generous i-frames throughout dodge
-    this.parryWindow = 0.14; // Perfect Parry / Flash Step reward window!
+    this.dodgeCooldown = 0.58;
+    this.invulnerableTimer = 0.22; // Crisp timed i-frames inside 0.30s dash (rewards reading telegraphs!)
+    this.parryWindow = 0.12; // Precision flash-step parry window
 
     // Determine dodge direction
     let dir = this.facing;
@@ -950,12 +1231,15 @@ class PlayerHero {
     this.dodgeDirection = dir;
     this.dodgeVx = dir * 520;
 
-    // Interrupt normal attack into dodge (responsive dodge cancel)
+    // Clean state transition into dodge
     this.isAttacking = false;
+    this.isPlunging = false;
+    this.attackPhase = 'idle';
+    this.actionTimer = 0;
     this.actionType = 'dodge';
     if (this.activeChar === 'connie' && !this.isFusion) {
       this.riposteTimer = 2.8;
-      if (particles) particles.addDamageText(this.x, this.y - 82, "⚔️ KNIGHT'S RIPOSTE!", false, '#f472b6');
+      if (particles) particles.addCalloutText(this.x, this.y - 82, "⚔️ KNIGHT'S RIPOSTE!", '#f472b6', 1);
     }
 
     if (audioEngine) audioEngine.playSfx('dash');
@@ -992,49 +1276,110 @@ class PlayerHero {
     }
   }
 
-  // --- [J] SIGNATURE PER-GUARDIAN FIGHTING STYLES (10 GUARDIANS & 9 FUSIONS) ---
-  executeAttackJ(audioEngine, particles, projectiles) {
+  // --- [J] SIGNATURE PER-GUARDIAN FIGHTING STYLES (DIRECTIONAL & AERIAL NORMALS) ---
+  executeAttackJ(audioEngine, particles, projectiles, input = null) {
     this.isAttacking = true;
     this.attackType = 'J';
     this.actionType = 'punch';
+    this.attackInflictsScorch = false;
+    this.isPlunging = false;
     this._swingId = (this._swingId || 0) + 1;
     if (this._swingHitSet) this._swingHitSet.clear();
     else this._swingHitSet = new Set();
+
+    // Directional & Aerial Normal Selection (Up+J Launcher, Down+J Sweep, Air J, Air Down+J Meteor Plunge!)
+    let variant = 'neutral';
+    if (!this.isGrounded) {
+      variant = (input && input.down) ? 'plunge' : 'air';
+    } else if (input && input.up) {
+      variant = 'up';
+    } else if (input && input.down) {
+      variant = 'down';
+    }
+    this.attackVariant = variant;
 
     const profile = (this.isFusion && this.fusionData)
       ? (FUSION_COMBO_PROFILES[this.fusionData.id] || FUSION_COMBO_PROFILE)
       : (HERO_COMBO_PROFILES[this.activeChar] || HERO_COMBO_PROFILES.steven);
     const chainLen = (profile.cadence && profile.cadence.length) || 3;
-    this.comboStep = (this.comboStepTimer > 0) ? (this.comboStep + 1) % chainLen : 0;
-    const isFinisher = (this.comboStep === chainLen - 1);
-    const perfectLink = (this.comboStepTimer > 0.12 && this.comboStep > 0);
+    const isDirectional = (variant !== 'neutral');
+    if (isDirectional) {
+      this.comboStep = 0;
+    } else {
+      this.comboStep = (this.comboStepTimer > 0) ? (this.comboStep + 1) % chainLen : 0;
+    }
+    const isFinisher = (!isDirectional && this.comboStep === chainLen - 1);
+    const perfectLink = (!isDirectional && this.comboStepTimer > 0.12 && this.comboStep > 0);
     this.isFinisherSwing = isFinisher;
     this.lastPerfectLink = perfectLink;
     this.comboLinkBonus = perfectLink ? 0.12 : 0;
     this.attackCombo = this.comboStep;
     this.attackStyle = profile.style || 'boxer';
-    this.comboStepTimer = profile.cadence[this.comboStep] + 0.36;
-    this.attackDamageMult = profile.damage[this.comboStep] * (1 + this.comboLinkBonus);
+    this.comboStepTimer = isDirectional ? 0.38 : (profile.cadence[this.comboStep] + 0.36);
+    this.attackDamageMult = (isDirectional ? 1.15 : profile.damage[this.comboStep]) * (1 + this.comboLinkBonus);
     this.attackRangeBonus = profile.range ? (profile.range[this.comboStep] || 0) : 0;
-    this.attackKnockMult = profile.knock[this.comboStep];
-    this.attackGuardTimer = (profile.guard && profile.guard[this.comboStep]) ? profile.guard[this.comboStep] : 0;
+    this.attackKnockMult = isDirectional ? 1.15 : profile.knock[this.comboStep];
+    this.attackGuardTimer = (!isDirectional && profile.guard && profile.guard[this.comboStep]) ? profile.guard[this.comboStep] : 0;
     this.attackSuperArmorTimer = (profile.superArmor && profile.superArmor[this.comboStep]) ? (profile.cadence[this.comboStep] + 0.14) : 0;
-    this.attackPullIn = !!(profile.pull && profile.pull[this.comboStep]);
-    this.attackLiftY = (profile.lift && profile.lift[this.comboStep]) ? profile.lift[this.comboStep] : 0;
-    this.attackArmorBreak = !!(profile.armorBreak && profile.armorBreak[this.comboStep]);
-    this.actionDuration = isFinisher ? 0.34 : Math.max(0.18, profile.cadence[this.comboStep] + 0.08);
-    this.actionTimer = this.actionDuration;
-    this.attackRecoveryTimer = isFinisher ? 0.21 : 0.085;
-    let cd = profile.cadence[this.comboStep];
+    this.attackPullIn = (!isDirectional && !!(profile.pull && profile.pull[this.comboStep]));
+    this.attackLiftY = (!isDirectional && profile.lift && profile.lift[this.comboStep]) ? profile.lift[this.comboStep] : 0;
+    this.attackArmorBreak = (!isDirectional && !!(profile.armorBreak && profile.armorBreak[this.comboStep]));
+
+    // Apply Directional / Aerial Normal Properties
+    if (variant === 'up') {
+      this.attackDamageMult *= 1.18;
+      this.attackLiftY = -410; // High Launcher -> Jump-Cancel into Aerial Rave!
+      this.attackRangeBonus += 12;
+      this.attackKnockMult = 0.65;
+      this.comboMoveName = 'RISING LAUNCHER!';
+    } else if (variant === 'down') {
+      this.attackDamageMult *= 1.05;
+      this.attackRangeBonus += 18;
+      this.attackArmorBreak = true; // Low sweep breaks guards & trips!
+      this.attackKnockMult = 0.72;
+      this.comboMoveName = 'LOW SWEEP!';
+    } else if (variant === 'air') {
+      this.attackDamageMult *= 1.12;
+      this.attackRangeBonus += 14;
+      this.comboMoveName = 'AERIAL SLASH!';
+    } else if (variant === 'plunge') {
+      this.attackDamageMult *= 1.38;
+      this.attackArmorBreak = true;
+      this.isPlunging = true;
+      this.vy = Math.max(this.vy, 580);
+      this.vx = this.facing * 120;
+      this.comboMoveName = 'METEOR PLUNGE!';
+    }
+
+    // Explicit Startup -> Active -> Recovery Frame Data
+    let cd = isDirectional ? (variant === 'plunge' ? 0.34 : 0.24) : profile.cadence[this.comboStep];
+    const fd = (typeof getMoveFrameData === 'function')
+      ? getMoveFrameData(cd, variant, isFinisher)
+      : { startup: 0.06, active: 0.11, recovery: 0.12, total: 0.29 };
+    this.attackStartupDur = fd.startup;
+    this.attackActiveDur = fd.active;
+    this.attackRecoveryDur = fd.recovery;
+    this.actionDuration = fd.total;
+    this.actionTimer = fd.total;
+    this.attackElapsed = 0;
+    this.attackPhase = 'startup';
+    this.attackRecoveryTimer = 0;
 
     // Style-specific vertical hop / vault / backstep kinematics
-    const stepHop = (profile.hop && profile.hop[this.comboStep]) ? profile.hop[this.comboStep] : 0;
+    const stepHop = (!isDirectional && profile.hop && profile.hop[this.comboStep]) ? profile.hop[this.comboStep] : 0;
     if (stepHop < 0 && this.isGrounded) {
       this.vy = Math.min(this.vy, stepHop);
       this.isGrounded = false;
     }
 
-    // Passive Combat Modifiers for All 10 Playable Guardians
+    // Parry Counter Window (1.5x next attack after Perfect Parry!)
+    if (this.parryCounterTimer > 0) {
+      this.attackDamageMult *= 1.50;
+      this.parryCounterTimer = 0;
+      if (particles) particles.addCalloutText(this.x, this.y - 102, '⚡ COUNTER STRIKE!', '#fde047', 2);
+    }
+
+    // Passive Combat Modifiers for All 10 Playable Guardians (All Wired & Functional!)
     if (!this.isFusion) {
       const ch = this.activeChar;
       if (ch === 'garnet' && this.counterBuffTimer > 0) {
@@ -1050,47 +1395,52 @@ class PlayerHero {
           this.attackDamageMult *= 1.6;
           this.specialCooldown = Math.max(0, this.specialCooldown - 0.6);
           this.skillCooldown = Math.max(0, this.skillCooldown - 0.6);
-          if (particles) particles.addDamageText(this.x, this.y - 102, '💎 PRECISION CRIT!', true, '#67e8f9');
+          if (particles) particles.addCalloutText(this.x, this.y - 102, '💎 PRECISION CRIT!', '#67e8f9', 2);
         }
       } else if (ch === 'bismuth') {
         this.forgeHitCount = (this.forgeHitCount || 0) + 1;
         if (this.forgeHitCount % 3 === 0) {
           this.attackDamageMult *= 1.35;
+          this.attackInflictsScorch = true;
           if (particles) {
             particles.addFireRing(this.x + this.facing * 42, this.y - 18, '#f97316');
-            particles.addDamageText(this.x, this.y - 102, '🔥 MOLTEN TEMPER!', false, '#fb923c');
+            particles.addCalloutText(this.x, this.y - 102, '🔥 MOLTEN BURN!', '#fb923c', 2);
           }
         }
       } else if (ch === 'lapis' && !this.isGrounded) {
         this.attackDamageMult *= 1.25;
       } else if (ch === 'rose' && isFinisher) {
-        if (typeof this.hp === 'number' && typeof this.maxHp === 'number' && this.hp < this.maxHp) {
-          this.hp = Math.min(this.maxHp, this.hp + 1);
-          if (particles) particles.addDamageText(this.x, this.y - 104, '🌹 +1❤ PETAL HEAL', false, '#fbcfe8');
+        if (typeof this.onTeamHeal === 'function') this.onTeamHeal(this, 0.5);
+        if (particles) {
+          particles.addRosePetals(this.x, this.y - 38, 10);
+          particles.addCalloutText(this.x, this.y - 104, '🌹 PETAL HEAL!', '#fbcfe8', 2);
         }
       } else if (ch === 'connie') {
         if (this.riposteTimer > 0) this.attackDamageMult *= 1.35;
         if (isFinisher) this.riposteTimer = 2.8;
       } else if (ch === 'jasper') {
-        const hpRatio = (typeof this.hp === 'number' && typeof this.maxHp === 'number' && this.maxHp > 0) ? (this.hp / this.maxHp) : 1;
-        this.attackDamageMult *= (1 + (1 - Math.min(1, hpRatio)) * 0.35);
+        const hpRatio = this.getHpRatio();
+        this.attackDamageMult *= (1 + (1 - hpRatio) * 0.35);
       }
     }
-    this.attackCooldown = cd;
+    const cdMult = (this.gameRef && this.gameRef.arcadeBoons && this.gameRef.arcadeBoons.cdMult) ? this.gameRef.arcadeBoons.cdMult : 1;
+    this.attackCooldown = cd * cdMult;
+    this.maxAttackCd = Math.max(0.10, this.attackCooldown);
 
-    const moveLabel = (profile.moves && profile.moves[this.comboStep]) || '';
+    const moveLabel = isDirectional ? this.comboMoveName : ((profile.moves && profile.moves[this.comboStep]) || '');
     this.comboMoveName = moveLabel;
-    const lungeSpd = (profile.lunge && profile.lunge[this.comboStep] !== undefined) ? profile.lunge[this.comboStep] : 110;
+    const lungeSpd = isDirectional
+      ? (variant === 'down' ? 140 : (variant === 'up' ? 65 : (variant === 'air' ? 90 : 120)))
+      : ((profile.lunge && profile.lunge[this.comboStep] !== undefined) ? profile.lunge[this.comboStep] : 110);
     this.comboImpulseVx = this.facing * lungeSpd;
-    this.comboImpulseTimer = 0.15;
+    this.comboImpulseTimer = 0.14;
 
-    if (particles && moveLabel) {
+    if (particles && (isFinisher || isDirectional) && moveLabel) {
       const col = (this.isFusion && this.fusionData?.color) || (OVERDRIVE_THEMES[this.activeChar]?.color) || '#fde047';
-      const stepTag = isFinisher ? `★ ${moveLabel}` : `${this.comboStep + 1}: ${moveLabel}`;
-      particles.addDamageText(this.x, this.y - (this.isFusion ? 112 : 84), stepTag, isFinisher, col);
+      particles.addCalloutText(this.x, this.y - (this.isFusion ? 112 : 84), isFinisher ? `★ ${moveLabel}` : moveLabel, col, isFinisher ? 2 : 1);
     }
     if (perfectLink && particles) {
-      particles.addDamageText(this.x, this.y - (this.isFusion ? 132 : 104), '⭐ PERFECT LINK!', false, '#fde047');
+      particles.addCalloutText(this.x, this.y - (this.isFusion ? 132 : 104), '⭐ PERFECT LINK!', '#fde047', 1);
     }
 
     if (isFinisher && projectiles) {
@@ -1333,19 +1683,27 @@ class PlayerHero {
     }
   }
 
-  // --- [K] SPECIAL WEAPON ATTACK (8 GEMS) ---
+  // --- [K] SPECIAL WEAPON ATTACK (10 GEMS) ---
   executeSpecialK(audioEngine, particles, projectiles) {
-    this.specialCooldown = 0.85;
+    const cdMult = (this.gameRef && this.gameRef.arcadeBoons && this.gameRef.arcadeBoons.cdMult) ? this.gameRef.arcadeBoons.cdMult : 1;
+    this.specialCooldown = 0.85 * cdMult;
+    this.maxSpecialCd = Math.max(0.2, this.specialCooldown);
     this.isAttacking = true;
     this.attackType = 'K';
     this.actionType = 'throw';
+    this.attackStartupDur = 0.08;
+    this.attackActiveDur = 0.14;
+    this.attackRecoveryDur = 0.16;
     this.actionDuration = 0.38;
     this.actionTimer = 0.38;
-    this.attackRecoveryTimer = 0.17;
+    this.attackElapsed = 0;
+    this.attackPhase = 'startup';
+    this.attackRecoveryTimer = 0;
     this._swingId = (this._swingId || 0) + 1;
     if (this._swingHitSet) this._swingHitSet.clear();
     const odMult = this.isPinkOverdrive ? (this.dualOverdrive ? 2.5 : 2.0) : 1.0;
-    const dmgMult = odMult * (this.isFusion ? 1.35 : 1.0) * (this.hasSynergyBuff ? 1.25 : 1.0);
+    const jasperBerserk = (!this.isFusion && this.activeChar === 'jasper') ? (1 + (1 - this.getHpRatio()) * 0.35) : 1.0;
+    const dmgMult = odMult * jasperBerserk * (this.isFusion ? 1.35 : 1.0) * (this.hasSynergyBuff ? 1.25 : 1.0);
     if (particles) {
       const kMeta = getTypeMeta(this.getMoveType('k'));
       particles.addShockwaveRing(this.x + this.facing * 26, this.y - 40, this.isFusion ? 78 : 54, kMeta.color || '#f472b6', 3.6);
@@ -1491,7 +1849,7 @@ class PlayerHero {
       const scrapTypes = ['metalGirder', 'scrapGear', 'trashLid'];
       if (particles) particles.addLightningArc(this.x, this.y - 40, this.x + this.facing * 50, this.y - 40, '#84cc16');
       for (let s = 0; s < 3; s++) {
-        setTimeout(() => {
+        this.scheduleAction(s * 0.075, () => {
           projectiles.push({
             x: this.x + this.facing * (35 + s * 22),
             y: this.y - 46 - (s * 8),
@@ -1501,11 +1859,13 @@ class PlayerHero {
             radius: 19,
             damage: Math.round(28 * dmgMult),
             type: scrapTypes[s],
+            moveType: 'shock',
+            ownerPlayerId: this.playerId,
             color: '#84cc16',
             life: 1.25
           });
-          particles.addSparkle(this.x + this.facing * 35, this.y - 42, '#a3e635', 12, 4);
-        }, s * 75);
+          if (particles) particles.addSparkle(this.x + this.facing * 35, this.y - 42, '#a3e635', 10, 4);
+        });
       }
     } else if (this.activeChar === 'lapis') {
       // Hydro-Chains & Giant Water Fist (Snares & stuns enemies!)
@@ -1623,14 +1983,22 @@ class PlayerHero {
   executeSkillL(audioEngine, particles, pickups = [], projectiles = []) {
     if (!Array.isArray(pickups)) pickups = [];
     if (!Array.isArray(projectiles)) projectiles = [];
-    this.skillCooldown = 3.2;
+    const cdMult = (this.gameRef && this.gameRef.arcadeBoons && this.gameRef.arcadeBoons.cdMult) ? this.gameRef.arcadeBoons.cdMult : 1;
+    this.skillCooldown = 3.2 * cdMult;
+    this.maxSkillCd = Math.max(0.5, this.skillCooldown);
     this.isAttacking = true;
     this.attackType = 'L';
-    this.attackRecoveryTimer = 0.22;
+    this.attackStartupDur = 0.10;
+    this.attackActiveDur = 0.22;
+    this.attackRecoveryDur = 0.22;
+    this.attackElapsed = 0;
+    this.attackPhase = 'startup';
+    this.attackRecoveryTimer = 0;
     this._swingId = (this._swingId || 0) + 1;
     if (this._swingHitSet) this._swingHitSet.clear();
     const odMult = this.isPinkOverdrive ? (this.dualOverdrive ? 2.5 : 2.0) : 1.0;
-    const dmgMult = odMult * (this.isFusion ? 1.4 : 1.0) * (this.hasSynergyBuff ? 1.25 : 1.0);
+    const jasperBerserk = (!this.isFusion && this.activeChar === 'jasper') ? (1 + (1 - this.getHpRatio()) * 0.35) : 1.0;
+    const dmgMult = odMult * jasperBerserk * (this.isFusion ? 1.4 : 1.0) * (this.hasSynergyBuff ? 1.25 : 1.0);
     const slamY = this.y;
     if (particles) {
       const lMeta = getTypeMeta(this.getMoveType('l'));
@@ -1734,7 +2102,7 @@ class PlayerHero {
       const originX = this.x;
       const originDir = this.facing;
       for (let i = 0; i < 4; i++) {
-        setTimeout(() => {
+        this.scheduleAction(i * 0.08, () => {
           const gx = originX + originDir * (52 + i * 56);
           projectiles.push({
             x: gx,
@@ -1744,18 +2112,19 @@ class PlayerHero {
             radius: 34,
             damage: Math.round(44 * dmgMult),
             type: 'purpleGeyser',
+            moveType: 'launch',
+            ownerPlayerId: this.playerId,
             color: '#a855f7',
             life: 0.60,
             maxLife: 0.60
           });
           if (particles) {
             particles.addHammerQuake(gx, slamY, '#a855f7');
-            particles.addHitSpark(gx, slamY - 65, '#fde047', 20, Math.PI / 4);
+            particles.addHitSpark(gx, slamY - 65, '#fde047', 18, Math.PI / 4);
             particles.addLightningArc(gx - 20, slamY, gx + 20, slamY - 60, '#c084fc');
-            particles.addSparkle(gx, slamY - 15, '#d8b4fe', 16, 5);
-            particles.addSparkle(gx, slamY - 30, '#fde047', 12, 4);
+            particles.addSparkle(gx, slamY - 15, '#d8b4fe', 10, 5);
           }
-        }, i * 80);
+        });
       }
     } else if (this.activeChar === 'pearl') {
       // Holo-Pearl Training Clone Summon + Twin Guard Starlight Slash!
@@ -2434,9 +2803,7 @@ class PlayerHero {
       // Rainbow Quartz Classic: Prismatic Tears Dance (centered at slamY + team heal)!
       audioEngine.playSfx('bubble');
       audioEngine.playSfx('cookie');
-      if (typeof this.hp === 'number' && typeof this.maxHp === 'number' && this.hp < this.maxHp) {
-        this.hp = Math.min(this.maxHp, this.hp + 1);
-      }
+      if (typeof this.onTeamHeal === 'function') this.onTeamHeal(this, 1);
       pickups.push({ x: this.x - 30, y: slamY - 15, type: 'cookie', life: 18 });
       pickups.push({ x: this.x + 30, y: slamY - 15, type: 'cookie', life: 18 });
       projectiles.push({
@@ -2456,46 +2823,53 @@ class PlayerHero {
     }
   }
 
-  takeDamage(amount, particles, audioEngine) {
+  takeDamage(amount, particles, audioEngine, hitOpts = null) {
     if (this.isFallen) return false;
+    const opts = hitOpts || {};
+    const isUnblockable = !!opts.unblockable;
+    const isHeavy = !!opts.heavy || amount >= 2;
+    const isGuardBreak = !!opts.guardBreak;
 
-    // PERFECT PARRY / COUNTER-FLASH (140ms precision timing window)
-    if (this.parryWindow > 0) {
+    // 1. PERFECT PARRY / COUNTER-FLASH (140ms precision timing window — rewards meter + 1.5x Counter Strike!)
+    if (this.parryWindow > 0 && !isUnblockable) {
       this.parryWindow = 0;
-      this.invulnerableTimer = 0.45;
-      this.attackCooldown = 0;
-      this.specialCooldown = 0;
-      this.skillCooldown = 0;
-      this.dodgeCooldown = 0;
+      this.invulnerableTimer = 0.38;
+      this.parryCounterTimer = 2.6; // Next attack deals 1.5x Counter Strike DMG!
+      this.guardMeter = Math.min(this.guardMax, this.guardMeter + 25);
       if (audioEngine) {
         audioEngine.playSfx('parry');
         audioEngine.playSfx('subBass');
       }
       if (particles) {
         particles.addPerfectParryVFX(this.x, this.y - 30);
-        particles.addDamageText(this.x, this.y - 65, '★ PERFECT PARRY!', true, '#fde047');
+        particles.addCalloutText(this.x, this.y - 72, '★ PERFECT PARRY! (1.5x)', '#fde047', 3);
       }
       if (this.gameRef) {
-        this.gameRef.triggerHitstop(0.082, 5.5, -this.facing * 7, -1.5);
+        this.gameRef.triggerHitstop(0.075, 4.8, -this.facing * 6, -1.2);
         if (this.gameRef.triggerCameraZoom) {
-          this.gameRef.triggerCameraZoom(0.085, 0.32, this.x, this.y - 48);
+          this.gameRef.triggerCameraZoom(0.07, 0.28, this.x, this.y - 48);
         }
         if (this.gameRef.showCombatBadge) {
           this.gameRef.showCombatBadge('PERFECT PARRY!', '#4ade80');
         }
+        const surgeGain = 20 * ((this.gameRef.arcadeBoons && this.gameRef.arcadeBoons.meterMult) || 1);
         if (this.playerId === 'p2') {
-          this.gameRef.starPowerMeterP2 = Math.min(100, (this.gameRef.starPowerMeterP2 || 0) + 15);
+          this.gameRef.starPowerMeterP2 = Math.min(100, (this.gameRef.starPowerMeterP2 || 0) + surgeGain);
         } else {
-          this.gameRef.starPowerMeter = Math.min(100, this.gameRef.starPowerMeter + 15);
+          this.gameRef.starPowerMeter = Math.min(100, this.gameRef.starPowerMeter + surgeGain);
         }
-        this.gameRef.addFusionSync(15);
+        this.gameRef.addFusionSync(20);
+        const parryRadius = (this.gameRef.arcadeBoons && this.gameRef.arcadeBoons.parryShockwave) ? 260 : 145;
         if (this.gameRef.enemyManager && this.gameRef.enemyManager.enemies) {
           for (const e of this.gameRef.enemyManager.enemies) {
-            if (Math.hypot(e.x - this.x, e.y - this.y) < 240) {
-              e.hurtTimer = 0.85;
-              e.stunTimer = 0.85;
-              e.vx = (e.x < this.x ? -1 : 1) * 260;
-              particles.addHitSpark(e.x, e.y - 20, '#fde047', 24, 0);
+            if (e.hp > 0 && Math.hypot(e.x - this.x, e.y - this.y) < parryRadius) {
+              e.hurtTimer = 0.65;
+              e.stunTimer = 0.55;
+              e.vx = (e.x < this.x ? -1 : 1) * 240;
+              if (this.gameRef.arcadeBoons && this.gameRef.arcadeBoons.parryShockwave && !e.isImmortalDummy) {
+                e.hp = Math.max(0, e.hp - 36);
+              }
+              if (particles) particles.addHitSpark(e.x, e.y - 20, '#fde047', 20, 0);
             }
           }
         }
@@ -2504,62 +2878,136 @@ class PlayerHero {
     }
 
     if (this.invulnerableTimer > 0 || this.isSpinDashing) return false;
-    // Garnet Passive: Future Vision automatically foresees & parries the next incoming hit!
+
+    // 2. Garnet Passive: Future Vision automatically foresees & parries the next incoming hit!
     if (!this.isFusion && this.activeChar === 'garnet' && this.futureVisionReady) {
       this.futureVisionReady = false;
       this.futureVisionTimer = 0;
       this.counterBuffTimer = 3.0;
-      this.invulnerableTimer = 0.55;
+      this.invulnerableTimer = 0.50;
       if (audioEngine) audioEngine.playSfx('parry');
       if (particles) {
         particles.addPerfectParryVFX(this.x, this.y - 38);
-        particles.addDamageText(this.x, this.y - 82, '👁️ FUTURE VISION!', true, '#fde047');
+        particles.addCalloutText(this.x, this.y - 82, '👁️ FUTURE VISION!', '#fde047', 3);
       }
       return false;
     }
-    if (this.isShielding) {
-      this.invulnerableTimer = 0.28;
-      if (audioEngine) audioEngine.playSfx('shield');
-      if (particles) particles.addShieldBlockRipple(this.x, this.y - 34, this.facing, this.activeChar === 'steven' ? '#ff6097' : '#62c8f4');
-      // Steven Spiked Pink Bubble reflects thorn damage to nearby attackers on block!
-      if (this.activeChar === 'steven' && this.gameRef?.enemyManager?.enemies) {
-        for (const e of this.gameRef.enemyManager.enemies) {
-          if (e.hp > 0 && Math.hypot(e.x - this.x, e.y - this.y) < 120) {
-            e.hp = Math.max(0, e.hp - 18);
-            e.hurtTimer = 0.35;
-            e.vx = (e.x < this.x ? -1 : 1) * 290;
-            if (particles) particles.addDamageText(e.x, e.y - 52, '-18 SPIKE COUNTER!', true, '#ff6097');
+
+    // 3. Universal Finite Guard Gauge (NO infinite invulnerability! Unblockable Crimson attacks break straight through!)
+    if (this.isShielding && this.guardBrokenTimer <= 0) {
+      if (isUnblockable && this.bubbleTimer <= 0) {
+        // Crimson Unblockable attack shatters normal guard!
+        this.isShielding = false;
+        this.guardMeter = Math.max(0, this.guardMeter - 55);
+        if (audioEngine) audioEngine.playSfx('shieldBreak');
+        if (particles) particles.addCalloutText(this.x, this.y - 86, 'UNBLOCKABLE!', '#ef4444', 3);
+      } else {
+        if (this.guardHitDebounce > 0) return false;
+        this.guardHitDebounce = 0.12;
+        this.guardRegenDelay = 0.75;
+        if (this.bubbleTimer <= 0) {
+          const shieldEff = (!this.isFusion && (this.activeChar === 'steven' || this.activeChar === 'rose')) ? 0.65 : 1.0;
+          const drain = Math.round((isHeavy ? 38 : 24) * shieldEff * (isGuardBreak ? 1.45 : 1.0));
+          this.guardMeter = Math.max(0, this.guardMeter - drain);
+        }
+        if (audioEngine) audioEngine.playSfx('guardBlock');
+        if (particles) {
+          particles.addShieldBlockRipple(this.x, this.y - 34, this.facing, this.activeChar === 'steven' ? '#ff6097' : '#38bdf8');
+        }
+        // Steven Spiked Pink Bubble reflects thorn damage to nearby attackers on block (now reachable!)
+        if (this.activeChar === 'steven' && this.gameRef?.enemyManager?.enemies) {
+          for (const e of this.gameRef.enemyManager.enemies) {
+            if (e.hp > 0 && Math.hypot(e.x - this.x, e.y - this.y) < 125) {
+              if (!e.isImmortalDummy) e.hp = Math.max(0, e.hp - 18);
+              e.hurtTimer = 0.35;
+              e.vx = (e.x < this.x ? -1 : 1) * 290;
+              if (particles) {
+                particles.addDamageText(e.x, e.y - 42, '18', false, '#ff6097');
+                particles.addCalloutText(e.x, e.y - 62, 'SPIKE COUNTER!', '#ff6097', 2);
+              }
+            }
           }
         }
+        // Guard Crush check!
+        if (this.guardMeter <= 0 && this.bubbleTimer <= 0) {
+          this.isShielding = false;
+          this.guardBrokenTimer = 2.0;
+          this.hitstunTimer = 0.85;
+          this.canTechRoll = false;
+          this.actionType = 'hitstun';
+          if (audioEngine) audioEngine.playSfx('shieldBreak');
+          if (particles) {
+            particles.addCalloutText(this.x, this.y - 84, 'GUARD CRUSH!', '#ef4444', 3);
+            particles.addShockwaveRing(this.x, this.y - 36, 92, '#ef4444', 3.6);
+          }
+        } else {
+          // Light pushback on block
+          const pushDir = (opts.attackerX !== undefined) ? (this.x < opts.attackerX ? -1 : 1) : -this.facing;
+          this.vx = pushDir * (isHeavy ? 175 : 95);
+        }
+        return false;
       }
-      return false;
     }
-    // Steven & Rose Shield-Guard attack frames reduce incoming damage by 50% without interrupting their swing
+
+    // 4. Steven & Rose Shield-Guard attack frames (50% mitigation, no swing interruption)
     let attackGuardMult = 1.0;
+    let hasSuperArmor = false;
     if (this.attackGuardTimer > 0) {
       attackGuardMult = 0.50;
-      if (audioEngine) audioEngine.playSfx('shield');
+      hasSuperArmor = true;
+      if (audioEngine) audioEngine.playSfx('guardBlock');
       if (particles) {
         particles.addShieldBlockRipple(this.x, this.y - 34, this.facing, '#ff94ba');
-        particles.addDamageText(this.x, this.y - 84, 'GUARDED!', false, '#fbcfe8');
+        particles.addCalloutText(this.x, this.y - 84, 'GUARDED!', '#fbcfe8', 1);
       }
     }
-    this.invulnerableTimer = 1.25; // Generous 1.25s iframes to prevent rapid tick deaths!
+
+    // 5. Jasper Super Armor during active/startup attacks (-35% DMG, zero hitstun!)
+    let superArmorMult = 1.0;
+    if (!this.isFusion && this.attackSuperArmorTimer > 0) {
+      superArmorMult = 0.65;
+      hasSuperArmor = true;
+      if (audioEngine) audioEngine.playSfx('armorClang');
+      if (particles) particles.addCalloutText(this.x, this.y - 88, 'SUPER ARMOR!', '#f97316', 2);
+    }
+
+    // Continuous HP mitigation (fixes integer rounding bug that nullified Bismuth -20% armor & attackGuardMult!)
     const bismuthArmor = (!this.isFusion && this.activeChar === 'bismuth') ? 0.80 : 1.0;
-    const finalDamage = this.isPinkOverdrive
-      ? Math.max(1, Math.round(amount * 0.5 * bismuthArmor * attackGuardMult))
-      : Math.max(1, Math.round(amount * bismuthArmor * attackGuardMult));
-    if (audioEngine) audioEngine.playSfx('hurt');
+    const odMit = this.isPinkOverdrive ? 0.55 : 1.0;
+    const mitigatedAmount = Math.max(0.15, (amount || 1) * bismuthArmor * attackGuardMult * superArmorMult * odMit);
     const stats = (typeof this.getCombatStats === 'function') ? this.getCombatStats() : { defense: 35 };
-    const baseUnitDmg = (finalDamage || 1) * 95;
     const defMit = 100 / (100 + (stats.defense || 0));
-    const displayHpLoss = Math.max(14, Math.round(baseUnitDmg * defMit * (this.isPinkOverdrive ? 0.65 : 1.0)));
+    const displayHpLoss = Math.max(10, Math.round(mitigatedAmount * 95 * defMit));
+
+    this.invulnerableTimer = hasSuperArmor ? 0.48 : (opts.isPvP ? 0.28 : 0.95);
+    if (audioEngine) audioEngine.playSfx('hurt');
+
+    // 6. True Player Hitstun, Knockback & Tech-Roll Window (unless Super Armor / Shield-Guard attack!)
+    if (!hasSuperArmor) {
+      this.isAttacking = false;
+      this.isPlunging = false;
+      this.attackPhase = 'idle';
+      this.actionTimer = 0;
+      this.attackRecoveryTimer = 0;
+      this.actionType = 'hitstun';
+      this.hitstunTimer = opts.hitstun || (isHeavy ? 0.34 : 0.22);
+      this.canTechRoll = true;
+      const knockDir = (opts.attackerX !== undefined) ? (this.x < opts.attackerX ? -1 : 1) : -this.facing;
+      this.vx = opts.knockX !== undefined ? opts.knockX : (knockDir * (isHeavy ? 270 : 175));
+      const ky = opts.knockY !== undefined ? opts.knockY : (isHeavy ? -220 : -110);
+      if (ky < 0) {
+        this.vy = Math.min(this.vy, ky);
+        this.isGrounded = false;
+        this.currentPlatform = null;
+      }
+    }
+
     if (particles) {
-      particles.addDamageText(this.x, this.y - 65, `-${displayHpLoss} HP`, true, '#ef4444');
-      particles.addSparkle(this.x, this.y - 35, '#ef4444', 10, 4);
+      particles.addDamageText(this.x, this.y - 65, `-${displayHpLoss} HP`, isHeavy, '#ef4444');
+      particles.addSparkle(this.x, this.y - 35, '#ef4444', 8, 4);
     }
     this._lastMitigatedHpLoss = displayHpLoss;
-    return finalDamage;
+    return Math.max(1, Math.round(amount || 1));
   }
 
   draw(ctx) {
@@ -2880,16 +3328,23 @@ class PlayerHero {
     const isMoving = motion.isMoving;
     const bob = motion.bob;
 
-    // 2. Character Overdrive Aura & Zero-Alloc Crisp Cel Rim Halo
+    // 2. Character Overdrive Aura & Decluttered Silhouette Readability (only glow on active states!)
     if (this.isPinkOverdrive) {
       this.drawCharacterOverdriveAura(ctx, this.activeChar, bob);
-    } else {
-      ctx.fillStyle = (this.activeChar === 'connie' && this.isPinkRevived)
-        ? 'rgba(244,114,182,0.28)'
-        : (HERO_RIM_COLORS[this.activeChar] || HERO_RIM_COLORS.steven);
+    } else if ((this.activeChar === 'connie' && this.isPinkRevived) || this.parryCounterTimer > 0 || this.counterBuffTimer > 0) {
+      ctx.fillStyle = (this.parryCounterTimer > 0 || this.counterBuffTimer > 0)
+        ? 'rgba(250, 204, 21, 0.22)'
+        : 'rgba(244, 114, 182, 0.22)';
       ctx.beginPath();
-      ctx.arc(0, -40 + bob, 36, 0, Math.PI * 2);
+      ctx.arc(0, -40 + bob, 32, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Subtle Crouch / Hitstun body posture shift
+    if (this.isCrouching) {
+      ctx.scale(1.06, 0.80);
+    } else if (this.hitstunTimer > 0) {
+      ctx.rotate(-0.18);
     }
 
 
@@ -2919,8 +3374,35 @@ class PlayerHero {
     // Per-Hero Animated Signature Polish (gemstone gleams, elemental weapon arcs, visor sheen, petals)
     this.drawHeroSignatureFlourish(ctx, this.activeChar, bob, animP);
 
-    if (this.isShielding && (this.activeChar === 'steven' || this.bubbleTimer > 0)) {
-      this.drawBubbleShield(ctx);
+    if (this.isShielding) {
+      if (this.activeChar === 'steven' || this.bubbleTimer > 0) {
+        this.drawBubbleShield(ctx);
+      } else {
+        // Universal Crisp Energy Guard Barrier (scales & tints with remaining Guard Gauge!)
+        const gRatio = Math.max(0, Math.min(1, (this.guardMeter || 0) / Math.max(1, this.guardMax || 100)));
+        const gCol = gRatio > 0.4 ? '#38bdf8' : (gRatio > 0.2 ? '#f59e0b' : '#ef4444');
+        const r = 34 + gRatio * 10;
+        ctx.save();
+        ctx.strokeStyle = gCol;
+        ctx.fillStyle = gRatio > 0.4 ? 'rgba(56, 189, 248, 0.16)' : 'rgba(245, 158, 11, 0.20)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(0, -38, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (this.guardBrokenTimer > 0) {
+      // Dizzy Guard-Crush warning ring
+      ctx.save();
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.ellipse(0, -76, 16, 5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
     }
 
     // Dynamic Dodge Visual Accents
@@ -10719,6 +11201,31 @@ class PlayerHero {
     const animP = this.actionDuration > 0 ? Math.min(1, Math.max(0, 1 - (this.actionTimer / this.actionDuration))) : 0.5;
     const strike = Math.max(0.2, this.getStrikeCurve(animP));
     const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+    // Dedicated Directional & Aerial Attack Arcs (Up+J Launcher, Down+J Sweep, Air J, Plunge Dive)
+    if (this.attackType === 'J' && this.attackVariant && this.attackVariant !== 'neutral') {
+      const col = (this.isFusion && this.fusionData?.color) || (OVERDRIVE_THEMES[c]?.color) || '#fde047';
+      if (this.attackVariant === 'up') {
+        this.drawCrescentSlash(ctx, 20 + strike * 10, -52 + bob, 48 + strike * 10, Math.PI * 0.45, -Math.PI * 0.85, 'rgba(253, 224, 71, 0.35)', col, '#ffffff', 16);
+        this.drawCelStarBurst(ctx, 44, -84 + bob, 12, '#ffffff', '#fde047', 4, animP * 2);
+      } else if (this.attackVariant === 'down') {
+        this.drawCrescentSlash(ctx, 28 + strike * 14, -12 + bob, 44 + strike * 10, -Math.PI * 0.15, Math.PI * 0.42, 'rgba(245, 158, 11, 0.35)', col, '#ffffff', 14);
+        this.drawSpeedLines(ctx, 18, -10 + bob, 46 * strike, 12, 4, '#fde047');
+      } else if (this.attackVariant === 'air') {
+        this.drawCrescentSlash(ctx, 22 + strike * 10, -38 + bob, 46 + strike * 8, -Math.PI * 0.65, Math.PI * 0.55, 'rgba(56, 189, 248, 0.32)', col, '#ffffff', 15);
+      } else if (this.attackVariant === 'plunge') {
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.42)';
+        ctx.beginPath();
+        ctx.moveTo(-18, -32); ctx.lineTo(0, 26); ctx.lineTo(18, -32);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(-8, -28); ctx.lineTo(0, 22); ctx.lineTo(8, -28);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
 
     if (c === 'connie') {
       if (this.attackType === 'J') {

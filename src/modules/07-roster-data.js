@@ -62,43 +62,69 @@ const DIFFICULTY_CONFIG = {
   extreme: {
     name: 'EXTREME',
     hearts: 3,
-    enemyHpMultiplier: 1.90,
-    enemySpeedMult: 1.40,
-    cookieDropRate: 0.09,
-    enemyTelegraphMult: 0.48,
-    maxConcurrentAttackers: 4,
-    enemyEvasion: 0.19,
-    aiUnpredictability: 0.88,
-    eliteChance: 0.36,
-    enemyAggression: 1.38,
-    attackCooldownMult: 0.74,
+    enemyHpMultiplier: 1.50,
+    enemySpeedMult: 1.32,
+    cookieDropRate: 0.12,
+    enemyTelegraphMult: 0.72,
+    maxConcurrentAttackers: 3,
+    enemyEvasion: 0.18,
+    aiUnpredictability: 0.75,
+    eliteChance: 0.32,
+    enemyAggression: 1.34,
+    attackCooldownMult: 0.78,
     waveSizeBonus: 2,
-    bossHpMult: 1.45,
-    eliteHpMult: 2.00,
+    bossHpMult: 1.30,
+    eliteHpMult: 1.70,
     stageHeal: 1,
-    knockbackResist: 0.30,
+    knockbackResist: 0.25,
     pillColor: '#ef4444'
   },
   diamond: {
     name: 'DIAMOND',
     hearts: 2,
-    enemyHpMultiplier: 2.50,
-    enemySpeedMult: 1.55,
-    cookieDropRate: 0.03,
-    enemyTelegraphMult: 0.36,
+    enemyHpMultiplier: 1.85,
+    enemySpeedMult: 1.44,
+    cookieDropRate: 0.06,
+    enemyTelegraphMult: 0.64,
     maxConcurrentAttackers: 4,
-    enemyEvasion: 0.28,
-    aiUnpredictability: 1.0,
-    eliteChance: 0.55,
-    enemyAggression: 1.60,
-    attackCooldownMult: 0.62,
-    waveSizeBonus: 3,
-    bossHpMult: 1.80,
-    eliteHpMult: 2.20,
+    enemyEvasion: 0.25,
+    aiUnpredictability: 0.90,
+    eliteChance: 0.48,
+    enemyAggression: 1.50,
+    attackCooldownMult: 0.68,
+    waveSizeBonus: 2,
+    bossHpMult: 1.50,
+    eliteHpMult: 1.85,
     stageHeal: 0,           // no recovery between episodes
-    knockbackResist: 0.45,
+    knockbackResist: 0.35,
     pillColor: '#a855f7'
   }
+};
+
+// Roguelite Endless Arcade Gem Boons (offered 3 at a time between cleared waves!)
+const ARCADE_BOONS = [
+  { id: 'rose_blessing', icon: '🌹', name: "Rose's Blessing", desc: '+1 Max Heart & restore +2 Hearts now', color: '#f472b6' },
+  { id: 'forge_temper', icon: '🔨', name: 'Forge Temper', desc: '+18% Attack & Magic Power for this run', color: '#f97316' },
+  { id: 'starlight_dynamo', icon: '⚡', name: 'Starlight Dynamo', desc: '+35% Surge & Fusion Sync gain', color: '#facc15' },
+  { id: 'fencer_focus', icon: '💎', name: "Fencer's Focus", desc: '+10% Crit Chance & +25% Crit Damage', color: '#38bdf8' },
+  { id: 'rapid_resonance', icon: '⏱️', name: 'Rapid Resonance', desc: '-18% Attack, Special & Skill Cooldowns', color: '#c084fc' },
+  { id: 'sky_acrobat', icon: '🪽', name: 'Sky Spire Wings', desc: '+1 Extra Mid-Air Jump for aerial combos', color: '#67e8f9' },
+  { id: 'parry_nova', icon: '🛡️', name: 'Parry Shockwave', desc: 'Perfect Parries blast nearby foes for 36 DMG', color: '#4ade80' },
+  { id: 'aegis_wall', icon: '💠', name: 'Crystal Aegis', desc: '+35% Max Guard Gauge & instant Guard refill', color: '#60a5fa' }
+];
+
+// Individual Character [V] Ultimates when playing Solo (No Tag Partner)
+const SOLO_ULTIMATES = {
+  steven:   { name: 'Pink Diamond Dominion', shortName: 'DOMINION', color: '#ff4d9e', accent: '#fbcfe8', dmg: 220, heal: 1.0, style: 'dome',    quote: 'MY SHIELD PROTECTS EVERYONE!' },
+  garnet:   { name: 'Rocket Gauntlet Nova',  shortName: 'GAUNTLET NOVA', color: '#ef4444', accent: '#fbbf24', dmg: 265, heal: 0,   style: 'rockets', quote: 'STRONGER THAN YOU!' },
+  amethyst: { name: 'Quartz Meteor Cyclone', shortName: 'METEOR CYCLONE', color: '#a855f7', accent: '#f0abfc', dmg: 245, heal: 0,   style: 'cyclone', quote: 'TIME TO CRASH THE PARTY!' },
+  pearl:    { name: 'Prism Blade Symphony',  shortName: 'PRISM SYMPHONY', color: '#38bdf8', accent: '#e0f2fe', dmg: 250, heal: 0,   style: 'spears',  quote: 'PRECISION AND GRACE!' },
+  bismuth:  { name: 'Anvil Forge Cataclysm', shortName: 'FORGE CATACLYSM', color: '#f97316', accent: '#fde047', dmg: 280, heal: 0,   style: 'forge',   quote: 'TIME TO BREAK THE MOLD!' },
+  peridot:  { name: 'Ferro-Orbital Barrage', shortName: 'ORBITAL BARRAGE', color: '#22c55e', accent: '#bbf7d0', dmg: 240, heal: 0,   style: 'metal',   quote: 'BEHOLD MY METAL MASTERY!' },
+  lapis:    { name: 'Ocean Monarch Tsunami', shortName: 'OCEAN TSUNAMI', color: '#0ea5e9', accent: '#bae6fd', dmg: 260, heal: 0,   style: 'tsunami', quote: 'FEEL THE WEIGHT OF THE SEA!' },
+  rose:     { name: 'Rose Quartz Sanctuary', shortName: 'ROSE SANCTUARY', color: '#f43f5e', accent: '#fde68a', dmg: 215, heal: 1.5, style: 'petals',  quote: 'EVERY LIFE IS PRECIOUS!' },
+  connie:   { name: 'Rose Crescent Tempest', shortName: 'CRESCENT TEMPEST', color: '#ec4899', accent: '#fef08a', dmg: 255, heal: 0,   style: 'slashes', quote: 'NEVER BACK DOWN!' },
+  jasper:   { name: 'Apex Quartz Comet',     shortName: 'APEX COMET', color: '#f59e0b', accent: '#fed7aa', dmg: 285, heal: 0,   style: 'comet',   quote: 'WITNESS PERFECT QUARTZ POWER!' }
 };
 
 // Canonical order used by the quick-cycle button and the difficulty panel.

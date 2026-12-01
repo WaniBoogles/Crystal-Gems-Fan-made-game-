@@ -58,11 +58,36 @@ class StevenUniverseGame {
     this.tempDifficulty = this.difficulty;
 
     const diffCfg = DIFFICULTY_CONFIG[this.difficulty] || DIFFICULTY_CONFIG.medium;
-    this.enemyManager.diffMult = diffCfg.enemyHpMult || 1.0;
+    this.enemyManager.diffMult = diffCfg.enemyHpMultiplier || 1.0;
     this.maxHearts = diffCfg.hearts;
     this.initPlayerHeartPools();
     this.score = 0;
     this.bubbledGemsCount = 0;
+
+    // Pause/Hitstop-Safe Scheduled Events, Gamepad Edge Tracking, 1P Tag-Team, Arcade Boons & 1v1 Versus
+    this.scheduledEvents = [];
+    this._gpPrev = { p1: {}, p2: {}, hadPads: false };
+    const savedPartner1P = SafeStorage.getItem('su_partnerChar1P');
+    if (savedPartner1P === 'none') {
+      this.partnerChar1P = null;
+    } else if (savedPartner1P && typeof GUARDIAN_DATA !== 'undefined' && GUARDIAN_DATA[savedPartner1P] && savedPartner1P !== this.selectedCharP1) {
+      this.partnerChar1P = savedPartner1P;
+    } else {
+      this.partnerChar1P = null; // Default to clean 1P Solo (players can opt into Tag Partner in Character Select)
+    }
+    this.tagSwapCooldown = 0;
+    this.reserveHeartHp1P = 0;
+    this.reserveMaxHeartHp1P = 0;
+    this.reserveHearts1P = 0;
+    this.reserveOverdrive1P = 0;
+    this.emergencyTagUsed = false;
+    this.arcadeBoons = {};
+    this.selectedArcadeBoonId = null;
+    this.versusRoundsP1 = 0;
+    this.versusRoundsP2 = 0;
+    this.versusRoundNum = 1;
+    this.versusTimer = 99;
+    this.versusRoundOver = false;
 
     this.starPowerMeter = 0;
     this.isOverdriveActive = false;
@@ -102,9 +127,6 @@ class StevenUniverseGame {
     this.lastDualStrikeTime = 0;
     this.p1HarmonyReadyTime = 0;
     this.p2HarmonyReadyTime = 0;
-    this.player2AttackCooldown = 0;
-    this.player2SpecialCooldown = 0;
-    this.player2SkillCooldown = 0;
 
     // Robust Delta-Time Wave Controller Attributes (Immune to Pause & Idling)
     this.waveIndex = 0;
@@ -145,12 +167,12 @@ class StevenUniverseGame {
     this._lastRenderedFrameTime = 0;
 
     this.keysP1 = {
-      left: false, right: false, jump: false,
+      left: false, right: false, up: false, jump: false,
       down: false, shield: false,
       attack: false, special: false, skill: false, dodge: false, bubble: false
     };
     this.keysP2 = {
-      left: false, right: false, jump: false,
+      left: false, right: false, up: false, jump: false,
       down: false, shield: false,
       attack: false, special: false, skill: false, dodge: false, bubble: false
     };
@@ -845,7 +867,7 @@ class StevenUniverseGame {
   }
 
   // ==========================================================
-  // LEFT 4 DEAD 2-STYLE CINEMATIC LIVING LOBBY SLIDESHOW
+  // CINEMATIC LIVING LOBBY SLIDESHOW
   // ==========================================================
   initLobbySlideshow() {
     this.lobbySlideIndex = 0;
@@ -924,15 +946,22 @@ class StevenUniverseGame {
   // fired it, plus that move's same-type attack bonus. Runs the frame the shot appears.
   tagPlayerProjectiles(owner) {
     if (!owner || !owner.getMoveType) return;
-    const ownerTypes = owner.getTypeList();
     const slotElement = owner.getMoveType(owner.attackType);
     for (const p of this.projectiles) {
-      if (!p || p.elementType) continue;
+      if (!p) continue;
       if (typeof p.type === 'string' && p.type.startsWith('enemy')) continue;
-      const el = PROJECTILE_TYPE_ELEMENTS[p.type] || slotElement;
+      if (!p.ownerPlayerId) p.ownerPlayerId = owner.playerId || 'p1';
+      if (p.elementType) continue;
+      const el = p.moveType || PROJECTILE_TYPE_ELEMENTS[p.type] || slotElement;
       p.elementType = el;
-      p.stabMult = ownerTypes.includes(el) ? 1.2 : 1.0;
+      p.stabMult = (el === 'break' || el === 'pierce') ? 1.1 : 1.0;
     }
+  }
+
+  scheduleGameEvent(delaySec, fn) {
+    if (typeof fn !== 'function') return;
+    if (!this.scheduledEvents) this.scheduledEvents = [];
+    this.scheduledEvents.push({ delay: Math.max(0, delaySec || 0), fn });
   }
 
   registerComboHit(dmg) {
@@ -1043,6 +1072,32 @@ class StevenUniverseGame {
     this.lastStoryBeat = null;
     this.arcadeWave = 1;
     this.arcadeWavePending = false;
+    this.arcadeBoons = {};
+    this.selectedArcadeBoonId = null;
+    this.scheduledEvents = [];
+    this.gameOverTimerActive = false;
+    this.tagSwapCooldown = 0;
+    this.emergencyTagUsed = false;
+    this.versusRoundsP1 = 0;
+    this.versusRoundsP2 = 0;
+    this.versusRoundNum = 1;
+    this.versusTimer = 99;
+    this.versusRoundOver = false;
+    if (mode === 'versus') {
+      if (!this._preVersusPlayerMode) this._preVersusPlayerMode = this.playerMode;
+      this.playerMode = '2p';
+      this.stageWidth = 1280;
+      this.player.stageWidth = 1280;
+    } else {
+      if (this._preVersusPlayerMode) {
+        this.playerMode = this._preVersusPlayerMode;
+        this._preVersusPlayerMode = null;
+      }
+      if (mode !== 'practice') {
+        this.stageWidth = 2600;
+        this.player.stageWidth = 2600;
+      }
+    }
     this.cutsceneActive = false;
     this.cutsceneData = null;
     this.cutsceneOnDone = null;
@@ -1067,7 +1122,10 @@ class StevenUniverseGame {
     this.player.x = 220;
     this.player.y = this.groundY;
     this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.isGrounded = true;
     this.player.switchCharacter(this.selectedCharP1, this.audio, this.particles);
+    this.player.invulnerableTimer = 0;
     this.player.isShielding = false;
     this.player.isSpinDashing = false;
     this.player.onTeamHeal = (src, amt) => this.handleTeamHealing(src, amt);
@@ -1094,6 +1152,15 @@ class StevenUniverseGame {
     }
     this.player.isPinkRevived = false;
     this.initPlayerHeartPools();
+    // Initialize 1P Tag-Team Reserve Partner pool
+    if (this.playerMode !== '2p' && this.partnerChar1P) {
+      const dummyPartner = { activeChar: this.partnerChar1P, isFusion: false, isPinkRevived: false };
+      const pSpec = this.getHeartPoolSpec(dummyPartner);
+      this.reserveMaxHeartHp1P = pSpec.maxHp;
+      this.reserveHeartHp1P = pSpec.maxHp;
+      this.reserveHearts1P = this.maxHearts;
+      this.reserveOverdrive1P = 0;
+    }
     this.updateFusionHUD();
 
     this.projectiles = [];
@@ -1124,6 +1191,12 @@ class StevenUniverseGame {
       this.audio.lastStageIndex = 0;
       this.audio.playMusic('practice');
       this.startPracticeDojo();
+    } else if (mode === 'versus') {
+      this.stageIndex = Math.max(1, Math.min(10, parseInt(opts.stage || this.arcadeMapStage || 1, 10) || 1));
+      this.arcadeMapStage = this.stageIndex;
+      this.audio.lastStageIndex = this.stageIndex;
+      this.audio.playStageMusic(this.stageIndex, true);
+      this.startVersusRound(1);
     } else if (mode === 'arcade') {
       this.stageIndex = Math.max(1, Math.min(10, parseInt(opts.stage || this.arcadeMapStage || 1, 10) || 1));
       this.arcadeMapStage = this.stageIndex;
@@ -1373,7 +1446,7 @@ class StevenUniverseGame {
   // Zero every held input. Called on blur, tab hide, pause and menu changes so a
   // missed keyup can never leave the hero sliding on their own.
   releaseAllInputs() {
-    const blank = { left: false, right: false, jump: false, down: false, shield: false, dodge: false, attack: false, special: false, skill: false, overdrive: false, sprint: false };
+    const blank = { left: false, right: false, up: false, jump: false, down: false, shield: false, dodge: false, attack: false, special: false, skill: false, overdrive: false, sprint: false };
     this.keysP1 = Object.assign(this.keysP1 || {}, blank);
     this.keysP2 = Object.assign(this.keysP2 || {}, blank);
     for (const hero of [this.player, this.player2]) {
@@ -2094,28 +2167,50 @@ class StevenUniverseGame {
   }
 
   checkTeamWipe() {
+    // 1v1 Local Versus Mode: single knockout ends the round (Best of 3)
+    if (this.gameMode === 'versus' && this.player2) {
+      if (this.versusRoundOver) return;
+      if (this.currentHearts <= 0 || this.currentHeartsP2 <= 0) {
+        this.versusRoundOver = true;
+        const winner = (this.currentHeartsP2 <= 0 && this.currentHearts > 0) ? 'p1'
+          : (this.currentHearts <= 0 && this.currentHeartsP2 > 0) ? 'p2'
+            : ((this.heartHpP1 || 0) >= (this.heartHpP2 || 0) ? 'p1' : 'p2');
+        this.finishVersusRound(winner);
+      }
+      return;
+    }
+
     if (this.playerMode === '2p' && this.player2) {
       if (this.currentHearts <= 0 && this.currentHeartsP2 <= 0) {
         if (!this.gameOverTimerActive) {
           this.gameOverTimerActive = true;
-          setTimeout(() => {
+          this.scheduleGameEvent(1.8, () => {
             if (this.state === 'playing') {
               this.gameOverTimerActive = false;
               this.handleGameOver();
             }
-          }, 2000);
+          });
         }
       }
     } else {
       if (this.currentHearts <= 0) {
+        // 1P Tag-Team Emergency Tag-In: if partner still has HP, auto-swap them in once per run!
+        if (this.partnerChar1P && (this.reserveHeartHp1P || 0) > 0 && !this.emergencyTagUsed) {
+          this.emergencyTagUsed = true;
+          this.player.isFallen = false;
+          this.player.fallenType = null;
+          this.swapTagPartner(true);
+          this.showCombatBadge('★ EMERGENCY TAG-IN!', '#fde047', 1.6);
+          return;
+        }
         if (!this.gameOverTimerActive) {
           this.gameOverTimerActive = true;
-          setTimeout(() => {
+          this.scheduleGameEvent(1.8, () => {
             if (this.state === 'playing') {
               this.gameOverTimerActive = false;
               this.handleGameOver();
             }
-          }, 2000);
+          });
         }
       }
     }
@@ -2215,6 +2310,40 @@ class StevenUniverseGame {
     this.particles.update(dt);
     this.pollGamepads();
     this.updateHazards(dt);
+
+    // Pause-safe Delta-Time Scheduled Events (replaces gameplay setTimeouts)
+    if (this.scheduledEvents && this.scheduledEvents.length > 0) {
+      for (let si = this.scheduledEvents.length - 1; si >= 0; si--) {
+        const ev = this.scheduledEvents[si];
+        ev.delay -= dt;
+        if (ev.delay <= 0) {
+          this.scheduledEvents.splice(si, 1);
+          try { ev.fn(); } catch (e) { console.error('Scheduled event error:', e); }
+        }
+      }
+    }
+
+    // 1P Tag-Team swap cooldown & reserve partner gentle HP recovery (3%/s up to 55%)
+    if (this.tagSwapCooldown > 0) {
+      this.tagSwapCooldown = Math.max(0, this.tagSwapCooldown - dt);
+    }
+    if (this.playerMode !== '2p' && this.partnerChar1P && (this.reserveMaxHeartHp1P || 0) > 0 && (this.reserveHeartHp1P || 0) > 0) {
+      const cap = this.reserveMaxHeartHp1P * 0.55;
+      if (this.reserveHeartHp1P < cap) {
+        this.reserveHeartHp1P = Math.min(cap, this.reserveHeartHp1P + this.reserveMaxHeartHp1P * 0.03 * dt);
+      }
+    }
+
+    // 1v1 Local Versus Mode round timer
+    if (this.gameMode === 'versus' && !this.versusRoundOver && !this.dialogueActive) {
+      this.versusTimer = Math.max(0, (this.versusTimer || 0) - dt);
+      if (this.versusTimer <= 0) {
+        this.versusRoundOver = true;
+        const p1Ratio = (this.heartHpP1 || 0) / Math.max(1, this.maxHeartHpP1 || 1);
+        const p2Ratio = (this.heartHpP2 || 0) / Math.max(1, this.maxHeartHpP2 || 1);
+        this.finishVersusRound(p1Ratio >= p2Ratio ? 'p1' : 'p2');
+      }
+    }
 
     if (this.dialogueActive) {
       this.dialogueAutoTimer = (this.dialogueAutoTimer || 0) + dt;
@@ -2637,7 +2766,17 @@ class StevenUniverseGame {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       if (p.homing && p.type.startsWith('enemy')) {
-        const livingTarget = players.find(pl => !pl.isFallen);
+        // Steer toward the nearest living player (fair in 2P Co-Op)
+        let livingTarget = null;
+        let bestDist = Infinity;
+        for (const pl of players) {
+          if (pl.isFallen) continue;
+          const d = Math.hypot(pl.x - p.x, (pl.y - 36) - p.y);
+          if (d < bestDist) {
+            bestDist = d;
+            livingTarget = pl;
+          }
+        }
         if (livingTarget) {
           const tx = livingTarget.x - p.x;
           const ty = (livingTarget.y - 36) - p.y;
@@ -2670,7 +2809,15 @@ class StevenUniverseGame {
           p.vy = (p.vy || 0) + ((ty / d) * spd - (p.vy || 0)) * steer;
         }
       }
-      if (p.followOwner) {
+      if (p.followEnemy) {
+        const fe = p.followEnemy;
+        if (!fe || fe.isPoofed || fe.isPoofing || (fe.hurtTimer || 0) > 0) {
+          p.life = 0;
+        } else {
+          p.x = fe.x + (fe.facing || 1) * (p.offsetX || 36);
+          p.y = fe.y + (p.offsetY || -36);
+        }
+      } else if (p.followOwner) {
         if (p.followOwner.isFallen) {
           p.life = 0;
         } else {
@@ -2727,10 +2874,29 @@ class StevenUniverseGame {
       if (p.type.startsWith('enemy')) {
         for (const pl of players) {
           if (pl.isFallen) continue;
-          const hitRad = p.radius || (p.width ? p.width / 2 : 15);
-          const dist = Math.hypot(p.x - pl.x, p.y - (pl.y - 35));
-          if (dist < hitRad + 20) {
-            const damaged = pl.takeDamage(p.damage || 1, this.particles, this.audio);
+          if (p._hitSet && p._hitSet.has(pl)) continue;
+          let hit = false;
+          if (p.width && p.height) {
+            // Rectangular AABB hit check against player hurtbox (makes ground waves jumpable & high beams duckable!)
+            const hb = typeof pl.getHurtbox === 'function'
+              ? pl.getHurtbox()
+              : { x: pl.x - 18, y: pl.y - 64, w: 36, h: 64 };
+            const px1 = p.x - p.width * 0.5;
+            const py1 = p.y - p.height * 0.5;
+            hit = (px1 < hb.x + hb.w && px1 + p.width > hb.x && py1 < hb.y + hb.h && py1 + p.height > hb.y);
+          } else {
+            const hitRad = p.radius || 15;
+            const dist = Math.hypot(p.x - pl.x, p.y - (pl.y - 35));
+            hit = (dist < hitRad + 18);
+          }
+          if (hit) {
+            const hitOpts = {
+              unblockable: !!p.unblockable,
+              heavy: !!p.heavy,
+              guardBreak: !!p.guardBreak,
+              attackerX: p.followEnemy ? p.followEnemy.x : p.x
+            };
+            const damaged = pl.takeDamage(p.damage || 1, this.particles, this.audio, hitOpts);
             if (damaged) {
               const heartsLeft = this.damagePlayerHearts(pl, p.damage || 1, pl._lastMitigatedHpLoss);
               if (heartsLeft <= 0) {
@@ -2739,23 +2905,34 @@ class StevenUniverseGame {
               this.updateHUD();
               this.checkTeamWipe();
             }
-            this.projectiles.splice(i, 1);
-            break;
+            if (p.type === 'enemyMeleeHit' || p.pierce) {
+              if (!p._hitSet) p._hitSet = new Set();
+              p._hitSet.add(pl);
+            } else {
+              this.projectiles.splice(i, 1);
+              break;
+            }
           }
         }
       }
 
-      if (p.life <= 0) {
+      if (p.life <= 0 && this.projectiles[i] === p) {
         this.projectiles.splice(i, 1);
       }
     }
 
-    // 4. Update Enemies
-    this.enemyManager.update(dt, this.player, this.audio, this.particles, this.projectiles, (poofedEnemy) => {
-      this.score += poofedEnemy.isBoss ? 1500 : 300;
-      this.addFusionSync(poofedEnemy.isBoss ? 25 : 15);
-      this.updateHUD();
-    }, platforms, this.player2);
+    // 4. Update Enemies (or 1v1 Local Versus PvP Combat Solver)
+    if (this.gameMode === 'versus') {
+      if (!this.versusRoundOver) {
+        this.checkPvPHitCollisions(dt);
+      }
+    } else {
+      this.enemyManager.update(dt, this.player, this.audio, this.particles, this.projectiles, (poofedEnemy) => {
+        this.score += poofedEnemy.isBoss ? 1500 : 300;
+        this.addFusionSync(poofedEnemy.isBoss ? 25 : 15);
+        this.updateHUD();
+      }, platforms, this.player2);
+    }
 
     // Player Defeat Verification (Steven/Connie Down, Gems Poofed)
     if (this.currentHearts <= 0 && !this.player.isFallen) {
@@ -2793,74 +2970,98 @@ class StevenUniverseGame {
     }
   }
 
-  // Native HTML5 Gamepad API Support (Console-Grade 1P & 2P Controller Navigation)
+  // Native HTML5 Gamepad API Support (Edge-Tracked 1P & 2P Controller Navigation — Zero Stuck Inputs!)
   pollGamepads() {
     if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
     const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
     if (!gamepads) return;
+    if (!this._gpPrev) this._gpPrev = { p1: {}, p2: {} };
 
     const pads = [];
     for (let i = 0; i < gamepads.length; i++) {
       if (gamepads[i] && gamepads[i].connected) pads.push(gamepads[i]);
     }
-    if (pads.length === 0) return;
+
+    const releasePadState = (keys, playerId) => {
+      const prev = this._gpPrev[playerId];
+      if (!prev || !keys) return;
+      for (const k of Object.keys(prev)) {
+        if (prev[k] && k in keys) keys[k] = false;
+        prev[k] = false;
+      }
+    };
+
+    if (pads.length === 0) {
+      releasePadState(this.keysP1, 'p1');
+      releasePadState(this.keysP2, 'p2');
+      return;
+    }
 
     const applyPadToKeys = (pad, keys, playerId) => {
       if (!pad || !keys) return;
+      const prev = this._gpPrev[playerId] || (this._gpPrev[playerId] = {});
       const stickX = pad.axes[0] || 0;
       const stickY = pad.axes[1] || 0;
-      const dpadLeft = pad.buttons[14]?.pressed;
-      const dpadRight = pad.buttons[15]?.pressed;
-      const dpadUp = pad.buttons[12]?.pressed;
-      const dpadDown = pad.buttons[13]?.pressed;
+      const dpadLeft = !!pad.buttons[14]?.pressed;
+      const dpadRight = !!pad.buttons[15]?.pressed;
+      const dpadUp = !!pad.buttons[12]?.pressed;
+      const dpadDown = !!pad.buttons[13]?.pressed;
 
-      if (stickX < -0.3 || dpadLeft) keys.left = true;
-      if (stickX > 0.3 || dpadRight) keys.right = true;
-      if (stickY < -0.4 || dpadUp) keys.jump = true;
-      if (stickY > 0.4 || dpadDown) { keys.down = true; keys.shield = true; }
+      const cur = {
+        left: (stickX < -0.3 || dpadLeft),
+        right: (stickX > 0.3 || dpadRight),
+        up: (stickY < -0.45 || dpadUp),
+        jump: !!(pad.buttons[0]?.pressed || stickY < -0.55 || dpadUp),
+        down: (stickY > 0.45 || dpadDown),
+        attack: !!pad.buttons[2]?.pressed,
+        special: !!pad.buttons[1]?.pressed,
+        skill: !!pad.buttons[3]?.pressed,
+        shield: !!(pad.buttons[4]?.pressed || pad.buttons[6]?.pressed),
+        dodge: !!(pad.buttons[5]?.pressed || pad.buttons[7]?.pressed)
+      };
 
-      // Face Buttons: A(Jump), X(Attack), B(Special), Y(Skill)
-      if (pad.buttons[0]?.pressed) keys.jump = true;
-      if (pad.buttons[2]?.pressed) {
-        keys.attack = true;
-        this.triggerSlotAnimation(playerId === 'p2' ? 'slotP2_J' : 'slotJ');
-      }
-      if (pad.buttons[1]?.pressed) {
-        keys.special = true;
-        this.triggerSlotAnimation(playerId === 'p2' ? 'slotP2_K' : 'slotK');
-      }
-      if (pad.buttons[3]?.pressed) {
-        keys.skill = true;
-        this.triggerSlotAnimation(playerId === 'p2' ? 'slotP2_L' : 'slotL');
-      }
-
-      // Shoulders & Triggers: LB/LT (Shield), RB/RT (Dodge)
-      if (pad.buttons[4]?.pressed || pad.buttons[6]?.pressed) { keys.shield = true; }
-      if (pad.buttons[5]?.pressed || pad.buttons[7]?.pressed) {
-        keys.dodge = true;
-        this.triggerSlotAnimation(playerId === 'p2' ? 'slotP2_I' : 'slotI');
+      for (const k of Object.keys(cur)) {
+        if (cur[k]) {
+          keys[k] = true;
+          if (!prev[k]) {
+            if (k === 'attack') this.triggerSlotAnimation(playerId === 'p2' ? 'slotP2_J' : 'slotJ');
+            if (k === 'special') this.triggerSlotAnimation(playerId === 'p2' ? 'slotP2_K' : 'slotK');
+            if (k === 'skill') this.triggerSlotAnimation(playerId === 'p2' ? 'slotP2_L' : 'slotL');
+            if (k === 'dodge') this.triggerSlotAnimation(playerId === 'p2' ? 'slotP2_I' : 'slotI');
+          }
+        } else if (prev[k]) {
+          // Only release if gamepad was holding this key (preserves simultaneous keyboard holds)
+          keys[k] = false;
+        }
+        prev[k] = cur[k];
       }
 
-      // Start (Fusion in 2P / Overdrive in 1P), Select (Overdrive in 1P & 2P)
-      if (pad.buttons[8]?.pressed) {
+      // Edge-triggered Select (Overdrive / Tag Swap) & Start (Fusion / Assist)
+      const btnSelect = !!pad.buttons[8]?.pressed;
+      const btnStart = !!pad.buttons[9]?.pressed;
+      if (btnSelect && !prev._select) {
         this.activatePinkOverdrive(playerId);
       }
-      if (pad.buttons[9]?.pressed) {
-        if (this.playerMode === '2p') {
+      if (btnStart && !prev._start) {
+        if (this.playerMode === '2p' || this.partnerChar1P) {
           this.triggerFusion();
         } else {
-          this.activatePinkOverdrive('p1');
+          this.activatePinkOverdrive(playerId);
         }
       }
+      prev._select = btnSelect;
+      prev._start = btnStart;
     };
 
     if (this.playerMode === '2p' && pads.length >= 2) {
       applyPadToKeys(pads[0], this.keysP1, 'p1');
       applyPadToKeys(pads[1], this.keysP2, 'p2');
     } else if (this.playerMode === '2p' && pads.length === 1) {
+      releasePadState(this.keysP1, 'p1');
       applyPadToKeys(pads[0], this.keysP2, 'p2');
     } else {
       applyPadToKeys(pads[0], this.keysP1, 'p1');
+      releasePadState(this.keysP2, 'p2');
     }
   }
 
@@ -2910,7 +3111,7 @@ class StevenUniverseGame {
                     const e = this.enemyManager.enemies[ei];
                     if (Math.hypot(e.x - (h.x + h.width / 2), e.y - this.groundY) < 180) {
                       e.stunTimer = 1.0;
-                      this.enemyManager.damageEnemy(e, 45, this.particles, this.audio, null, ei, 'rock', 1, { allowCrit: false });
+                      this.enemyManager.damageEnemy(e, 45, this.particles, this.audio, null, ei, 'break', 1, { allowCrit: false });
                     }
                   }
                 }
@@ -2929,38 +3130,89 @@ class StevenUniverseGame {
             }
           }
         }
-      } else if (h.type === 'destabilizer' && h.active) {
-        if (this.enemyManager && this.enemyManager.enemies) {
+      } else if (h.type === 'destabilizer') {
+        // Delta-time driven cycle (4.5s total: active 0..2.3s, safe 2.3..3.85s, warning 3.85..4.5s)
+        h.cycleTimer = ((h.cycleTimer || 0) + dt) % 4.5;
+        h.active = h.cycleTimer < 2.3;
+        h.warning = !h.active && h.cycleTimer >= 3.85;
+        if (h.active) {
           const nowHaz = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
           h._enemyCooldowns = h._enemyCooldowns || new WeakMap();
-          for (let ei = 0; ei < this.enemyManager.enemies.length; ei++) {
-            const e = this.enemyManager.enemies[ei];
-            if (e.isPoofed || e.isPoofing) continue;
-            if (e.x >= h.x - 15 && e.x <= h.x + h.width + 15 && e.y >= h.y && e.y <= h.y + h.height) {
-              const lastHit = h._enemyCooldowns.get(e) || 0;
-              if (nowHaz - lastHit < 450) continue;
-              h._enemyCooldowns.set(e, nowHaz);
-              e.stunTimer = 0.85;
-              e.vx = e.facing * -280;
-              this.enemyManager.damageEnemy(e, 20, this.particles, this.audio, null, ei, 'electr', 1, { allowCrit: false });
-              if (this.audio) this.audio.playSfx('lightning');
+          if (this.enemyManager && this.enemyManager.enemies) {
+            for (let ei = 0; ei < this.enemyManager.enemies.length; ei++) {
+              const e = this.enemyManager.enemies[ei];
+              if (e.isPoofed || e.isPoofing) continue;
+              if (e.x >= h.x - 15 && e.x <= h.x + h.width + 15 && e.y >= h.y && e.y <= h.y + h.height) {
+                const lastHit = h._enemyCooldowns.get(e) || 0;
+                if (nowHaz - lastHit < 450) continue;
+                h._enemyCooldowns.set(e, nowHaz);
+                e.stunTimer = 0.85;
+                e.vx = e.facing * -280;
+                this.enemyManager.damageEnemy(e, 20, this.particles, this.audio, null, ei, 'shock', 1, { allowCrit: false });
+                if (this.audio) this.audio.playSfx('lightning');
+              }
+            }
+          }
+          // Bidirectional Hazard: affects players too (lore-accurate: human Connie is immune, half-gem Steven resists!)
+          for (const pl of players) {
+            if (pl.isFallen || (pl.invulnerableTimer || 0) > 0 || (pl.dodgeTimer || 0) > 0) continue;
+            if (pl.x >= h.x - 8 && pl.x <= h.x + h.width + 8 && pl.y >= h.y && pl.y <= h.y + h.height) {
+              const lastHit = h._enemyCooldowns.get(pl) || 0;
+              if (nowHaz - lastHit < 900) continue;
+              h._enemyCooldowns.set(pl, nowHaz);
+              if (pl.activeChar === 'connie' && !pl.isFusion) {
+                if (this.particles) this.particles.addCalloutText(pl.x, pl.y - 68, 'IMMUNE (HUMAN)!', '#f472b6', 2);
+                continue;
+              }
+              const dmg = (pl.activeChar === 'steven' && !pl.isFusion) ? 0.5 : 1;
+              const damaged = pl.takeDamage(dmg, this.particles, this.audio, { heavy: true, attackerX: h.x + h.width / 2 });
+              if (damaged) {
+                const heartsLeft = this.damagePlayerHearts(pl, dmg, pl._lastMitigatedHpLoss);
+                if (heartsLeft <= 0) this.knockoutOrPoofPlayer(pl);
+                this.updateHUD();
+                this.checkTeamWipe();
+              }
             }
           }
         }
-      } else if (h.type === 'geyser' && h.active) {
-        if (this.enemyManager && this.enemyManager.enemies) {
+      } else if (h.type === 'geyser') {
+        // Delta-time driven cycle (4.0s total: calm 0..2.1s, warning 2.1..2.75s, active 2.75..4.0s)
+        h.cycleTimer = ((h.cycleTimer || 0) + dt) % 4.0;
+        h.warning = (h.cycleTimer >= 2.1 && h.cycleTimer < 2.75);
+        h.active = (h.cycleTimer >= 2.75);
+        if (h.active) {
           const nowHaz = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
           h._enemyCooldowns = h._enemyCooldowns || new WeakMap();
-          for (let ei = 0; ei < this.enemyManager.enemies.length; ei++) {
-            const e = this.enemyManager.enemies[ei];
-            if (e.isPoofed || e.isPoofing) continue;
-            if (Math.abs(e.x - (h.x + h.width / 2)) < h.width / 2 + 10 && e.y >= h.y - h.height && e.y <= h.y + 20) {
-              const lastHit = h._enemyCooldowns.get(e) || 0;
-              if (nowHaz - lastHit < 450) continue;
-              h._enemyCooldowns.set(e, nowHaz);
-              e.vy = -580;
-              this.enemyManager.damageEnemy(e, 15, this.particles, this.audio, null, ei, 'fire', 1, { allowCrit: false });
-              if (this.audio) this.audio.playSfx('explosion');
+          if (this.enemyManager && this.enemyManager.enemies) {
+            for (let ei = 0; ei < this.enemyManager.enemies.length; ei++) {
+              const e = this.enemyManager.enemies[ei];
+              if (e.isPoofed || e.isPoofing) continue;
+              if (Math.abs(e.x - (h.x + h.width / 2)) < h.width / 2 + 10 && e.y >= h.y - h.height && e.y <= h.y + 20) {
+                const lastHit = h._enemyCooldowns.get(e) || 0;
+                if (nowHaz - lastHit < 450) continue;
+                h._enemyCooldowns.set(e, nowHaz);
+                e.vy = -580;
+                this.enemyManager.damageEnemy(e, 15, this.particles, this.audio, null, ei, 'burn', 1, { allowCrit: false });
+                if (this.audio) this.audio.playSfx('explosion');
+              }
+            }
+          }
+          // Bidirectional Geyser eruption launches & damages players if not dodging
+          for (const pl of players) {
+            if (pl.isFallen || (pl.invulnerableTimer || 0) > 0 || (pl.dodgeTimer || 0) > 0) continue;
+            if (Math.abs(pl.x - (h.x + h.width / 2)) < h.width / 2 + 6 && pl.y >= h.y - h.height && pl.y <= h.y + 18) {
+              const lastHit = h._enemyCooldowns.get(pl) || 0;
+              if (nowHaz - lastHit < 850) continue;
+              h._enemyCooldowns.set(pl, nowHaz);
+              pl.vy = -640;
+              pl.isGrounded = false;
+              const damaged = pl.takeDamage(1, this.particles, this.audio, { attackerX: h.x + h.width / 2 });
+              if (damaged) {
+                const heartsLeft = this.damagePlayerHearts(pl, 1, pl._lastMitigatedHpLoss);
+                if (heartsLeft <= 0) this.knockoutOrPoofPlayer(pl);
+                this.updateHUD();
+                this.checkTeamWipe();
+              }
             }
           }
         }
@@ -2984,7 +3236,7 @@ class StevenUniverseGame {
       this.particles.addCollectBurst(boss.x, boss.y - boss.height / 2, '#fde047');
       this.particles.addVictoryLightRays(boss.x, boss.y - boss.height / 2, bc, 16);
     }
-    setTimeout(() => { this.cinematicFinisherActive = false; }, 2500);
+    this.scheduleGameEvent(2.5, () => { this.cinematicFinisherActive = false; });
   }
 
   activatePinkOverdrive(playerId = 'p1') {
@@ -3160,7 +3412,8 @@ class StevenUniverseGame {
       if (collector) {
         this.audio.playSfx('coin');
         this.particles.addCollectBurst(g.x, g.y - 12, g.color || '#ff86e6');
-        const awardPct = g.bubblePercent || 20;
+        const meterMult = (this.arcadeBoons && this.arcadeBoons.meterMult) || 1;
+        const awardPct = Math.round((g.bubblePercent || 20) * meterMult);
 
         this.bubbledGemsCount++;
         this.score += 500;
@@ -3309,6 +3562,21 @@ class StevenUniverseGame {
       return;
     }
 
+    const retryBtn = document.getElementById('btnRetry');
+    if (retryBtn) {
+      if (this.gameMode === 'story') {
+        retryBtn.textContent = `RETRY EPISODE ${this.stageIndex || 1}`;
+      } else if (this.gameMode === 'versus') {
+        retryBtn.textContent = 'REMATCH';
+      } else {
+        retryBtn.textContent = 'TRY AGAIN';
+      }
+    }
+    const restartEp1Btn = document.getElementById('btnRestartStory1');
+    if (restartEp1Btn) {
+      restartEp1Btn.style.display = (this.gameMode === 'story' && (this.stageIndex || 1) > 1) ? 'inline-flex' : 'none';
+    }
+
     document.getElementById('goFinalScore').textContent = `${this.score}`;
     document.getElementById('goBubbled').textContent = `${this.bubbledGemsCount}`;
     document.getElementById('gameOverScreen').style.display = 'flex';
@@ -3423,21 +3691,43 @@ class StevenUniverseGame {
     const ch = this.logicalHeight || 720;
     ctx.save();
 
-    // A. Boss 20% Combo-Breakout Warning Meter (surfaces hidden anti-stunlock mechanic clearly)
-    if (boss && boss.maxHp > 0 && (boss.comboDamageTaken || 0) > 0) {
-      const pct = Math.min(1, (boss.comboDamageTaken || 0) / (boss.maxHp * 0.20));
-      const bw = 220;
-      const bh = 8;
-      const bx = Math.round((cw - bw) / 2);
-      const by = 82;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-      ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
-      ctx.fillStyle = pct >= 0.75 ? '#ef4444' : (pct >= 0.45 ? '#f59e0b' : '#38bdf8');
-      ctx.fillRect(bx, by, Math.round(bw * pct), bh);
-      ctx.font = "800 10px 'Nunito', sans-serif";
+    // A. Boss 20% Combo-Breakout Gauge (rendered cleanly inside #bossHud DOM — zero canvas z-collision!)
+    const brRow = document.getElementById('bossBreakoutRow');
+    const brFill = document.getElementById('bossBreakoutFill');
+    const brText = document.getElementById('bossBreakoutText');
+    if (brRow && brFill && brText) {
+      if (boss && boss.maxHp > 0 && (boss.comboDamageTaken || 0) > 0) {
+        const pct = Math.min(1, (boss.comboDamageTaken || 0) / (boss.maxHp * 0.20));
+        brRow.style.display = 'flex';
+        brFill.style.width = `${Math.round(pct * 100)}%`;
+        brFill.style.background = pct >= 0.75 ? '#ef4444' : (pct >= 0.45 ? '#f59e0b' : '#38bdf8');
+        brText.textContent = pct >= 0.75 ? 'BREAKOUT IMMINENT!' : 'BREAKOUT GAUGE';
+      } else {
+        brRow.style.display = 'none';
+      }
+    }
+
+    // A2. 1v1 Local Versus Round Scoreboard & Timer Strip (top center)
+    if (this.gameMode === 'versus') {
+      const p1Pips = '●'.repeat(this.versusRoundsP1 || 0) + '○'.repeat(Math.max(0, 2 - (this.versusRoundsP1 || 0)));
+      const p2Pips = '●'.repeat(this.versusRoundsP2 || 0) + '○'.repeat(Math.max(0, 2 - (this.versusRoundsP2 || 0)));
+      const tSec = Math.ceil(this.versusTimer || 0);
+      const label = `P1 ${p1Pips}   ·   R${this.versusRoundNum || 1}   ${tSec}s   ·   ${p2Pips} P2`;
+      ctx.font = "900 14px 'Fredoka One', 'Nunito', sans-serif";
+      const tw = ctx.measureText(label).width + 34;
+      const bx = Math.round((cw - tw) / 2);
+      const by = 68;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+      ctx.strokeStyle = '#f43f5e';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(bx, by, tw, 28, 14);
+      else ctx.rect(bx, by, tw, 28);
+      ctx.fill();
+      ctx.stroke();
       ctx.textAlign = 'center';
-      ctx.fillStyle = pct >= 0.75 ? '#fecaca' : '#e2e8f0';
-      ctx.fillText(pct >= 0.75 ? 'BOSS BREAKOUT IMMINENT!' : 'BOSS BREAKOUT GAUGE', cw / 2, by - 5);
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(label, cw / 2, by + 19);
     }
 
     // B. Crisp Tactical Combat Badge (GUARD SHATTER, ARMOR BREAK, DASH CANCEL, JUMP CANCEL)
@@ -3451,7 +3741,7 @@ class StevenUniverseGame {
       ctx.font = "900 13px 'Fredoka One', 'Nunito', sans-serif";
       const tw = ctx.measureText(activeBadge.text).width + 26;
       const bx = Math.round((cw - tw) / 2);
-      const by = 104;
+      const by = boss ? 164 : 124;
       ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
       ctx.strokeStyle = activeBadge.color;
       ctx.lineWidth = 2;
@@ -3466,14 +3756,14 @@ class StevenUniverseGame {
       ctx.globalAlpha = 1;
     }
 
-    // C. Practice Dojo Hidden-Mechanics Clarity Strip (live indicators when training)
+    // C. Practice Dojo Hidden-Mechanics Clarity Strip (live indicators below boss HUD — zero overlap!)
     if (this.gameMode === 'practice' && this.player) {
       const p = this.player;
       const pills = [
         { label: 'PERFECT LINK +12%', active: !!p.lastPerfectLink && p.comboStepTimer > 0, color: '#fde047' },
         { label: 'CANCEL WINDOW', active: (p.hitConfirmTimer || 0) > 0, color: '#38bdf8' },
         { label: 'PARRY 140ms [I]', active: (p.parryWindow || 0) > 0, color: '#4ade80' },
-        { label: 'GUARD BREAK: FINISHER / [K] / [L]', active: !!p.isFinisherSwing && p.isAttacking, color: '#f472b6' }
+        { label: 'GUARD [SHIFT/C] · LAUNCH [W+J]', active: !!p.isShielding || p.attackVariant === 'up', color: '#f472b6' }
       ];
       ctx.font = "800 11px 'Nunito', sans-serif";
       let totalW = 0;
@@ -3483,7 +3773,7 @@ class StevenUniverseGame {
         return w;
       });
       let px = Math.round((cw - totalW) / 2);
-      const py = 136;
+      const py = 194;
       pills.forEach((pl, idx) => {
         const w = widths[idx];
         ctx.fillStyle = pl.active ? 'rgba(15, 23, 42, 0.92)' : 'rgba(15, 23, 42, 0.58)';
@@ -3501,7 +3791,7 @@ class StevenUniverseGame {
       });
     }
 
-    // D. Subtle live performance/display telemetry pill when non-default graphics, FPS cap, resolution, or windowed mode is active
+    // D. Subtle live performance/display telemetry pill (positioned clear of #actionBarP2 & #bossHud)
     if (this.targetFps > 0 || this.graphicsQuality !== 'high' || this.resolutionPreset !== 'auto' || this.displayMode === 'windowed') {
       const fpsNow = Math.max(1, Math.round(this.currentFps || 60));
       const fpsText = this.targetFps > 0 ? `${fpsNow}/${this.targetFps} FPS` : `${fpsNow} FPS`;
@@ -3511,7 +3801,7 @@ class StevenUniverseGame {
       ctx.font = "800 11px 'Nunito', sans-serif";
       const tw = ctx.measureText(pillText).width + 20;
       const px = cw - tw - 12;
-      const py = ch - 30;
+      const py = (this.playerMode === '2p') ? (ch - 98) : 54;
       ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
       ctx.lineWidth = 1;
@@ -3889,6 +4179,261 @@ class StevenUniverseGame {
       ctx.fill();
       ctx.fillStyle = '#fde047';
       this._drawCelStar(ctx, r * 1.25, 0, 4, 9, 3.5);
+    } else if (p.type === 'ultStevenDome') {
+      // Steven: SU Future Hexagonal Pink Diamond Barrier Dome
+      const prog = 1 - Math.max(0, Math.min(1, (p.life || 0.5) / (p.maxLife || 0.95)));
+      const rad = (p.radius || 175) * (0.42 + prog * 0.68);
+      ctx.translate(p.x, p.y);
+      ctx.globalAlpha = Math.max(0.25, 1 - prog * 0.55);
+      ctx.fillStyle = 'rgba(255, 77, 158, 0.24)';
+      ctx.strokeStyle = '#ff7ab8';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3 + prog * 0.35;
+        const px = Math.cos(a) * rad, py = Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#fff0f7';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, rad * 0.62, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      this._drawCelStar(ctx, 0, 0, 5, rad * 0.22, rad * 0.09);
+      ctx.globalAlpha = 1;
+    } else if (p.type === 'ultGarnetRocket') {
+      // Garnet: Giant Flaming Crimson Rocket Gauntlet
+      const r = p.radius || 38;
+      ctx.translate(p.x, p.y);
+      ctx.scale(p.vx < 0 ? -1 : 1, 1);
+      // Thruster flame cone
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.5, -r * 0.6);
+      ctx.lineTo(-r * 2.2, 0);
+      ctx.lineTo(-r * 0.5, r * 0.6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.5, -r * 0.32);
+      ctx.lineTo(-r * 1.45, 0);
+      ctx.lineTo(-r * 0.5, r * 0.32);
+      ctx.closePath();
+      ctx.fill();
+      // Gauntlet fist body
+      ctx.fillStyle = '#b91c1c';
+      ctx.strokeStyle = '#450a0a';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-r * 0.65, -r * 0.68, r * 1.45, r * 1.36, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fbbf24';
+      this._drawCelStar(ctx, r * 0.1, 0, 4, r * 0.36, r * 0.15);
+    } else if (p.type === 'ultAmethystCyclone') {
+      // Amethyst: Blazing Violet Quartz Spin-Dash Meteor
+      const r = p.radius || 46;
+      ctx.translate(p.x, p.y);
+      ctx.rotate(now / 35);
+      ctx.fillStyle = 'rgba(168, 85, 247, 0.38)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#9333ea';
+      ctx.strokeStyle = '#f5d0fe';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Whip spiral arcs
+      ctx.strokeStyle = '#e879f9';
+      ctx.lineWidth = 3.5;
+      for (let k = 0; k < 3; k++) {
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.02, k * 2.1, k * 2.1 + 1.15);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#ffffff';
+      this._drawCelStar(ctx, 0, 0, 4, r * 0.38, r * 0.14);
+    } else if (p.type === 'ultPearlSpear') {
+      // Pearl: Radiant Cyan-White Holo-Spear Lance
+      const r = p.radius || 28;
+      ctx.translate(p.x, p.y);
+      ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.32)';
+      ctx.fillRect(-r * 2.4, -7, r * 2.8, 14);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(-r * 1.9, -3, r * 2.1, 6);
+      // Spearhead
+      ctx.fillStyle = '#38bdf8';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(r * 1.35, 0);
+      ctx.lineTo(r * 0.1, -13);
+      ctx.lineTo(r * 0.35, 0);
+      ctx.lineTo(r * 0.1, 13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (p.type === 'ultBismuthAnvil') {
+      // Bismuth: Molten Magma Forge Pillar & Anvil Slam
+      const w = p.width || 78, h = p.height || 126;
+      const prog = 1 - Math.max(0, Math.min(1, (p.life || 0.5) / (p.maxLife || 0.95)));
+      ctx.translate(p.x, p.y);
+      ctx.globalAlpha = Math.max(0.3, 1 - prog * 0.45);
+      ctx.fillStyle = '#ea580c';
+      ctx.fillRect(-w * 0.46, -h * 0.5, w * 0.92, h);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(-w * 0.24, -h * 0.48, w * 0.48, h * 0.96);
+      // Forged iron anvil silhouette at crest
+      ctx.fillStyle = '#334155';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.52, -h * 0.42);
+      ctx.lineTo(w * 0.52, -h * 0.42);
+      ctx.lineTo(w * 0.32, -h * 0.18);
+      ctx.lineTo(-w * 0.32, -h * 0.18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    } else if (p.type === 'ultPeridotScrap') {
+      // Peridot: Emerald Ferrokinetic Levitated Metal Blades & Homeworld Plasma Ring
+      const r = p.radius || 30;
+      ctx.translate(p.x, p.y);
+      ctx.rotate(now / 45);
+      // Emerald ferrokinetic magnetic halo
+      ctx.strokeStyle = '#4ade80';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2);
+      ctx.stroke();
+      // Spinning metallic scrap-gear blades
+      ctx.fillStyle = '#64748b';
+      ctx.strokeStyle = '#bbf7d0';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 4; i++) {
+        ctx.rotate(Math.PI * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(6, -6);
+        ctx.lineTo(r * 1.15, -3);
+        ctx.lineTo(r * 0.85, 8);
+        ctx.lineTo(6, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.36, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ecfdf5';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.type === 'ultLapisTsunami') {
+      // Lapis Lazuli: Towering Cerulean Ocean Monarch Tsunami Wave
+      const w = p.width || 195, h = p.height || 170;
+      ctx.translate(p.x, p.y);
+      ctx.scale(p.vx < 0 ? -1 : 1, 1);
+      ctx.fillStyle = 'rgba(2, 132, 199, 0.86)';
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.5, h * 0.5);
+      ctx.quadraticCurveTo(-w * 0.15, -h * 0.55, w * 0.45, -h * 0.35);
+      ctx.quadraticCurveTo(w * 0.22, -h * 0.05, w * 0.5, h * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      // Whitewater foam crest
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.35, h * 0.3);
+      ctx.quadraticCurveTo(-w * 0.05, -h * 0.46, w * 0.44, -h * 0.34);
+      ctx.stroke();
+      ctx.fillStyle = '#bae6fd';
+      ctx.beginPath();
+      ctx.arc(w * 0.36, -h * 0.28, 14, 0, Math.PI * 2);
+      ctx.arc(w * 0.18, -h * 0.34, 10, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.type === 'ultRoseSanctuary') {
+      // Rose Quartz: Radiant Swirling Rose Petal & Starlight Sanctuary Vortex
+      const prog = 1 - Math.max(0, Math.min(1, (p.life || 0.5) / (p.maxLife || 1.05)));
+      const rad = (p.radius || 195) * (0.45 + prog * 0.65);
+      ctx.translate(p.x, p.y);
+      ctx.globalAlpha = Math.max(0.25, 1 - prog * 0.55);
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.20)';
+      ctx.strokeStyle = '#fda4af';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, rad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Orbiting stylized rose petals
+      ctx.rotate(now / 120);
+      for (let i = 0; i < 8; i++) {
+        ctx.rotate(Math.PI * 0.25);
+        ctx.fillStyle = i % 2 === 0 ? '#fb7185' : '#fde68a';
+        ctx.beginPath();
+        ctx.ellipse(rad * 0.72, 0, 16, 8, 0.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#fff1f2';
+      this._drawCelStar(ctx, 0, 0, 5, rad * 0.26, rad * 0.11);
+      ctx.globalAlpha = 1;
+    } else if (p.type === 'ultConnieCrescent') {
+      // Connie: Razor-Sharp Pink-Gold Rose Sword Crescent Slash Wave
+      const r = p.radius || 36;
+      ctx.translate(p.x, p.y);
+      ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
+      ctx.fillStyle = '#ec4899';
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.15, -Math.PI * 0.42, Math.PI * 0.42);
+      ctx.quadraticCurveTo(r * 0.38, 0, Math.cos(-Math.PI * 0.42) * r * 1.15, Math.sin(-Math.PI * 0.42) * r * 1.15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      this._drawCelStar(ctx, r * 0.85, 0, 4, 11, 4);
+    } else if (p.type === 'ultJasperComet') {
+      // Jasper: Blazing Golden-Orange Apex Quartz Helmet Comet Drill
+      const w = p.width || 210, h = p.height || 112;
+      ctx.translate(p.x, p.y);
+      ctx.scale(p.vx < 0 ? -1 : 1, 1);
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.45)';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5, 0);
+      ctx.lineTo(-w * 0.5, -h * 0.5);
+      ctx.lineTo(-w * 0.32, 0);
+      ctx.lineTo(-w * 0.5, h * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ea580c';
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5, 0);
+      ctx.lineTo(-w * 0.25, -h * 0.34);
+      ctx.lineTo(-w * 0.12, 0);
+      ctx.lineTo(-w * 0.25, h * 0.34);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Amber shock rings
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 10, h * 0.46, 0, 0, Math.PI * 2);
+      ctx.stroke();
     } else if (p.type === 'fusionPrismCannon' || p.type === 'hyperPrismaticLaser' || p.type === 'comboPrismBeam') {
       // Rainbow Quartz 2.0: Zero-Alloc 5-Band Cel Rainbow Prism Beam OR Spinning Star Bolt!
       ctx.translate(p.x, p.y);
@@ -5079,6 +5624,36 @@ class StevenUniverseGame {
       ctx.beginPath();
       ctx.ellipse(len * 0.25, 0, r * 0.38, r * 1.15, 0, 0, Math.PI * 2);
       ctx.stroke();
+    } else if (p.type === 'enemyMeleeHit') {
+      // Crisp enemy melee slash arc (crimson if unblockable, gold/enemy-colored if parryable/blockable)
+      ctx.translate(p.x, p.y);
+      const dir = (p.facing || (p.followEnemy ? p.followEnemy.facing : 1) || 1);
+      ctx.scale(dir, 1);
+      const r = Math.max(24, (p.width || 56) * 0.48);
+      const col = p.unblockable ? '#ef4444' : (p.color || '#facc15');
+      ctx.strokeStyle = col;
+      ctx.lineWidth = p.unblockable ? 7 : 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(-r * 0.25, 0, r, -Math.PI * 0.45, Math.PI * 0.45);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(-r * 0.25, 0, r * 0.88, -Math.PI * 0.38, Math.PI * 0.38);
+      ctx.stroke();
+    } else if (p.type === 'plungeShockwave') {
+      // Aerial Meteor Plunge landing impact shockwave
+      const w = p.width || 160;
+      ctx.translate(p.x, p.y);
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.28)';
+      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.5, 20, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = p.color || '#fde047';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.5, 18, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.32, 10, 0, 0, Math.PI * 2); ctx.stroke();
     } else if (p.type === 'enemyShockwave') {
       // Upgraded Boss Seismic / Elemental Ground Shockwave Surge!
       ctx.translate(p.x, p.y);
@@ -5142,6 +5717,10 @@ class StevenUniverseGame {
         btnOverdriveP2: document.getElementById('btnOverdriveP2'),
         btnTextP2: document.getElementById('btnOverdriveTextP2'),
         p2Panel: document.getElementById('hudP2Panel'),
+        guardFillP1: document.getElementById('guardBarFillP1'),
+        guardFillP2: document.getElementById('guardBarFillP2'),
+        btnTagHud: document.getElementById('btnTagHud'),
+        btnTagText: document.getElementById('btnTagText'),
         scoreEl: document.getElementById('hudScore'),
         bubbledEl: document.getElementById('hudBubbledGems')
       };
@@ -5189,7 +5768,7 @@ class StevenUniverseGame {
       const secLeft = Math.ceil(this.overdriveTimer);
       const pctTxt = `${secLeft}s ACTIVE!`;
       const btnCls = 'btn-overdrive-hud active';
-      const btnTxt = `${odTheme.short} ACTIVE (${secLeft}s)`;
+      const btnTxt = `SURGE ${secLeft}s`;
       if (fill && hc.p1W !== fillW) { fill.style.width = fillW; hc.p1W = fillW; }
       if (pct && hc.p1Pct !== pctTxt) { pct.textContent = pctTxt; hc.p1Pct = pctTxt; }
       if (btnOverdrive) {
@@ -5201,8 +5780,9 @@ class StevenUniverseGame {
       const fillW = `${this.starPowerMeter.toFixed(1)}%`;
       const pctTxt = `${Math.floor(this.starPowerMeter)}%`;
       const isReady = this.starPowerMeter >= 100 || this.gameMode === 'practice';
+      const surgeKey = this.playerMode === '2p' ? 'R' : 'U';
       const btnCls = `btn-overdrive-hud ${isReady ? 'ready' : 'disabled'}`;
-      const btnTxt = isReady ? `${odTheme.short} READY! [${this.playerMode === '2p' ? 'R' : 'U'}]` : odTheme.name;
+      const btnTxt = isReady ? `SURGE! [${surgeKey}]` : `SURGE [${surgeKey}]`;
       if (fill && hc.p1W !== fillW) { fill.style.width = fillW; hc.p1W = fillW; }
       if (pct && hc.p1Pct !== pctTxt) { pct.textContent = pctTxt; hc.p1Pct = pctTxt; }
       if (btnOverdrive) {
@@ -5246,7 +5826,7 @@ class StevenUniverseGame {
         const secLeft = Math.ceil(this.overdriveTimerP2);
         const pctTxt = `${secLeft}s ACTIVE!`;
         const btnCls = 'btn-overdrive-hud active';
-        const btnTxt = `${odThemeP2.short} ACTIVE (${secLeft}s)`;
+        const btnTxt = `SURGE ${secLeft}s`;
         if (fillP2 && hc.p2W !== fillW) { fillP2.style.width = fillW; hc.p2W = fillW; }
         if (pctP2 && hc.p2Pct !== pctTxt) { pctP2.textContent = pctTxt; hc.p2Pct = pctTxt; }
         if (btnOverdriveP2) {
@@ -5259,13 +5839,51 @@ class StevenUniverseGame {
         const pctTxt = `${Math.floor(curP2)}%`;
         const isReadyP2 = curP2 >= 100 || this.gameMode === 'practice';
         const btnCls = `btn-overdrive-hud ${isReadyP2 ? 'ready' : 'disabled'}`;
-        const btnTxt = isReadyP2 ? `${odThemeP2.short} READY! [O]` : odThemeP2.name;
+        const btnTxt = isReadyP2 ? 'SURGE! [O]' : 'SURGE [O]';
         if (fillP2 && hc.p2W !== fillW) { fillP2.style.width = fillW; hc.p2W = fillW; }
         if (pctP2 && hc.p2Pct !== pctTxt) { pctP2.textContent = pctTxt; hc.p2Pct = pctTxt; }
         if (btnOverdriveP2) {
           if (hc.p2Cls !== btnCls) { btnOverdriveP2.className = btnCls; hc.p2Cls = btnCls; }
           if (btnTextP2 && hc.p2Txt !== btnTxt) { btnTextP2.textContent = btnTxt; hc.p2Txt = btnTxt; }
         }
+      }
+    }
+
+    // 2b. Universal Guard Gauge Bars (P1 & P2) + 1P Tag-Team Swap Button
+    if (d.guardFillP1 && this.player) {
+      const gMax = Math.max(1, this.player.guardMax || 100);
+      const gPct = Math.max(0, Math.min(100, ((this.player.guardMeter ?? gMax) / gMax) * 100));
+      const gW = `${gPct.toFixed(0)}%`;
+      if (hc.g1W !== gW) { d.guardFillP1.style.width = gW; hc.g1W = gW; }
+      const gState = (this.player.guardBrokenTimer > 0) ? 'broken' : (gPct < 30 ? 'low' : 'ok');
+      if (hc.g1S !== gState) {
+        d.guardFillP1.classList.toggle('broken', gState === 'broken');
+        d.guardFillP1.classList.toggle('low', gState === 'low');
+        hc.g1S = gState;
+      }
+    }
+    if (d.guardFillP2 && this.player2) {
+      const gMax2 = Math.max(1, this.player2.guardMax || 100);
+      const gPct2 = Math.max(0, Math.min(100, ((this.player2.guardMeter ?? gMax2) / gMax2) * 100));
+      const gW2 = `${gPct2.toFixed(0)}%`;
+      if (hc.g2W !== gW2) { d.guardFillP2.style.width = gW2; hc.g2W = gW2; }
+      const gState2 = (this.player2.guardBrokenTimer > 0) ? 'broken' : (gPct2 < 30 ? 'low' : 'ok');
+      if (hc.g2S !== gState2) {
+        d.guardFillP2.classList.toggle('broken', gState2 === 'broken');
+        d.guardFillP2.classList.toggle('low', gState2 === 'low');
+        hc.g2S = gState2;
+      }
+    }
+    if (d.btnTagHud) {
+      const showTag = (this.hasValidTagPartner() && !this.isFused && !this.isHyperAttack);
+      d.btnTagHud.style.display = showTag ? 'inline-flex' : 'none';
+      if (showTag && d.btnTagText) {
+        const partnerMeta = GUARDIAN_DATA[this.partnerChar1P];
+        const pName = partnerMeta ? partnerMeta.name.split(' ')[0].toUpperCase() : 'PARTNER';
+        const cd = this.tagSwapCooldown || 0;
+        const tTxt = cd > 0 ? `TAG ${cd.toFixed(1)}s` : `TAG ${pName} [Q]`;
+        if (hc.tagTxt !== tTxt) { d.btnTagText.textContent = tTxt; hc.tagTxt = tTxt; }
+        d.btnTagHud.classList.toggle('cooldown', cd > 0 || (this.reserveHeartHp1P || 0) <= 0);
       }
     }
 
@@ -5289,37 +5907,403 @@ class StevenUniverseGame {
   // ==========================================================
   addFusionSync(amount) {
     if (this.isFused || this.isHyperAttack) return;
+    const meterMult = (this.arcadeBoons && this.arcadeBoons.meterMult) || 1;
     // Cap cleanly at 100% to prevent overdrive runaway
-    this.fusionEnergy = Math.min(100, (this.fusionEnergy || 0) + amount);
+    this.fusionEnergy = Math.min(100, (this.fusionEnergy || 0) + amount * meterMult);
+    this.updateFusionHUD();
+  }
+
+  hasValidTagPartner() {
+    if (this.playerMode === '2p' || this.gameMode === 'versus') return false;
+    if (!this.partnerChar1P || this.partnerChar1P === 'none') return false;
+    if (this.player && this.partnerChar1P === this.player.activeChar) return false;
+    if (!this.player && this.partnerChar1P === this.selectedCharP1) return false;
+    return true;
+  }
+
+  // ==========================================================
+  // 1P TAG-TEAM SWAP, QUICK ASSIST, SOLO ULTIMATE, FUSION & DUAL ULTIMATE
+  // ==========================================================
+  swapTagPartner(isEmergency = false) {
+    if (this.state !== 'playing' || !this.hasValidTagPartner()) return;
+    if (this.isFused || this.isHyperAttack) return;
+    if (!isEmergency && (this.tagSwapCooldown || 0) > 0) return;
+    if ((this.reserveHeartHp1P || 0) <= 0) {
+      if (this.particles) this.particles.addCalloutText(this.player.x, this.player.y - 72, 'PARTNER POOFED!', '#ef4444', 2);
+      return;
+    }
+
+    const prevChar = this.player.activeChar;
+    const nextChar = this.partnerChar1P;
+    if (!nextChar || nextChar === prevChar) return;
+
+    // Swap active & reserve HP / Heart / Overdrive pools cleanly using canonical heartHpP1/maxHeartHpP1 fields
+    const prevHp = this.heartHpP1 || 0;
+    const prevMaxHp = this.maxHeartHpP1 || this.getHeartPoolSpec(this.player).maxHp;
+    const prevHearts = this.currentHearts || 0;
+    const prevOd = this.starPowerMeter || 0;
+
+    this.partnerChar1P = prevChar;
+    this.selectedCharP1 = nextChar;
+    this.player.switchCharacter(nextChar, this.audio, this.particles);
+
+    this.maxHeartHpP1 = this.reserveMaxHeartHp1P || this.getHeartPoolSpec(this.player).maxHp;
+    this.heartHpP1 = Math.max(1, Math.min(this.maxHeartHpP1, this.reserveHeartHp1P || this.maxHeartHpP1));
+    this.starPowerMeter = this.reserveOverdrive1P || 0;
+
+    this.reserveMaxHeartHp1P = prevMaxHp;
+    this.reserveHeartHp1P = Math.max(0, prevHp);
+    this.reserveHearts1P = Math.max(0, prevHearts);
+    this.reserveOverdrive1P = prevOd;
+
+    this.syncHeartPoolCounts();
+    this.tagSwapCooldown = isEmergency ? 6.0 : 4.5;
+    // Brief clean tag-in invulnerability (explicitly overwrites any 999 fallen invulnerableTimer!)
+    this.player.invulnerableTimer = isEmergency ? 1.1 : 0.65;
+    this.player.hitstunTimer = 0;
+    this.player.guardBrokenTimer = 0;
+    this.player.guardMeter = this.player.guardMax;
+
+    // Tag-in entry shockwave strike!
+    const partnerMeta = GUARDIAN_DATA[nextChar] || {};
+    this.projectiles.push({
+      x: this.player.x + (this.player.facing || 1) * 44,
+      y: this.player.y - 36,
+      vx: (this.player.facing || 1) * 420,
+      vy: 0,
+      radius: 36,
+      damage: 28,
+      type: 'plungeShockwave',
+      color: partnerMeta.color || '#38bdf8',
+      ownerPlayerId: 'p1',
+      life: 0.28
+    });
+    if (this.audio) this.audio.playSfx('tagSwap');
+    if (this.particles) {
+      this.particles.addPoof(this.player.x, this.player.y - 34, partnerMeta.color || '#38bdf8');
+      this.particles.addCalloutText(this.player.x, this.player.y - 84, `TAG IN: ${(partnerMeta.name || nextChar).toUpperCase()}!`, partnerMeta.color || '#fde047', 3);
+    }
+    this.addFusionSync(8);
+    this.updateHUD();
+    this.updateActionBar();
+  }
+
+  triggerPartnerAssist() {
+    if (this.playerMode === '2p' || !this.partnerChar1P || this.gameMode === 'versus') return false;
+    if ((this.reserveHeartHp1P || 0) <= 0) return false;
+    if (this.fusionEnergy < 50 && this.gameMode !== 'practice') return false;
+    if (this.gameMode !== 'practice') this.fusionEnergy = Math.max(0, this.fusionEnergy - 50);
+
+    const pMeta = GUARDIAN_DATA[this.partnerChar1P] || { name: 'Partner', color: '#38bdf8' };
+    const dir = this.player.facing || 1;
+    for (let s = 0; s < 3; s++) {
+      this.projectiles.push({
+        x: this.player.x + dir * (36 + s * 20),
+        y: this.player.y - 42 + (s - 1) * 16,
+        vx: dir * (580 + s * 60),
+        vy: (s - 1) * 45,
+        radius: 22,
+        damage: 38,
+        type: 'assistStrike',
+        color: pMeta.color || '#38bdf8',
+        ownerPlayerId: 'p1',
+        homing: 120,
+        life: 0.9
+      });
+    }
+    if (this.audio) this.audio.playSfx('tagSwap');
+    if (this.particles) {
+      this.particles.addSparkle(this.player.x + dir * 24, this.player.y - 40, pMeta.color || '#38bdf8', 18, 6);
+      this.particles.addCalloutText(this.player.x, this.player.y - 90, `★ ${pMeta.name.toUpperCase()} ASSIST!`, pMeta.color || '#fde047', 3);
+    }
+    this.updateFusionHUD();
+    return true;
+  }
+
+  executeDualTagUltimate(c1, c2) {
+    const m1 = GUARDIAN_DATA[c1] || { name: c1, color: '#f472b6' };
+    const m2 = GUARDIAN_DATA[c2] || { name: c2, color: '#38bdf8' };
+    this.fusionEnergy = (this.gameMode === 'practice') ? 100 : 0;
+    this.synergyBuffTimer = 8.0;
+    this.player.hasSynergyBuff = true;
+    if (this.player2) this.player2.hasSynergyBuff = true;
+    this.triggerHitstop(0.08, 6);
+    if (this.audio) {
+      this.audio.playSfx('overdrive');
+      this.audio.playSfx('stageClear');
+    }
+    for (const dir of [-1, 1]) {
+      this.projectiles.push({
+        x: this.player.x + dir * 40,
+        y: this.player.y - 48,
+        vx: dir * 680,
+        vy: 0,
+        width: 260,
+        height: 150,
+        damage: 240,
+        type: 'hyperPrismaticLaser',
+        color: dir < 0 ? (m1.color || '#f472b6') : (m2.color || '#38bdf8'),
+        ownerPlayerId: 'p1',
+        life: 1.1
+      });
+    }
+    this.healPlayerHearts(false, 1);
+    if (this.player2) this.healPlayerHearts(true, 1);
+    if (this.particles) {
+      this.particles.addImpactFrame(this.player.x, this.player.y - 45, m1.color || '#fde047', 210);
+      this.particles.addCalloutText(this.player.x, this.player.y - 110, `★ DUAL TAG ULTIMATE: ${m1.name.toUpperCase()} × ${m2.name.toUpperCase()}!`, '#fde047', 4);
+    }
+    this.showCombatBadge('DUAL TAG ULTIMATE + SYNERGY!', '#fde047', 1.6);
+    this.updateHUD();
+    this.updateFusionHUD();
+  }
+
+  executeSoloUltimate(charKey) {
+    const ult = (typeof SOLO_ULTIMATES !== 'undefined' && SOLO_ULTIMATES[charKey])
+      ? SOLO_ULTIMATES[charKey]
+      : { name: 'Crystal Starburst', shortName: 'STARBURST', color: '#f472b6', accent: '#fde047', dmg: 240, heal: 0, style: 'dome', quote: 'CRYSTAL GEM ULTIMATE!' };
+    const meta = (typeof GUARDIAN_DATA !== 'undefined' && GUARDIAN_DATA[charKey]) || { name: charKey, color: ult.color };
+    const p = this.player;
+    if (!p) return;
+
+    this.fusionEnergy = (this.gameMode === 'practice') ? 100 : 0;
+    p.invulnerableTimer = Math.max(p.invulnerableTimer || 0, 1.15);
+    this.triggerHitstop(0.085, 6.5);
+    if (this.triggerCameraZoom) this.triggerCameraZoom(0.10, 0.45, p.x, p.y - 50);
+    if (this.audio) {
+      this.audio.playSfx('overdrive');
+      this.audio.playSfx('stageClear');
+    }
+
+    const dir = p.facing || 1;
+    const baseDmg = Math.round(ult.dmg * ((this.arcadeBoons && this.arcadeBoons.atkMult) || 1));
+
+    // 10 Lore-Accurate Individual Gem Ultimates (Distinct visuals & patterns — no shared rainbow beam!)
+    if (charKey === 'steven') {
+      // Steven: SU Future Hexagonal Pink Diamond Barrier Dome expanding outward
+      this.projectiles.push({
+        x: p.x,
+        y: p.y - 44,
+        vx: 0,
+        vy: 0,
+        radius: 175,
+        damage: baseDmg,
+        type: 'ultStevenDome',
+        color: '#ff4d9e',
+        ownerPlayerId: 'p1',
+        life: 0.95,
+        maxLife: 0.95
+      });
+    } else if (charKey === 'garnet') {
+      // Garnet: 4 Twin Superheated Rocket Gauntlets blasting left & right
+      for (const d of [-1, 1]) {
+        for (let k = 0; k < 2; k++) {
+          this.projectiles.push({
+            x: p.x + d * (36 + k * 24),
+            y: p.y - 38 - k * 28,
+            vx: d * (740 + k * 110),
+            vy: 0,
+            radius: 38,
+            damage: Math.round(baseDmg * 0.62),
+            type: 'ultGarnetRocket',
+            color: '#ef4444',
+            ownerPlayerId: 'p1',
+            life: 1.05
+          });
+        }
+      }
+    } else if (charKey === 'amethyst') {
+      // Amethyst: 3 Violet Quartz Spin-Dash Meteors spiraling outward
+      for (let i = -1; i <= 1; i++) {
+        this.projectiles.push({
+          x: p.x + i * 26,
+          y: p.y - 46,
+          vx: (i === 0 ? dir : i) * 640,
+          vy: i === 0 ? -90 : -40,
+          radius: 46,
+          damage: Math.round(baseDmg * 0.72),
+          type: 'ultAmethystCyclone',
+          color: '#a855f7',
+          ownerPlayerId: 'p1',
+          life: 1.0
+        });
+      }
+    } else if (charKey === 'pearl') {
+      // Pearl: 6 Radiant Cyan-White Holo-Spear Lances fanning across the arena
+      for (let i = 0; i < 6; i++) {
+        const angle = (-0.28 + i * 0.11);
+        this.projectiles.push({
+          x: p.x + dir * 24,
+          y: p.y - 54 + (i - 2.5) * 14,
+          vx: dir * Math.cos(angle) * 880,
+          vy: Math.sin(angle) * 300,
+          radius: 28,
+          damage: Math.round(baseDmg * 0.48),
+          type: 'ultPearlSpear',
+          color: '#38bdf8',
+          ownerPlayerId: 'p1',
+          life: 1.05
+        });
+      }
+    } else if (charKey === 'bismuth') {
+      // Bismuth: 5 Molten Magma Forge Anvil Pillars erupting across the ground
+      for (let i = -2; i <= 2; i++) {
+        this.projectiles.push({
+          x: p.x + i * 115,
+          y: this.groundY - 58,
+          vx: 0,
+          vy: 0,
+          width: 78,
+          height: 126,
+          damage: Math.round(baseDmg * 0.78),
+          type: 'ultBismuthAnvil',
+          color: '#f97316',
+          ownerPlayerId: 'p1',
+          life: 0.95,
+          maxLife: 0.95
+        });
+      }
+    } else if (charKey === 'peridot') {
+      // Peridot: 6 Emerald Ferrokinetic Levitated Metal Scrap Blades & Plasma Rings
+      for (let i = 0; i < 6; i++) {
+        const d = (i % 2 === 0) ? dir : -dir;
+        const lane = Math.floor(i / 2);
+        this.projectiles.push({
+          x: p.x + d * (34 + lane * 26),
+          y: p.y - 32 - lane * 28,
+          vx: d * (680 + lane * 95),
+          vy: (lane - 1) * 45,
+          radius: 30,
+          damage: Math.round(baseDmg * 0.52),
+          type: 'ultPeridotScrap',
+          color: '#22c55e',
+          ownerPlayerId: 'p1',
+          life: 1.05
+        });
+      }
+    } else if (charKey === 'lapis') {
+      // Lapis Lazuli: Towering Cerulean Ocean Monarch Tsunami Wave
+      this.projectiles.push({
+        x: p.x + dir * 56,
+        y: this.groundY - 82,
+        vx: dir * 640,
+        vy: 0,
+        width: 195,
+        height: 170,
+        damage: baseDmg,
+        type: 'ultLapisTsunami',
+        color: '#0ea5e9',
+        ownerPlayerId: 'p1',
+        life: 1.25
+      });
+    } else if (charKey === 'rose') {
+      // Rose Quartz: Radiant Swirling Rose Petal & Starlight Sanctuary Vortex
+      this.projectiles.push({
+        x: p.x,
+        y: p.y - 48,
+        vx: 0,
+        vy: 0,
+        radius: 195,
+        damage: baseDmg,
+        type: 'ultRoseSanctuary',
+        color: '#f43f5e',
+        ownerPlayerId: 'p1',
+        life: 1.05,
+        maxLife: 1.05
+      });
+    } else if (charKey === 'connie') {
+      // Connie: 5 Razor-Sharp Pink-Gold Rose Sword Crescent Slash Waves
+      for (let i = 0; i < 5; i++) {
+        const offset = (i - 2) * 18;
+        this.projectiles.push({
+          x: p.x + dir * (36 + i * 26),
+          y: p.y - 46 + offset,
+          vx: dir * (820 + i * 35),
+          vy: offset * 2.2,
+          radius: 36,
+          damage: Math.round(baseDmg * 0.52),
+          type: 'ultConnieCrescent',
+          color: '#ec4899',
+          ownerPlayerId: 'p1',
+          life: 0.95
+        });
+      }
+    } else {
+      // Jasper: Blazing Golden-Orange Apex Quartz Helmet Comet Drill
+      this.projectiles.push({
+        x: p.x + dir * 48,
+        y: p.y - 48,
+        vx: dir * 820,
+        vy: 0,
+        width: 210,
+        height: 112,
+        damage: baseDmg,
+        type: 'ultJasperComet',
+        color: '#f59e0b',
+        ownerPlayerId: 'p1',
+        life: 1.05
+      });
+    }
+
+    if (ult.heal > 0) {
+      this.healPlayerHearts(false, ult.heal);
+    }
+
+    if (this.particles) {
+      this.particles.addImpactFrame(p.x, p.y - 46, ult.color, 210);
+      this.particles.addSparkle(p.x, p.y - 46, ult.accent, 28, 8);
+      this.particles.addCalloutText(p.x, p.y - 108, `${(meta.name || charKey).toUpperCase()} · ${ult.name.toUpperCase()}!`, ult.color, 4);
+    }
+    this.showCombatBadge(`${ult.shortName}!`, ult.color, 1.6);
+    this.updateHUD();
     this.updateFusionHUD();
   }
 
   triggerFusion() {
-    if (this.playerMode !== '2p' || !this.player2) {
+    if (this.gameMode === 'versus') return;
+    if (this.isHyperAttack || this.isFused) return;
+
+    const is2P = (this.playerMode === '2p' && !!this.player2);
+    const hasTag = !is2P && this.hasValidTagPartner();
+
+    // 1P Solo Mode (No Tag Partner) -> Individual Character [V] Ultimate at 100%!
+    if (!is2P && !hasTag) {
+      if (this.player.isFallen) return;
+      if (this.fusionEnergy < 100 && this.gameMode !== 'practice') {
+        this.audio.playSfx('hit');
+        this.particles.addCalloutText(this.player.x, this.player.y - 70, `ULTIMATE ${Math.floor(this.fusionEnergy)}% / 100%`, '#f59e0b', 2);
+        return;
+      }
+      this.executeSoloUltimate(this.player.activeChar);
       return;
     }
 
-    if (this.isHyperAttack || this.isFused) {
-      return;
-    }
+    const partnerChar = is2P ? this.player2.activeChar : this.partnerChar1P;
+    if (!partnerChar) return;
 
-    if (this.player.isFallen || this.player2.isFallen) {
+    if (this.player.isFallen || (is2P && this.player2.isFallen) || (!is2P && (this.reserveHeartHp1P || 0) <= 0)) {
       this.audio.playSfx('hit');
-      this.particles.addDamageText(this.player.x, this.player.y - 70, '⚠️ CANNOT FUSE: PARTNER IS DOWN!', true, '#ef4444');
+      this.particles.addCalloutText(this.player.x, this.player.y - 70, 'PARTNER IS DOWN!', '#ef4444', 2);
       return;
     }
 
-    const fusion = getCanonFusion(this.player.activeChar, this.player2.activeChar);
-
-    if (!fusion) {
-      this.audio.playSfx('hit');
-      this.particles.addDamageText(this.player.x, this.player.y - 70, '⚠️ NO CANON FUSION FOR THIS PAIR!', true, '#ef4444');
+    // 1P Quick Assist at 50%-99% Sync!
+    if (!is2P && this.fusionEnergy >= 50 && this.fusionEnergy < 100 && this.gameMode !== 'practice') {
+      this.triggerPartnerAssist();
       return;
     }
 
     if (this.fusionEnergy < 100 && this.gameMode !== 'practice') {
       this.audio.playSfx('hit');
-      this.particles.addDamageText(this.player.x, this.player.y - 70, `NEED 100% SYNC (${Math.floor(this.fusionEnergy)}%)`, true, '#f59e0b');
+      this.particles.addCalloutText(this.player.x, this.player.y - 70, `NEED ${is2P ? '100%' : '50%/100%'} SYNC (${Math.floor(this.fusionEnergy)}%)`, '#f59e0b', 2);
+      return;
+    }
+
+    const fusion = getCanonFusion(this.player.activeChar, partnerChar);
+
+    if (!fusion) {
+      // Every pair has a rewarding 100% Sync payoff via Dual Tag-Team Ultimate!
+      this.executeDualTagUltimate(this.player.activeChar, partnerChar);
       return;
     }
 
@@ -5327,7 +6311,7 @@ class StevenUniverseGame {
     const power = FUSION_POWER[fusion.id] || { nuke: 1.0, duration: 12.0, heal: 1, title: 'GEM FUSION' };
 
     this.startCutin({
-      kicker: 'GEM FUSION',
+      kicker: is2P ? 'GEM FUSION' : 'SOLO TAG FUSION',
       kickerColor: fusion.color || '#f472b6',
       portraitId: (fusion.gems && fusion.gems[0]) || fusion.id,
       secondPortraitId: (fusion.gems && fusion.gems[1]) || null,
@@ -5415,31 +6399,34 @@ class StevenUniverseGame {
     const coop = COOP_FUSION_MOVES[fid];
     const odP1 = !!this.isOverdriveActive;
     const odP2 = !!this.isOverdriveActiveP2;
-    const dmgMult = (odP1 && odP2) ? 2.5 : ((odP2 || odP1 || this.player.isPinkOverdrive) ? 2.0 : 1.0);
-    const cdScale = (odP2 || (odP1 && odP2)) ? 0.5 : 1.0;
+    const dmgMult = (odP1 && odP2) ? 2.2 : ((odP2 || odP1 || this.player.isPinkOverdrive) ? 1.65 : 1.0);
+    const cdScale = (odP2 || (odP1 && odP2)) ? 0.65 : 1.0;
 
     if (slot === 'j') {
-      this.player2AttackCooldown = 0.22 * cdScale;
+      this.player2AttackCooldown = 0.26 * cdScale;
       this.triggerSlotAnimation('slotP2_J');
       this.player.facing = this.player.facing || 1;
       if (typeof this.player.executeAttackJ === 'function') {
         this.player.executeAttackJ(this.audio, this.particles, this.projectiles);
       }
       const moveName = coop?.p2?.j?.name || this.player.comboMoveName || 'Synergy Strike';
-      this.particles.addDamageText(this.player.x, this.player.y - 82, `${moveName}!`, false, this.player.fusionData.color || '#ec4899');
+      this.particles.addCalloutText(this.player.x, this.player.y - 82, `${moveName}!`, this.player.fusionData.color || '#ec4899', 1);
     } else if (slot === 'k') {
-      this.player2SpecialCooldown = 0.85 * cdScale;
+      // Fixed: P2 [K] executes Fusion Special K (no longer spams Skill L!)
+      this.player2SpecialCooldown = 1.05 * cdScale;
       this.triggerSlotAnimation('slotP2_K');
+      if (typeof this.player.executeFusionSpecialK === 'function') {
+        this.player.executeFusionSpecialK(this.audio, this.particles, this.projectiles, dmgMult);
+      }
+    } else if (slot === 'l') {
+      // Fixed: P2 [L] executes Fusion Skill L (no longer spams the Hyper Screen Nuke!)
+      this.player2SkillCooldown = 3.6 * cdScale;
+      this.triggerSlotAnimation('slotP2_L');
       if (typeof this.player.executeFusionSkillL === 'function') {
         this.player.executeFusionSkillL(this.audio, this.particles, this.pickups, this.projectiles, dmgMult);
       }
-    } else if (slot === 'l') {
-      this.player2SkillCooldown = 3.5 * cdScale;
-      this.triggerSlotAnimation('slotP2_L');
-      this.audio.playSfx('overdrive');
-      this.executeHyperAttackBlast(this.player.fusionData);
-      const moveName = coop?.p2?.l?.name || 'Harmony Surge';
-      this.particles.addDamageText(this.player.x, this.player.y - 110, `🌟 ${moveName}! 🌟`, true, '#fde047');
+      const moveName = coop?.p2?.l?.name || 'Harmony Skill';
+      this.particles.addCalloutText(this.player.x, this.player.y - 104, `★ ${moveName}!`, '#fde047', 2);
     }
   }
 
@@ -5622,7 +6609,8 @@ class StevenUniverseGame {
     } else if (fid === 'opal') {
       this.audio.playSfx('laser');
       for (let k = 0; k < 18; k++) {
-        setTimeout(() => {
+        this.scheduleGameEvent(k * 0.045, () => {
+          if (this.state !== 'playing') return;
           this.projectiles.push({
             x: 80 + Math.random() * (this.stageWidth - 160),
             y: 40,
@@ -5632,9 +6620,10 @@ class StevenUniverseGame {
             damage: Math.round(75 * dmgMult),
             type: 'hyperOpalLightArrow',
             color: '#818cf8',
+            ownerPlayerId: 'p1',
             life: 1.1
           });
-        }, k * 45);
+        });
       }
       this.particles.addDamageText(this.player.x, this.player.y - 100, '🏹 CELESTIAL LIGHT ARROW RAIN! (330 DMG)', true, '#818cf8');
     } else if (fid === 'malachite') {
@@ -5782,8 +6771,13 @@ class StevenUniverseGame {
     const touchFuse = d.touchFuse;
     const touchLbl = d.touchLbl;
 
-    // Strict Rule: Fusion is exclusively a 2-Player feature and must be hidden in 1-Player mode!
-    if (this.playerMode !== '2p') {
+    // Hide Sync/Ultimate HUD only in 1v1 Versus mode
+    const is2P = (this.playerMode === '2p' && !!this.player2);
+    const hasTag = !is2P && this.hasValidTagPartner();
+    const isSoloMode = !is2P && !hasTag;
+    const partnerChar = is2P ? this.player2.activeChar : (hasTag ? this.partnerChar1P : null);
+
+    if (this.gameMode === 'versus') {
       if (container) container.style.display = 'none';
       if (btnEl) btnEl.style.display = 'none';
       if (btnElP2) btnElP2.style.display = 'none';
@@ -5800,19 +6794,13 @@ class StevenUniverseGame {
       return;
     }
 
+    if (container) container.style.display = 'flex';
     if (btnEl) btnEl.style.display = 'inline-flex';
-    if (btnElP2) btnElP2.style.display = 'inline-flex';
+    if (btnElP2) btnElP2.style.display = is2P ? 'inline-flex' : 'none';
     if (touchFuse) touchFuse.style.display = this.isRealMobile ? 'flex' : 'none';
 
-    let fusion = null;
-    let canFuse = false;
-    let isIndependent = false;
-
-    if (this.player2) {
-      fusion = getCanonFusion(this.player.activeChar, this.player2.activeChar);
-      canFuse = !!fusion;
-      isIndependent = !canFuse;
-    }
+    const fusion = partnerChar ? getCanonFusion(this.player.activeChar, partnerChar) : null;
+    const soloUlt = (typeof SOLO_ULTIMATES !== 'undefined' && this.player) ? SOLO_ULTIMATES[this.player.activeChar] : null;
 
     if (this.isHyperAttack || this.isFused) {
       if (container) container.style.display = 'flex';
@@ -5840,70 +6828,254 @@ class StevenUniverseGame {
         touchFuse.classList.add('ready');
         if (touchLbl) touchLbl.textContent = 'HYPER!';
       }
-    } else if (isIndependent) {
-      if (fillEl) {
-        fillEl.style.width = '0%';
-        fillEl.style.background = '#64748b';
-      }
-      if (iconEl) iconEl.textContent = '⚠️';
-      if (labelEl) labelEl.textContent = 'NO CANON FUSION';
-      if (pctEl) pctEl.textContent = '—';
-      if (btnEl) {
-        btnEl.className = 'btn-fuse-hud disabled';
-        if (btnText) btnText.textContent = 'INDEPENDENT GEMS';
-        btnEl.title = 'No canonical Steven Universe show fusion exists for this gem pair.';
-      }
-      if (btnElP2) {
-        btnElP2.className = 'btn-fuse-hud disabled';
-        if (btnTextP2) btnTextP2.textContent = 'INDEPENDENT GEMS';
-        btnElP2.title = 'No canonical Steven Universe show fusion exists for this gem pair.';
-      }
-      if (touchFuse) {
-        touchFuse.classList.remove('ready');
-        if (touchLbl) touchLbl.textContent = 'NO FUSION';
-      }
     } else {
       const isReady = this.fusionEnergy >= 100 || this.gameMode === 'practice';
+      const isAssistReady = hasTag && this.fusionEnergy >= 50 && !isReady;
       const displayPct = Math.min(100, Math.floor(this.fusionEnergy));
 
       if (fillEl) {
         fillEl.style.width = `${isReady ? 100 : displayPct}%`;
-        fillEl.style.background = isReady
-          ? 'linear-gradient(90deg, #ff1493, #a855f7, #06b6d4, #f59e0b)'
-          : 'linear-gradient(90deg, #6366f1, #a855f7, #ec4899)';
+        if (isSoloMode && soloUlt) {
+          fillEl.style.background = isReady
+            ? `linear-gradient(90deg, ${soloUlt.color}, ${soloUlt.accent})`
+            : soloUlt.color;
+        } else {
+          fillEl.style.background = isReady
+            ? 'linear-gradient(90deg, #f472b6, #facc15)'
+            : isAssistReady
+              ? '#38bdf8'
+              : '#a855f7';
+        }
       }
-      if (iconEl) iconEl.textContent = fusion.icon || '💎';
-      if (labelEl) labelEl.textContent = `SYNC: ${fusion.name.toUpperCase()}`;
-      if (pctEl) pctEl.textContent = isReady ? '100% READY!' : `${displayPct}%`;
+      if (iconEl) iconEl.textContent = isSoloMode ? '★' : (fusion ? (fusion.icon || '💎') : '⚡');
+      if (labelEl) {
+        if (isSoloMode) {
+          labelEl.textContent = soloUlt ? soloUlt.shortName : 'ULTIMATE';
+        } else {
+          labelEl.textContent = fusion
+            ? `SYNC: ${fusion.name.toUpperCase()}`
+            : 'DUAL TAG ULT';
+        }
+      }
+      if (pctEl) {
+        pctEl.textContent = isReady ? 'READY' : `${displayPct}%`;
+      }
+
+      let btnLabel;
+      if (isSoloMode) {
+        btnLabel = isReady ? 'ULTIMATE! [V]' : `ULT [V] ${displayPct}%`;
+      } else if (isReady) {
+        btnLabel = fusion ? 'FUSE! [V]' : 'TAG ULT! [V]';
+      } else if (isAssistReady) {
+        btnLabel = 'ASSIST! [V]';
+      } else {
+        btnLabel = `${fusion ? 'FUSE' : 'SYNC'} ${displayPct}%`;
+      }
 
       if (btnEl) {
-        btnEl.className = `btn-fuse-hud ${isReady ? 'ready' : 'disabled'}`;
-        if (btnText) {
-          btnText.textContent = isReady
-            ? `TAG FUSE! [${this.playerMode === '2p' ? 'V' : 'F'}]`
-            : `TAG FUSE (${displayPct}%)`;
-        }
-        btnEl.title = isReady
-          ? `Unleash Tag-Team Hyper Fusion Attack with ${fusion.name}!`
-          : `Gather sync energy by landing combos, poofing gems, and collecting bubbles.`;
+        btnEl.className = `btn-fuse-hud ${(isReady || isAssistReady) ? 'ready' : 'disabled'}`;
+        if (btnText) btnText.textContent = btnLabel;
+        btnEl.title = isSoloMode
+          ? (isReady ? `Press [V] to unleash ${soloUlt ? soloUlt.name : 'Ultimate'}!` : 'Build Ultimate meter by landing combos & collecting gems.')
+          : (isReady
+            ? (fusion ? `Fuse into ${fusion.name}!` : 'Unleash Dual Tag-Team Ultimate!')
+            : (isAssistReady ? 'Press [V] for Quick Partner Assist (50% Sync), or save to 100%!' : 'Build Sync by landing combos & collecting gems.'));
       }
-      if (btnElP2) {
+      if (btnElP2 && is2P) {
         btnElP2.className = `btn-fuse-hud ${isReady ? 'ready' : 'disabled'}`;
-        if (btnTextP2) {
-          btnTextP2.textContent = isReady
-            ? `TAG FUSE! [V]`
-            : `TAG FUSE (${displayPct}%)`;
-        }
-        btnElP2.title = isReady
-          ? `Unleash Tag-Team Hyper Fusion Attack with ${fusion.name}!`
-          : `Gather sync energy by landing combos, poofing gems, and collecting bubbles.`;
+        if (btnTextP2) btnTextP2.textContent = isReady ? (fusion ? 'FUSE! [V]' : 'TAG ULT! [V]') : `SYNC ${displayPct}%`;
       }
       if (touchFuse) {
-        if (isReady) touchFuse.classList.add('ready');
+        if (isReady || isAssistReady) touchFuse.classList.add('ready');
         else touchFuse.classList.remove('ready');
-        const touchLbl = document.getElementById('touchLblFuse');
-        if (touchLbl) touchLbl.textContent = isReady ? 'TAG FUSE!' : `${displayPct}%`;
+        if (touchLbl) touchLbl.textContent = isReady ? (isSoloMode ? 'ULT!' : (fusion ? 'FUSE!' : 'ULT!')) : (isAssistReady ? 'ASSIST!' : `${displayPct}%`);
       }
+    }
+  }
+
+  // ==========================================================
+  // 1v1 LOCAL VERSUS MODE (Best of 3 Rounds on Any Bespoke Arena)
+  // ==========================================================
+  startVersusRound(roundNum = 1) {
+    this.versusRoundNum = roundNum;
+    this.versusTimer = 99;
+    this.versusRoundOver = false;
+    this.projectiles = [];
+    this.pickups = [];
+    this.enemyManager.reset(this.stageIndex, DIFFICULTY_CONFIG.medium, this.pickups);
+
+    const badge = document.getElementById('hudStageBadge');
+    const objText = document.getElementById('hudObjectiveText');
+    const mapMeta = (typeof ARCADE_MAPS !== 'undefined' && ARCADE_MAPS[this.stageIndex - 1])
+      ? ARCADE_MAPS[this.stageIndex - 1]
+      : { name: `ARENA ${this.stageIndex}` };
+    if (badge) { badge.style.display = 'inline-flex'; badge.textContent = `VERSUS 1v1 · R${roundNum}`; }
+    if (objText) { objText.style.display = 'block'; objText.textContent = `${mapMeta.name} — Best of 3`; }
+
+    this.initPlayerHeartPools();
+    this.player.revive(this.audio, this.particles);
+    this.player.x = 300;
+    this.player.y = this.groundY;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.facing = 1;
+    this.player.guardMeter = this.player.guardMax;
+    this.player.guardBrokenTimer = 0;
+    this.player.hitstunTimer = 0;
+
+    if (this.player2) {
+      this.player2.revive(this.audio, this.particles);
+      this.player2.x = 980;
+      this.player2.y = this.groundY;
+      this.player2.vx = 0;
+      this.player2.vy = 0;
+      this.player2.facing = -1;
+      this.player2.guardMeter = this.player2.guardMax;
+      this.player2.guardBrokenTimer = 0;
+      this.player2.hitstunTimer = 0;
+    }
+
+    this.showCombatBadge(`ROUND ${roundNum} — FIGHT!`, '#fde047', 1.5);
+    if (this.audio) this.audio.playSfx('weaponSummon');
+    this.updateHUD();
+    this.updateActionBar();
+  }
+
+  checkPvPHitCollisions(dt = 0.016) {
+    if (!this.player || !this.player2 || this.player.isFallen || this.player2.isFallen) return;
+
+    const applyDuelHit = (attacker, defender, rawDamage, hitOpts = {}) => {
+      if (defender.isFallen) return false;
+      const duelHearts = Math.max(0.45, Math.min(2.2, (rawDamage || 18) * 0.028));
+      const damaged = defender.takeDamage(duelHearts, this.particles, this.audio, Object.assign({ attackerX: attacker.x }, hitOpts));
+      if (damaged) {
+        const heartsLeft = this.damagePlayerHearts(defender, duelHearts, defender._lastMitigatedHpLoss);
+        if (attacker.playerId === 'p2') {
+          this.starPowerMeterP2 = Math.min(100, (this.starPowerMeterP2 || 0) + 9);
+        } else {
+          this.starPowerMeter = Math.min(100, (this.starPowerMeter || 0) + 9);
+        }
+        attacker.hitConfirmTimer = 0.24;
+        if (this.particles) {
+          this.particles.addHitSpark(defender.x, defender.y - 40, '#fde047', 12, 0);
+        }
+        if (heartsLeft <= 0) {
+          this.knockoutOrPoofPlayer(defender);
+        }
+        this.updateHUD();
+        this.checkTeamWipe();
+      }
+      return true;
+    };
+
+    const pairs = [
+      [this.player, this.player2],
+      [this.player2, this.player]
+    ];
+
+    // 1. Melee & Spin-Dash Hits
+    for (const [atk, def] of pairs) {
+      if (atk.isFallen || def.isFallen) continue;
+      if (typeof atk.isMeleeActive === 'function' && atk.isMeleeActive()) {
+        const swingId = atk._swingId || 0;
+        if (swingId > 0 && atk._pvpHitStamp !== swingId) {
+          const reach = (typeof atk.getMeleeReach === 'function' ? atk.getMeleeReach() : 78) + 22;
+          const dx = def.x - atk.x;
+          const dy = Math.abs((def.y - 36) - (atk.y - 36));
+          const facingOk = (dx * (atk.facing || 1) >= -24);
+          if (facingOk && Math.abs(dx) <= reach && dy <= 76) {
+            atk._pvpHitStamp = swingId;
+            const cStats = typeof atk.getCombatStats === 'function' ? atk.getCombatStats() : { attack: 22 };
+            const dmg = Math.round((cStats.attack || 22) * (atk.attackDamageMult || 1));
+            const heavy = !!(atk.isFinisherSwing || atk.attackVariant === 'up' || atk.attackVariant === 'down');
+            applyDuelHit(atk, def, dmg, { heavy, guardBreak: !!atk.isFinisherSwing });
+          }
+        }
+      } else if (atk.isSpinDashing && Math.abs(def.x - atk.x) < 58 && Math.abs(def.y - atk.y) < 58) {
+        if ((atk._pvpSpinCd || 0) <= 0) {
+          atk._pvpSpinCd = 0.28;
+          applyDuelHit(atk, def, 24, { heavy: true });
+        }
+      }
+      if (atk._pvpSpinCd > 0) atk._pvpSpinCd = Math.max(0, atk._pvpSpinCd - dt);
+    }
+
+    // 2. Player Projectiles vs Opposing Player
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      if (!p || !p.ownerPlayerId || (p.type && p.type.startsWith('enemy'))) continue;
+      const attacker = (p.ownerPlayerId === 'p2') ? this.player2 : this.player;
+      const defender = (p.ownerPlayerId === 'p2') ? this.player : this.player2;
+      if (!defender || defender.isFallen) continue;
+      if (p._pvpHit) continue;
+      const hb = typeof defender.getHurtbox === 'function'
+        ? defender.getHurtbox()
+        : { x: defender.x - 18, y: defender.y - 64, w: 36, h: 64 };
+      let hit = false;
+      if (p.width && p.height) {
+        const px1 = p.x - p.width * 0.5;
+        const py1 = p.y - p.height * 0.5;
+        hit = (px1 < hb.x + hb.w && px1 + p.width > hb.x && py1 < hb.y + hb.h && py1 + p.height > hb.y);
+      } else {
+        const r = p.radius || 16;
+        hit = Math.hypot(p.x - defender.x, p.y - (defender.y - 36)) < (r + 22);
+      }
+      if (hit) {
+        p._pvpHit = true;
+        applyDuelHit(attacker, defender, p.damage || 28, { heavy: (p.damage || 0) >= 40, guardBreak: !!p.guardBreak });
+        if (!p.pierce && !p.followOwner) {
+          this.projectiles.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  finishVersusRound(winner) {
+    if (winner === 'p1') this.versusRoundsP1 = (this.versusRoundsP1 || 0) + 1;
+    else this.versusRoundsP2 = (this.versusRoundsP2 || 0) + 1;
+
+    const winHero = winner === 'p1' ? this.player : this.player2;
+    const winMeta = GUARDIAN_DATA[winHero?.activeChar] || { name: winner.toUpperCase() };
+    this.triggerHitstop(0.10, 6);
+    if (this.audio) this.audio.playSfx('victory');
+
+    if (this.versusRoundsP1 >= 2 || this.versusRoundsP2 >= 2) {
+      this.showCombatBadge(`${winner.toUpperCase()} (${winMeta.name.toUpperCase()}) WINS THE MATCH!`, '#fde047', 2.4);
+      this.scheduleGameEvent(2.0, () => {
+        if (this.state !== 'playing') return;
+        this.state = 'victory';
+        this.releaseAllInputs();
+        if (document.body) document.body.classList.remove('in-game');
+        const hudEl = document.getElementById('hud');
+        if (hudEl) hudEl.style.display = 'none';
+        const abEl = document.getElementById('actionBarsContainer') || document.getElementById('actionBar');
+        if (abEl) abEl.style.display = 'none';
+        const touchBox = document.getElementById('touchControls');
+        if (touchBox) { touchBox.classList.remove('active'); touchBox.style.display = 'none'; }
+        const nextBtn = document.getElementById('btnNextStage');
+        if (nextBtn) nextBtn.textContent = 'REMATCH ➔';
+        const title = document.getElementById('victoryTitle');
+        const subtitle = document.getElementById('victorySubtitle');
+        if (title) title.textContent = `${winner.toUpperCase()} VICTORY — ${winMeta.name.toUpperCase()}!`;
+        if (subtitle) subtitle.textContent = `1v1 Local Versus Match Complete (${this.versusRoundsP1} – ${this.versusRoundsP2})`;
+        const sp = document.getElementById('vStatPoofed');
+        const sb = document.getElementById('vStatBubbled');
+        const ss = document.getElementById('vStatScore');
+        const sr = document.getElementById('vStatRank');
+        if (sp) sp.textContent = `${this.versusRoundsP1} – ${this.versusRoundsP2}`;
+        if (sb) sb.textContent = `R${this.versusRoundNum}`;
+        if (ss) ss.textContent = winMeta.name.toUpperCase();
+        if (sr) sr.textContent = 'CHAMPION';
+        const vScreen = document.getElementById('victoryScreen');
+        if (vScreen) vScreen.style.display = 'flex';
+      });
+    } else {
+      this.showCombatBadge(`${winner.toUpperCase()} TAKES ROUND ${this.versusRoundNum}!`, '#38bdf8', 1.8);
+      this.scheduleGameEvent(1.8, () => {
+        if (this.state === 'playing' && this.gameMode === 'versus') {
+          this.startVersusRound((this.versusRoundNum || 1) + 1);
+        }
+      });
     }
   }
 
@@ -6116,6 +7288,29 @@ class StevenUniverseGame {
   }
 
   quitGame() {
+    const modal = document.getElementById('quitConfirmModal');
+    if (modal) {
+      modal.style.display = 'flex';
+      if (this.audio) this.audio.playSfx('menuTap');
+      return;
+    }
+    this.confirmQuitGame();
+  }
+
+  closeQuitConfirm() {
+    const modal = document.getElementById('quitConfirmModal');
+    if (modal) modal.style.display = 'none';
+    if (this.audio) this.audio.playSfx('menuTap');
+  }
+
+  confirmQuitGame() {
+    const modal = document.getElementById('quitConfirmModal');
+    if (modal) modal.style.display = 'none';
+    try {
+      if (typeof fetch === 'function' && location.protocol && location.protocol.startsWith('http')) {
+        fetch('/quit', { method: 'GET' }).catch(() => {});
+      }
+    } catch (e) {}
     try {
       window.close();
     } catch (e) {}
@@ -6205,6 +7400,13 @@ class StevenUniverseGame {
     this.player2SpecialCooldown = 0;
     this.player2SkillCooldown = 0;
 
+    if (this._preVersusPlayerMode) {
+      this.playerMode = this._preVersusPlayerMode;
+      this._preVersusPlayerMode = null;
+    }
+    const nextBtnReset = document.getElementById('btnNextStage');
+    if (nextBtnReset) nextBtnReset.textContent = 'NEXT STAGE ➔';
+
     if (this.player) {
       this.player.isFusion = false;
       this.player.fusionKey = null;
@@ -6252,6 +7454,7 @@ class StevenUniverseGame {
     const resetAllKeys = () => {
       this.keysP1.left = false;
       this.keysP1.right = false;
+      this.keysP1.up = false;
       this.keysP1.jump = false;
       this.keysP1.down = false;
       this.keysP1.shield = false;
@@ -6264,6 +7467,7 @@ class StevenUniverseGame {
 
       this.keysP2.left = false;
       this.keysP2.right = false;
+      this.keysP2.up = false;
       this.keysP2.jump = false;
       this.keysP2.down = false;
       this.keysP2.shield = false;
@@ -6277,6 +7481,7 @@ class StevenUniverseGame {
       if (this.player) {
         this.player.vx = 0;
         this.player.isGuarding = false;
+        this.player.isShielding = false;
         this.player.isSpinDashing = false;
         this.player.isSprinting = false;
         if (this.player.state === 'running' || this.player.state === 'walk') this.player.state = 'idle';
@@ -6284,6 +7489,7 @@ class StevenUniverseGame {
       if (this.player2) {
         this.player2.vx = 0;
         this.player2.isGuarding = false;
+        this.player2.isShielding = false;
         this.player2.isSpinDashing = false;
         this.player2.isSprinting = false;
         if (this.player2.state === 'running' || this.player2.state === 'walk') this.player2.state = 'idle';
@@ -6358,22 +7564,25 @@ class StevenUniverseGame {
           this.advanceCutscene();
           return;
         }
-        if (e.code === 'Escape' || e.code === 'Backspace') {
+        if (e.code === 'Escape' && !e.repeat) {
           e.preventDefault();
-          this.cutsceneActive = false;
-          this.cutsceneData = null;
-          this.cutsceneOnDone = null;
-          this.showTitleScreen();
+          this.finishCutscene();
           return;
         }
         return;
       }
       if (this.puzzleActive || this.state === 'puzzle') {
-        if (e.code === 'Escape' || e.code === 'Backspace') {
+        if (e.code === 'Escape' && !e.repeat) {
           e.preventDefault();
-          this.puzzleActive = false;
-          this.puzzleState = null;
-          this.showTitleScreen();
+          if (typeof this.skipPuzzle === 'function') {
+            this.skipPuzzle();
+          } else {
+            this.puzzleActive = false;
+            this.puzzleState = null;
+            const ps = document.getElementById('puzzleScreen');
+            if (ps) ps.style.display = 'none';
+            this.state = 'playing';
+          }
           return;
         }
       }
@@ -6392,19 +7601,42 @@ class StevenUniverseGame {
         this.audio.playSfx('warpPad');
         if (this.gameMode === 'arcade') {
           this.startArcadeRun(this.arcadeMapStage || 1);
+        } else if (this.gameMode === 'versus') {
+          this.startNewGame('versus', { stage: this.arcadeMapStage || 1 });
         } else if (this.gameMode === 'practice') {
           this.startNewGame('practice');
         } else {
-          this.startNewGame('story', { stage: this.stageIndex || 1 });
+          this.startNewGame('story', { stage: this.stageIndex || 1, skipIntroFlow: true });
         }
         return;
       }
 
       // Main Menu Shortcut [Esc / Return (Backspace)] for End Screens & Non-Pause Overlays
       if (e.code === 'Escape' || e.code === 'Backspace') {
-        // In-game FIRST: Escape toggles Pause <-> Playing ONLY (never quits to Main Menu from Pause; Backspace ignored)
+        const isShown = (id) => {
+          const el = document.getElementById(id);
+          return !!(el && el.style && el.style.display && el.style.display !== 'none');
+        };
+        const blurActive = () => {
+          try { if (typeof document !== 'undefined' && document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur(); } catch (err) {}
+        };
+        // Close top-most modal first (so Esc inside Combat Guide or Quit Confirm closes it instead of unpausing/quitting!)
+        const closeableModals = ['quitConfirmModal', 'howToPlayScreen', 'controlsScreen', 'fusionGuideScreen', 'episodeSelectScreen', 'mapSelectScreen', 'difficultyScreen', 'creditsScreen'];
+        for (const modalId of closeableModals) {
+          if (isShown(modalId)) {
+            if (e.repeat) return;
+            e.preventDefault();
+            document.getElementById(modalId).style.display = 'none';
+            blurActive();
+            this.audio.playSfx('menuTap');
+            return;
+          }
+        }
+
+        // In-game: Escape toggles Pause <-> Playing ONLY (never quits to Main Menu from Pause; Backspace ignored)
         if (this.state === 'playing' || this.state === 'paused') {
-          if (e.code === 'Escape') {
+          if (e.code === 'Escape' && !e.repeat) {
+            e.preventDefault();
             if (this.state === 'playing') {
               this.state = 'paused';
               this.releaseAllInputs();
@@ -6429,25 +7661,22 @@ class StevenUniverseGame {
           return;
         }
 
-        const isShown = (id) => {
-          const el = document.getElementById(id);
-          return !!(el && el.style && el.style.display && el.style.display !== 'none');
-        };
-
-        if (isShown('quitScreen') || this.state === 'gameover' || this.state === 'victory' || isShown('gameOverScreen') || isShown('victoryScreen') || isShown('arcadeResultScreen')) {
+        if (this.state === 'gameover' || this.state === 'victory' || isShown('gameOverScreen') || isShown('victoryScreen') || isShown('arcadeResultScreen')) {
           e.preventDefault();
           this.audio.playSfx('menuTap');
           this.showTitleScreen();
           return;
         }
-        const blurActive = () => {
-          try { if (typeof document !== 'undefined' && document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur(); } catch (err) {}
-        };
         if (isShown('characterSelectScreen')) {
           e.preventDefault();
-          if (this.playerMode === '2p' && this.charSelectActiveTab === 'p2') {
-            this.selectedCharP2 = this.tempSelectedChar || this.selectedCharP2;
-            SafeStorage.setItem('su_selectedCharP2', this.selectedCharP2);
+          if (this.charSelectActiveTab === 'p2') {
+            if (this.playerMode === '2p' || this.selectedEntryMode === 'versus') {
+              this.selectedCharP2 = this.tempSelectedChar || this.selectedCharP2;
+              SafeStorage.setItem('su_selectedCharP2', this.selectedCharP2);
+            } else {
+              this.partnerChar1P = this.tempSelectedChar || this.partnerChar1P;
+              SafeStorage.setItem('su_partnerChar1P', this.partnerChar1P);
+            }
           } else {
             this.selectedCharP1 = this.tempSelectedChar || this.selectedCharP1;
             this.selectedChar = this.selectedCharP1;
@@ -6471,15 +7700,11 @@ class StevenUniverseGame {
           this.audio.playSfx('cookie');
           return;
         }
-        const closeableModals = ['episodeSelectScreen', 'mapSelectScreen', 'difficultyScreen', 'howToPlayScreen', 'bubbleRoomScreen', 'controlsScreen', 'creditsScreen', 'fusionGuideScreen', 'installAppModal'];
-        for (const modalId of closeableModals) {
-          if (isShown(modalId)) {
-            e.preventDefault();
-            document.getElementById(modalId).style.display = 'none';
-            blurActive();
-            this.audio.playSfx('menuTap');
-            return;
-          }
+        // Main Menu / Title Screen: pressing Escape opens Quit Confirmation Modal!
+        if (e.code === 'Escape' && !e.repeat && isShown('titleScreen')) {
+          e.preventDefault();
+          this.quitGame();
+          return;
         }
         return;
       }
@@ -6491,13 +7716,20 @@ class StevenUniverseGame {
         return;
       }
 
-      if (['KeyA', 'ArrowLeft', 'KeyD', 'ArrowRight', 'KeyW', 'ArrowUp', 'Space', 'KeyJ', 'KeyK', 'KeyL', 'KeyI', 'KeyU', 'KeyO', 'KeyS', 'ArrowDown', 'KeyE', 'KeyF', 'KeyG', 'KeyH', 'KeyR', 'KeyV', 'KeyB'].includes(e.code)) {
+      if (['KeyA', 'ArrowLeft', 'KeyD', 'ArrowRight', 'KeyW', 'ArrowUp', 'Space', 'KeyJ', 'KeyK', 'KeyL', 'KeyI', 'KeyU', 'KeyO', 'KeyS', 'ArrowDown', 'KeyE', 'KeyF', 'KeyG', 'KeyH', 'KeyR', 'KeyV', 'KeyB', 'KeyQ', 'KeyC', 'Slash'].includes(e.code)) {
         e.preventDefault();
       }
 
-      // Fusion Trigger Keybinds: [V] or [B] or [Enter] - Strictly active ONLY in 2-Player mode!
-      if (this.playerMode === '2p' && ['KeyV', 'KeyB', 'Enter'].includes(e.code)) {
-        this.triggerFusion();
+      // Fusion / Quick Assist Trigger: [V] or [B] (1P Tag-Team & 2P Co-Op), plus [Enter] in 2P
+      if (this.state === 'playing' && !e.repeat) {
+        if ((this.playerMode === '2p' && ['KeyV', 'KeyB', 'Enter'].includes(e.code)) ||
+            (this.playerMode !== '2p' && ['KeyV', 'KeyB'].includes(e.code))) {
+          this.triggerFusion();
+        }
+        // 1P Tag-Team Swap: [Q]
+        if (this.playerMode !== '2p' && e.code === 'KeyQ') {
+          this.swapTagPartner();
+        }
       }
 
       // Double-tap A / D (and ArrowLeft / ArrowRight for 2P) Sprint / Speed-Run detection!
@@ -6520,36 +7752,37 @@ class StevenUniverseGame {
       const bufP2 = (act) => { if (!e.repeat && this.player2 && typeof this.player2.bufferInput === 'function') this.player2.bufferInput(act, 0.11); };
 
       if (this.playerMode === '2p') {
-        // Player 1 Controls (Left Hand side of keyboard)
+        // Player 1 Controls (Left Hand side of keyboard — Guard decoupled from Down!)
         if (e.code === 'KeyA') { handleSprintTap(this.keysP1, 'left', 'KeyA'); this.keysP1.left = true; }
         if (e.code === 'KeyD') { handleSprintTap(this.keysP1, 'right', 'KeyD'); this.keysP1.right = true; }
-        if (e.code === 'KeyW') { this.keysP1.jump = true; bufP1('jump'); }
-        if (e.code === 'KeyS') { this.keysP1.down = true; this.keysP1.shield = true; }
+        if (e.code === 'KeyW') { this.keysP1.up = true; this.keysP1.jump = true; bufP1('jump'); }
+        if (e.code === 'KeyS') { this.keysP1.down = true; }
+        if (e.code === 'ShiftLeft' || e.code === 'KeyC') { this.keysP1.shield = true; }
         if (e.code === 'KeyE') { this.keysP1.dodge = true; bufP1('dodge'); this.triggerSlotAnimation('slotI'); }
         if (e.code === 'KeyF') { this.keysP1.attack = true; bufP1('attack'); this.triggerSlotAnimation('slotJ'); }
         if (e.code === 'KeyG') { this.keysP1.special = true; bufP1('special'); this.triggerSlotAnimation('slotK'); }
         if (e.code === 'KeyH') { this.keysP1.skill = true; bufP1('skill'); this.triggerSlotAnimation('slotL'); }
         if (e.code === 'KeyR') { this.activatePinkOverdrive('p1'); }
 
-        // Player 2 Controls (Right Hand side / Arrow keys)
+        // Player 2 Controls (Right Hand side / Arrow keys — Guard decoupled from Down!)
         if (e.code === 'ArrowLeft') { handleSprintTap(this.keysP2, 'left', 'ArrowLeft'); this.keysP2.left = true; }
         if (e.code === 'ArrowRight') { handleSprintTap(this.keysP2, 'right', 'ArrowRight'); this.keysP2.right = true; }
-        if (e.code === 'ArrowUp') { this.keysP2.jump = true; bufP2('jump'); }
-        if (e.code === 'ArrowDown') { this.keysP2.down = true; this.keysP2.shield = true; }
+        if (e.code === 'ArrowUp') { this.keysP2.up = true; this.keysP2.jump = true; bufP2('jump'); }
+        if (e.code === 'ArrowDown') { this.keysP2.down = true; }
+        if (e.code === 'ShiftRight' || e.code === 'Slash') { this.keysP2.shield = true; }
         if (e.code === 'KeyI') { this.keysP2.dodge = true; bufP2('dodge'); this.triggerSlotAnimation('slotP2_I'); }
         if (e.code === 'KeyJ') { this.keysP2.attack = true; bufP2('attack'); this.triggerSlotAnimation('slotP2_J'); }
         if (e.code === 'KeyK') { this.keysP2.special = true; bufP2('special'); this.triggerSlotAnimation('slotP2_K'); }
         if (e.code === 'KeyL') { this.keysP2.skill = true; bufP2('skill'); this.triggerSlotAnimation('slotP2_L'); }
         if (e.code === 'KeyO' || e.code === 'KeyP') { this.activatePinkOverdrive('p2'); }
       } else {
-        // Solo 1-Player Mode: STRICTLY A, D, W/Space, S, J, K, L, I (Dodge), U/O (Overdrive)
+        // Solo 1-Player Mode: A/D Move, W/Space Jump (+W Launcher), S Crouch/Drop, Shift/C Guard, J/K/L Attacks, I Dodge/Parry, Q Tag, V Assist/Fuse, U/O Surge
         if (e.code === 'KeyA') { handleSprintTap(this.keysP1, 'left', 'KeyA'); this.keysP1.left = true; }
         if (e.code === 'KeyD') { handleSprintTap(this.keysP1, 'right', 'KeyD'); this.keysP1.right = true; }
-        if (e.code === 'KeyW' || e.code === 'Space') { this.keysP1.jump = true; bufP1('jump'); }
-        if (e.code === 'KeyS') {
-          this.keysP1.down = true;
-          this.keysP1.shield = true;
-        }
+        if (e.code === 'KeyW') { this.keysP1.up = true; this.keysP1.jump = true; bufP1('jump'); }
+        if (e.code === 'Space') { this.keysP1.jump = true; bufP1('jump'); }
+        if (e.code === 'KeyS') { this.keysP1.down = true; }
+        if (e.code === 'ShiftLeft' || e.code === 'KeyC') { this.keysP1.shield = true; }
 
         if (e.code === 'KeyJ') {
           this.keysP1.attack = true;
@@ -6592,11 +7825,9 @@ class StevenUniverseGame {
       if (this.playerMode === '2p') {
         if (e.code === 'KeyA') { this.keysP1.left = false; if (!this.keysP1.right) this.keysP1.sprint = false; }
         if (e.code === 'KeyD') { this.keysP1.right = false; if (!this.keysP1.left) this.keysP1.sprint = false; }
-        if (e.code === 'KeyW') this.keysP1.jump = false;
-        if (e.code === 'KeyS') {
-          this.keysP1.down = false;
-          this.keysP1.shield = false;
-        }
+        if (e.code === 'KeyW') { this.keysP1.up = false; this.keysP1.jump = false; }
+        if (e.code === 'KeyS') { this.keysP1.down = false; }
+        if (e.code === 'ShiftLeft' || e.code === 'KeyC') { this.keysP1.shield = false; }
         if (e.code === 'KeyE') this.keysP1.dodge = false;
         if (e.code === 'KeyF') this.keysP1.attack = false;
         if (e.code === 'KeyG') this.keysP1.special = false;
@@ -6604,11 +7835,9 @@ class StevenUniverseGame {
 
         if (e.code === 'ArrowLeft') { this.keysP2.left = false; if (!this.keysP2.right) this.keysP2.sprint = false; }
         if (e.code === 'ArrowRight') { this.keysP2.right = false; if (!this.keysP2.left) this.keysP2.sprint = false; }
-        if (e.code === 'ArrowUp') this.keysP2.jump = false;
-        if (e.code === 'ArrowDown') {
-          this.keysP2.down = false;
-          this.keysP2.shield = false;
-        }
+        if (e.code === 'ArrowUp') { this.keysP2.up = false; this.keysP2.jump = false; }
+        if (e.code === 'ArrowDown') { this.keysP2.down = false; }
+        if (e.code === 'ShiftRight' || e.code === 'Slash') { this.keysP2.shield = false; }
         if (e.code === 'KeyI') this.keysP2.dodge = false;
         if (e.code === 'KeyJ') this.keysP2.attack = false;
         if (e.code === 'KeyK') this.keysP2.special = false;
@@ -6616,11 +7845,10 @@ class StevenUniverseGame {
       } else {
         if (e.code === 'KeyA') { this.keysP1.left = false; if (!this.keysP1.right) this.keysP1.sprint = false; }
         if (e.code === 'KeyD') { this.keysP1.right = false; if (!this.keysP1.left) this.keysP1.sprint = false; }
-        if (e.code === 'KeyW' || e.code === 'Space') this.keysP1.jump = false;
-        if (e.code === 'KeyS') {
-          this.keysP1.down = false;
-          this.keysP1.shield = false;
-        }
+        if (e.code === 'KeyW') { this.keysP1.up = false; this.keysP1.jump = false; }
+        if (e.code === 'Space') { this.keysP1.jump = false; }
+        if (e.code === 'KeyS') { this.keysP1.down = false; }
+        if (e.code === 'ShiftLeft' || e.code === 'KeyC') { this.keysP1.shield = false; }
         if (e.code === 'KeyJ') this.keysP1.attack = false;
         if (e.code === 'KeyK') this.keysP1.special = false;
         if (e.code === 'KeyL') this.keysP1.skill = false;
@@ -6638,7 +7866,7 @@ class StevenUniverseGame {
       } catch (e) {}
     };
 
-    const menuNavIds = new Set(['btnArcadeMode', 'btnStoryModeEntry', 'btnPracticeModeEntry', 'btnOpenSettings', 'btnOpenCredits', 'btnQuitGame']);
+    const menuNavIds = new Set(['btnArcadeMode', 'btnStoryModeEntry', 'btnVersusModeEntry', 'btnPracticeModeEntry', 'btnOpenGuide', 'btnOpenSettings', 'btnOpenCredits']);
     const safeClick = (id, fn) => {
       const el = document.getElementById(id);
       if (el) {
@@ -6677,10 +7905,29 @@ class StevenUniverseGame {
       this.audio.playSfx('warpPad');
       this.openCharacterSelect('story');
     });
+    safeClick('btnVersusModeEntry', () => {
+      this.audio.playSfx('warpPad');
+      this.openCharacterSelect('versus');
+    });
     safeClick('btnPracticeModeEntry', () => {
       this.audio.playSfx('warpPad');
       this.openCharacterSelect('practice');
     });
+    const openCombatGuide = () => {
+      this.audio.playSfx('menuTap');
+      const m = document.getElementById('howToPlayScreen');
+      if (m) m.style.display = 'flex';
+    };
+    const closeCombatGuide = () => {
+      this.audio.playSfx('menuTap');
+      const m = document.getElementById('howToPlayScreen');
+      if (m) m.style.display = 'none';
+    };
+    safeClick('btnOpenGuide', openCombatGuide);
+    safeClick('btnPauseGuide', openCombatGuide);
+    safeClick('btnCloseHowToPlay', closeCombatGuide);
+    safeClick('btnHowToPlayGotIt', closeCombatGuide);
+    safeClick('btnTagHud', () => this.swapTagPartner());
     safeClick('btnOpenCredits', () => {
       this.audio.playSfx('warpPad');
       this.openCreditsScreen();
@@ -6703,11 +7950,11 @@ class StevenUniverseGame {
       this.syncCharModalMeta();
     });
     safeClick('btnCharPlayerMode', () => {
+      if (this.selectedEntryMode === 'versus') return;
       this.audio.playSfx('menuTap');
       this.togglePlayerMode();
       this.syncCharModalMeta();
-      const pTabs = document.getElementById('charPlayerTabs');
-      if (pTabs) pTabs.style.display = this.playerMode === '2p' ? 'flex' : 'none';
+      if (this._syncCharSelectTabs) this._syncCharSelectTabs();
     });
     safeClick('btnCharEpisodes', () => {
       this.audio.playSfx('menuTap');
@@ -6728,7 +7975,7 @@ class StevenUniverseGame {
       this.audio.playSfx('menuTap');
       const mScreen = document.getElementById('mapSelectScreen');
       if (mScreen) mScreen.style.display = 'none';
-      this.openCharacterSelect('arcade');
+      this.openCharacterSelect(this.selectedEntryMode === 'versus' ? 'versus' : 'arcade');
     });
     safeClick('btnMapMainMenu', () => {
       this.audio.playSfx('menuTap');
@@ -6740,7 +7987,11 @@ class StevenUniverseGame {
       this.audio.playSfx('warpPad');
       const mScreen = document.getElementById('mapSelectScreen');
       if (mScreen) mScreen.style.display = 'none';
-      this.startArcadeRun(this.arcadeMapStage || 1);
+      if (this.selectedEntryMode === 'versus') {
+        this.startNewGame('versus', { stage: this.arcadeMapStage || 1 });
+      } else {
+        this.startArcadeRun(this.arcadeMapStage || 1);
+      }
     });
     // Arcade Wave Intermission & Result Buttons
     safeClick('btnArcadeContinue', () => this.continueArcadeWave());
@@ -6759,6 +8010,7 @@ class StevenUniverseGame {
     safeClick('btnPuzzleHint', () => this.showPuzzleHint());
     safeClick('btnPuzzleReset', () => this.resetCurrentPuzzle());
     safeClick('btnPuzzleSkip', () => this.skipCurrentPuzzle());
+    safeClick('btnPuzzleSkipFooter', () => this.skipCurrentPuzzle());
     // Credits Buttons (Hold-to-Speedup + Main Menu)
     this.bindCreditsHoldControls();
     safeClick('btnCreditsMenu', () => {
@@ -6779,6 +8031,14 @@ class StevenUniverseGame {
       btn.addEventListener('click', () => this.setDifficulty(btn.dataset.diff));
     });
     safeClick('btnQuitGame', () => this.quitGame());
+    safeClick('btnCloseQuitConfirm', () => this.closeQuitConfirm());
+    safeClick('btnQuitStay', () => this.closeQuitConfirm());
+    safeClick('btnQuitConfirm', () => this.confirmQuitGame());
+    safeClick('btnQuitReturn', () => {
+      const qs = document.getElementById('quitScreen');
+      if (qs) qs.style.display = 'none';
+      this.showTitleScreen();
+    });
     safeClick('btnStoryMode', () => this.toggleStoryMode());
     safeClick('btnEpisodes', () => this.openEpisodeScreen());
     safeClick('btnCloseEpisodes', () => this.closeEpisodeScreen());
@@ -6798,7 +8058,11 @@ class StevenUniverseGame {
 
     safeClick('btnNextStage', () => {
       this.audio.playSfx('warpPad');
-      this.nextStage();
+      if (this.gameMode === 'versus') {
+        this.startNewGame('versus', { stage: this.arcadeMapStage || 1 });
+      } else {
+        this.nextStage();
+      }
     });
     safeClick('btnVictoryCredits', () => {
       this.audio.playSfx('warpPad');
@@ -6810,7 +8074,20 @@ class StevenUniverseGame {
     });
     safeClick('btnRetry', () => {
       this.audio.playSfx('warpPad');
-      this.startNewGame(this.gameMode);
+      if (this.gameMode === 'story') {
+        // Retry the exact Episode where the player fell (never kick back to Episode 1!)
+        this.startNewGame('story', { stage: this.stageIndex || 1, skipIntroFlow: true });
+      } else if (this.gameMode === 'versus') {
+        this.startNewGame('versus', { stage: this.arcadeMapStage || 1 });
+      } else if (this.gameMode === 'arcade') {
+        this.startArcadeRun(this.arcadeMapStage || 1);
+      } else {
+        this.startNewGame(this.gameMode);
+      }
+    });
+    safeClick('btnRestartStory1', () => {
+      this.audio.playSfx('warpPad');
+      this.startNewGame('story', { stage: 1 });
     });
     safeClick('btnGameOverMenu', () => {
       this.audio.playSfx('menuTap');
@@ -6820,6 +8097,8 @@ class StevenUniverseGame {
     safeClick('btnResume', () => {
       this.audio.playSfx('menuTap');
       this.state = 'playing';
+      this.releaseAllInputs();
+      this.setOverlaysVisible(true);
       this.lastTime = performance.now();
       const ps = document.getElementById('pauseScreen');
       if (ps) ps.style.display = 'none';
@@ -6833,10 +8112,12 @@ class StevenUniverseGame {
       this.audio.playSfx('warpPad');
       if (this.gameMode === 'arcade') {
         this.startArcadeRun(this.arcadeMapStage || 1);
+      } else if (this.gameMode === 'versus') {
+        this.startNewGame('versus', { stage: this.arcadeMapStage || 1 });
       } else if (this.gameMode === 'practice') {
         this.startNewGame('practice');
       } else {
-        this.startNewGame('story', { stage: this.stageIndex || 1 });
+        this.startNewGame('story', { stage: this.stageIndex || 1, skipIntroFlow: true });
       }
     });
     safeClick('btnQuitToMenu', () => {
@@ -6858,17 +8139,61 @@ class StevenUniverseGame {
     syncCharGridIcons();
     this.updateCharPreview(this.selectedCharP1 || 'steven');
 
+    const syncCharSelectTabs = () => {
+      const pTabs = document.getElementById('charPlayerTabs');
+      const t1 = document.getElementById('tabSelectP1');
+      const t2 = document.getElementById('tabSelectP2');
+      const soloBar = document.getElementById('soloPartnerBar');
+      const soloBtn = document.getElementById('btnSoloNoPartner');
+      const is2PFlow = (this.playerMode === '2p' || this.selectedEntryMode === 'versus');
+      const isPartnerTab = !is2PFlow && this.charSelectActiveTab === 'p2';
+      if (pTabs) pTabs.style.display = 'flex';
+      if (t1) t1.textContent = is2PFlow ? 'PLAYER 1' : 'MAIN GEM';
+      if (t2) {
+        if (is2PFlow) {
+          t2.textContent = 'PLAYER 2';
+        } else if (this.partnerChar1P && this.partnerChar1P !== this.selectedCharP1) {
+          const pName = (GUARDIAN_DATA[this.partnerChar1P]?.name || this.partnerChar1P).split(' ')[0].toUpperCase();
+          t2.textContent = `TAG: ${pName} [Q]`;
+        } else {
+          t2.textContent = 'PARTNER: SOLO';
+        }
+      }
+      if (t1) t1.classList.toggle('active', this.charSelectActiveTab !== 'p2');
+      if (t2) t2.classList.toggle('active', this.charSelectActiveTab === 'p2');
+      if (soloBar) soloBar.style.display = isPartnerTab ? 'flex' : 'none';
+      if (soloBtn) {
+        const isSolo = !this.partnerChar1P || this.partnerChar1P === this.selectedCharP1;
+        soloBtn.classList.toggle('active', isSolo);
+        soloBtn.textContent = isSolo
+          ? '✓ SOLO MODE ACTIVE — INDIVIDUAL [V] ULTIMATE (PICK A GEM BELOW TO ADD TAG PARTNER)'
+          : 'SWITCH TO SOLO (NO TAG PARTNER) — UNLOCKS INDIVIDUAL [V] ULTIMATE';
+      }
+      // Lock P1's own Gem on the 1P Tag Partner tab so duplicate same-Gem tagging is impossible
+      document.querySelectorAll('.char-grid-item[data-char]').forEach(item => {
+        const lockSame = isPartnerTab && item.dataset.char === this.selectedCharP1;
+        item.classList.toggle('partner-locked', lockSame);
+      });
+    };
+    this._syncCharSelectTabs = syncCharSelectTabs;
+
+    safeClick('btnSoloNoPartner', () => {
+      this.audio.playSfx('menuTap');
+      this.partnerChar1P = null;
+      this.tempSelectedChar = null;
+      SafeStorage.setItem('su_partnerChar1P', 'none');
+      document.querySelectorAll('.char-grid-item[data-char]').forEach(c => c.classList.remove('active'));
+      syncCharSelectTabs();
+      this.updateLobbyGuardian();
+    });
+
     const openCharModal = () => {
       this.charSelectActiveTab = 'p1';
-      this.tempSelectedChar = (this.charSelectActiveTab === 'p2') ? this.selectedCharP2 : this.selectedCharP1;
-
-      const pTabs = document.getElementById('charPlayerTabs');
-      if (pTabs) {
-        pTabs.style.display = this.playerMode === '2p' ? 'flex' : 'none';
-      }
+      this.tempSelectedChar = this.selectedCharP1;
+      syncCharSelectTabs();
 
       syncCharGridIcons();
-    this.updateCharPreview(this.selectedCharP1 || 'steven');
+      this.updateCharPreview(this.selectedCharP1 || 'steven');
 
       document.querySelectorAll('.char-grid-item[data-char]').forEach(item => {
         if (item.dataset.char === this.tempSelectedChar) item.classList.add('active');
@@ -6885,9 +8210,14 @@ class StevenUniverseGame {
     });
     safeClick('btnCloseCharSelect', () => {
       this.audio.playSfx('menuTap');
-      if (this.playerMode === '2p' && this.charSelectActiveTab === 'p2') {
-        this.selectedCharP2 = this.tempSelectedChar || this.selectedCharP2;
-        SafeStorage.setItem('su_selectedCharP2', this.selectedCharP2);
+      if (this.charSelectActiveTab === 'p2') {
+        if (this.playerMode === '2p' || this.selectedEntryMode === 'versus') {
+          this.selectedCharP2 = this.tempSelectedChar || this.selectedCharP2;
+          SafeStorage.setItem('su_selectedCharP2', this.selectedCharP2);
+        } else {
+          this.partnerChar1P = (this.tempSelectedChar && this.tempSelectedChar !== this.selectedCharP1) ? this.tempSelectedChar : null;
+          SafeStorage.setItem('su_partnerChar1P', this.partnerChar1P || 'none');
+        }
       } else {
         this.selectedCharP1 = this.tempSelectedChar || this.selectedCharP1;
         this.selectedChar = this.selectedCharP1;
@@ -6897,12 +8227,11 @@ class StevenUniverseGame {
       if (charModal) charModal.style.display = 'none';
     });
 
-    // 2-Player Guardian Tabs inside selection modal
+    // 1P Tag Partner & 2P/Versus Guardian Tabs inside selection modal
     safeClick('tabSelectP1', () => {
       this.audio.playSfx('menuTap');
       this.charSelectActiveTab = 'p1';
-      document.getElementById('tabSelectP1')?.classList.add('active');
-      document.getElementById('tabSelectP2')?.classList.remove('active');
+      syncCharSelectTabs();
       this.tempSelectedChar = this.selectedCharP1;
       document.querySelectorAll('.char-grid-item[data-char]').forEach(item => {
         if (item.dataset.char === this.tempSelectedChar) item.classList.add('active');
@@ -6914,33 +8243,49 @@ class StevenUniverseGame {
     safeClick('tabSelectP2', () => {
       this.audio.playSfx('menuTap');
       this.charSelectActiveTab = 'p2';
-      document.getElementById('tabSelectP2')?.classList.add('active');
-      document.getElementById('tabSelectP1')?.classList.remove('active');
-      this.tempSelectedChar = this.selectedCharP2;
+      syncCharSelectTabs();
+      const is2PFlow = (this.playerMode === '2p' || this.selectedEntryMode === 'versus');
+      this.tempSelectedChar = is2PFlow ? this.selectedCharP2 : (this.partnerChar1P || null);
       document.querySelectorAll('.char-grid-item[data-char]').forEach(item => {
-        if (item.dataset.char === this.tempSelectedChar) item.classList.add('active');
+        if (this.tempSelectedChar && item.dataset.char === this.tempSelectedChar) item.classList.add('active');
         else item.classList.remove('active');
       });
-      this.updateCharPreview(this.tempSelectedChar);
+      this.updateCharPreview(this.tempSelectedChar || this.selectedCharP1);
     });
 
     document.querySelectorAll('.char-grid-item[data-char]').forEach(item => {
       item.addEventListener('click', () => {
         this.audio.init();
+        const is2PFlow = (this.playerMode === '2p' || this.selectedEntryMode === 'versus');
+        if (this.charSelectActiveTab === 'p2' && !is2PFlow && item.dataset.char === this.selectedCharP1) {
+          // Cannot tag with the exact same Gem as P1!
+          this.audio.playSfx('hit');
+          return;
+        }
         document.querySelectorAll('.char-grid-item[data-char]').forEach(c => c.classList.remove('active'));
         item.classList.add('active');
         this.tempSelectedChar = item.dataset.char;
         this.updateCharPreview(this.tempSelectedChar);
 
         // Auto-save and lock in guardian immediately upon click!
-        if (this.playerMode === '2p' && this.charSelectActiveTab === 'p2') {
-          this.selectedCharP2 = this.tempSelectedChar;
-          SafeStorage.setItem('su_selectedCharP2', this.selectedCharP2);
+        if (this.charSelectActiveTab === 'p2') {
+          if (is2PFlow) {
+            this.selectedCharP2 = this.tempSelectedChar;
+            SafeStorage.setItem('su_selectedCharP2', this.selectedCharP2);
+          } else {
+            this.partnerChar1P = this.tempSelectedChar;
+            SafeStorage.setItem('su_partnerChar1P', this.partnerChar1P);
+          }
         } else {
           this.selectedCharP1 = this.tempSelectedChar;
           this.selectedChar = this.selectedCharP1;
           SafeStorage.setItem('su_selectedChar', this.selectedCharP1);
+          if (this.partnerChar1P === this.selectedCharP1) {
+            this.partnerChar1P = null;
+            SafeStorage.setItem('su_partnerChar1P', 'none');
+          }
         }
+        syncCharSelectTabs();
         this.updateLobbyGuardian();
 
         // Shimmering weapon summon audio feedback!
@@ -6953,9 +8298,14 @@ class StevenUniverseGame {
     safeClick('touchFuse', () => this.triggerFusion());
 
     safeClick('btnConfirmChar', () => {
-      if (this.playerMode === '2p' && this.charSelectActiveTab === 'p2') {
-        this.selectedCharP2 = this.tempSelectedChar;
-        SafeStorage.setItem('su_selectedCharP2', this.selectedCharP2);
+      if (this.charSelectActiveTab === 'p2') {
+        if (this.playerMode === '2p' || this.selectedEntryMode === 'versus') {
+          this.selectedCharP2 = this.tempSelectedChar;
+          SafeStorage.setItem('su_selectedCharP2', this.selectedCharP2);
+        } else {
+          this.partnerChar1P = (this.tempSelectedChar && this.tempSelectedChar !== this.selectedCharP1) ? this.tempSelectedChar : null;
+          SafeStorage.setItem('su_partnerChar1P', this.partnerChar1P || 'none');
+        }
       } else {
         this.selectedCharP1 = this.tempSelectedChar;
         this.selectedChar = this.selectedCharP1;
@@ -6964,7 +8314,7 @@ class StevenUniverseGame {
       this.updateLobbyGuardian();
       if (charModal) charModal.style.display = 'none';
       this.audio.playSfx('warpPad');
-      if (this.selectedEntryMode === 'arcade') {
+      if (this.selectedEntryMode === 'arcade' || this.selectedEntryMode === 'versus') {
         this.openMapSelectScreen();
       } else if (this.selectedEntryMode === 'practice') {
         this.startNewGame('practice');
@@ -7393,16 +8743,16 @@ class StevenUniverseGame {
         el.style.height = pct;
       }
     };
-    setH('j', cd.cdJ, this.player.attackCooldown, 0.22);
-    setH('k', cd.cdK, this.player.specialCooldown, 0.85);
-    setH('l', cd.cdL, this.player.skillCooldown, 3.2);
+    setH('j', cd.cdJ, this.player.attackCooldown, this.player.maxAttackCd || 0.28);
+    setH('k', cd.cdK, this.player.specialCooldown, this.player.maxSpecialCd || 0.95);
+    setH('l', cd.cdL, this.player.skillCooldown, this.player.maxSkillCd || 3.4);
     setH('i', cd.cdI, this.player.dodgeCooldown, 0.55);
 
     if (this.playerMode === '2p' && this.player2) {
       const merged = !!(this.isFused && this.player2.isMergedInFusion);
-      setH('p2j', cd.cdP2_J, merged ? (this.player2AttackCooldown || 0) : this.player2.attackCooldown, 0.22);
-      setH('p2k', cd.cdP2_K, merged ? (this.player2SpecialCooldown || 0) : this.player2.specialCooldown, 0.85);
-      setH('p2l', cd.cdP2_L, merged ? (this.player2SkillCooldown || 0) : this.player2.skillCooldown, 3.2);
+      setH('p2j', cd.cdP2_J, merged ? (this.player2AttackCooldown || 0) : this.player2.attackCooldown, this.player2.maxAttackCd || 0.28);
+      setH('p2k', cd.cdP2_K, merged ? (this.player2SpecialCooldown || 0) : this.player2.specialCooldown, this.player2.maxSpecialCd || 1.05);
+      setH('p2l', cd.cdP2_L, merged ? (this.player2SkillCooldown || 0) : this.player2.skillCooldown, this.player2.maxSkillCd || 3.6);
       setH('p2i', cd.cdP2_I, merged ? this.player.dodgeCooldown : this.player2.dodgeCooldown, 0.55);
     }
 
@@ -7607,6 +8957,12 @@ class StevenUniverseGame {
       if (badge) badge.textContent = 'ARCADE MODE';
       if (epBtn) epBtn.style.display = 'none';
       if (playBtn) playBtn.textContent = 'NEXT: MAP SELECTION ➔';
+    } else if (mode === 'versus') {
+      if (popup) popup.classList.add('arcade-mode');
+      if (badge) badge.textContent = 'VERSUS 1v1';
+      if (pModeLabel) pModeLabel.textContent = '1v1 DUEL';
+      if (epBtn) epBtn.style.display = 'none';
+      if (playBtn) playBtn.textContent = 'NEXT: ARENA SELECTION ➔';
     } else if (mode === 'practice') {
       if (popup) popup.classList.remove('arcade-mode');
       if (badge) badge.textContent = 'PRACTICE MODE';
@@ -7621,7 +8977,7 @@ class StevenUniverseGame {
   }
 
   openCharacterSelect(flowMode = 'story') {
-    this.selectedEntryMode = (flowMode === 'arcade' || flowMode === 'practice') ? flowMode : 'story';
+    this.selectedEntryMode = (flowMode === 'arcade' || flowMode === 'practice' || flowMode === 'versus') ? flowMode : 'story';
     this.syncCharModalMeta();
     if (this._openCharModalInternal) {
       this._openCharModalInternal();
@@ -7717,7 +9073,9 @@ class StevenUniverseGame {
     }
     this.arcadeDefeatedBossThisWave = false;
 
-    const count = Math.min(12, 3 + Math.floor(this.arcadeWave * 1.4));
+    // Roguelite Endless Progression: genuine wave scaling past Wave 7 + escalating arena mix
+    this.enemyManager.arcadeWaveMult = 1 + (this.arcadeWave - 1) * 0.085;
+    const count = Math.min(16, 4 + Math.floor(this.arcadeWave * 1.15));
     const allMixPool = ['centipeetle', 'acid_centipeetle', 'winged_centipeetle', 'blade_quartz', 'spire_harpy', 'cluster', 'obsidian', 'volcanic_firebird', 'ice_monster', 'snow_monster', 'carnelian_enforcer', 'destabilizer_soldier', 'robonoid_scout'];
     const pool = this.arcadeWave >= 4 ? mapInfo.mobs.concat(allMixPool) : mapInfo.mobs;
 
@@ -7727,11 +9085,11 @@ class StevenUniverseGame {
       this.waveSpawnQueue.push({
         type: mType,
         spawnX: Math.max(160, Math.min(this.stageWidth - 180, spawnX)),
-        timer: i * 0.22
+        timer: i * 0.20
       });
     }
 
-    // Spawn a roaring Boss or Cross-Map Boss every 3rd wave (or Wave 2+)!
+    // Spawn a roaring Boss every 3rd wave (and Double Boss gauntlet from Wave 9+!)
     const isBossWave = (this.arcadeWave % (this.arcadeBossEvery || 3) === 0);
     if (isBossWave) {
       const altBosses = (typeof ARCADE_MAPS !== 'undefined') ? ARCADE_MAPS : [mapInfo];
@@ -7741,20 +9099,84 @@ class StevenUniverseGame {
         spawnX: Math.min(this.stageWidth - 260, (this.player ? this.player.x : 400) + 520),
         timer: 0.75
       });
+      if (this.arcadeWave >= 9) {
+        const secondBoss = altBosses[(this.stageIndex + this.arcadeWave + 2) % altBosses.length];
+        this.waveSpawnQueue.push({
+          type: secondBoss.boss,
+          spawnX: Math.max(220, (this.player ? this.player.x : 400) - 460),
+          timer: 1.55
+        });
+      }
       const bossHud = document.getElementById('bossHud');
       if (bossHud) {
         bossHud.classList.add('story-mode-boss');
         bossHud.style.display = 'flex';
         const bName = document.getElementById('bossName');
-        if (bName) bName.textContent = chosenBossInfo.bossName || 'ARCADE BOSS';
+        if (bName) bName.textContent = (this.arcadeWave >= 9 ? 'DOUBLE BOSS: ' : '') + (chosenBossInfo.bossName || 'ARCADE BOSS');
       }
-      this.triggerWaveWarning(`WAVE ${this.arcadeWave} · BOSS INCOMING!`, true);
+      this.triggerWaveWarning(this.arcadeWave >= 9 ? `WAVE ${this.arcadeWave} · DOUBLE BOSS!` : `WAVE ${this.arcadeWave} · BOSS INCOMING!`, true);
     } else {
       const bossHud = document.getElementById('bossHud');
       if (bossHud) bossHud.style.display = 'none';
       this.triggerWaveWarning(`ARCADE WAVE ${this.arcadeWave}`, false);
     }
     this.updateWaveLine();
+  }
+
+  applyArcadeBoon(boonId) {
+    if (!boonId || typeof ARCADE_BOONS === 'undefined') return;
+    const boon = ARCADE_BOONS.find(b => b.id === boonId);
+    if (!boon) return;
+    const b = this.arcadeBoons = this.arcadeBoons || {};
+    b[boon.id] = (b[boon.id] || 0) + 1;
+
+    // Recompute derived aggregate modifiers read by PlayerHero & combat systems
+    b.atkMult = Math.pow(1.18, b.forge_temper || 0);
+    b.meterMult = Math.pow(1.35, b.starlight_dynamo || 0);
+    b.critChanceAdd = (b.fencer_focus || 0) * 0.10;
+    b.critDmgAdd = (b.fencer_focus || 0) * 0.25;
+    b.cdMult = Math.max(0.45, Math.pow(0.82, b.rapid_resonance || 0));
+    b.extraAirJump = b.sky_acrobat || 0;
+    b.parryShockwave = (b.parry_nova || 0) > 0;
+    b.guardMult = Math.pow(1.35, b.aegis_wall || 0);
+
+    if (boon.id === 'rose_blessing') {
+      this.maxHearts = Math.min(10, (this.maxHearts || 5) + 1);
+      this.syncHeartPoolCounts();
+      this.healPlayerHearts(false, 2);
+      if (this.player2) this.healPlayerHearts(true, 2);
+      if (typeof this.reserveMaxHeartHp1P === 'number' && this.reserveMaxHeartHp1P > 0) {
+        const extraReserveHp = this.perHeartHpP1 || 100;
+        this.reserveMaxHeartHp1P += extraReserveHp;
+        this.reserveHeartHp1P = Math.min(this.reserveMaxHeartHp1P, (this.reserveHeartHp1P || 0) + extraReserveHp * 2);
+      }
+      this.updateHUD();
+    } else if (boon.id === 'aegis_wall') {
+      if (this.player) {
+        this.player.guardMax = this.player.getGuardMax();
+        this.player.guardMeter = this.player.guardMax;
+      }
+      if (this.player2) {
+        this.player2.guardMax = this.player2.getGuardMax();
+        this.player2.guardMeter = this.player2.guardMax;
+      }
+    }
+    if (this.audio) this.audio.playSfx('boonPick');
+    this.showCombatBadge(`BOON: ${(boon.name || boon.title || boon.id).toUpperCase()}!`, boon.color || '#fde047', 1.7);
+  }
+
+  getBoonEmblemSvg(boonId) {
+    const svgs = {
+      rose_blessing: `<svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true"><polygon points="20,4 33,14 28,34 12,34 7,14" fill="#f472b6" stroke="#831843" stroke-width="2" stroke-linejoin="round"/><polygon points="20,10 27,16 24,28 16,28 13,16" fill="#fbcfe8"/><polygon points="20,14 23,20 20,25 17,20" fill="#fff1f2"/></svg>`,
+      forge_temper: `<svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true"><rect x="17" y="18" width="6" height="18" rx="2" fill="#94a3b8" stroke="#1e293b" stroke-width="2"/><polygon points="7,10 33,10 29,20 11,20" fill="#f97316" stroke="#7c2d12" stroke-width="2" stroke-linejoin="round"/><rect x="13" y="13" width="14" height="3" fill="#fde047"/></svg>`,
+      starlight_dynamo: `<svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true"><polygon points="20,4 24,15 36,16 26,23 30,35 20,28 10,35 14,23 4,16 16,15" fill="#facc15" stroke="#854d0e" stroke-width="2" stroke-linejoin="round"/><polygon points="20,11 22,17 28,18 23,21 25,27 20,24 15,27 17,21 12,18 18,17" fill="#fef9c3"/></svg>`,
+      fencer_focus: `<svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true"><polygon points="20,4 34,20 20,36 6,20" fill="#38bdf8" stroke="#0c4a6e" stroke-width="2" stroke-linejoin="round"/><polygon points="20,10 28,20 20,30 12,20" fill="#bae6fd"/><circle cx="20" cy="20" r="3.5" fill="#ffffff"/></svg>`,
+      rapid_resonance: `<svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true"><polygon points="10,6 30,6 22,20 30,34 10,34 18,20" fill="#c084fc" stroke="#581c87" stroke-width="2" stroke-linejoin="round"/><polygon points="15,10 25,10 20,18" fill="#f3e8ff"/><polygon points="15,30 25,30 20,22" fill="#e9d5ff"/></svg>`,
+      sky_acrobat: `<svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true"><path d="M6,26 Q14,8 34,10 Q28,18 22,22 Q27,22 30,26 Q18,30 6,26 Z" fill="#67e8f9" stroke="#155e75" stroke-width="2" stroke-linejoin="round"/><path d="M12,23 Q18,14 28,14" fill="none" stroke="#ecfeff" stroke-width="2" stroke-linecap="round"/></svg>`,
+      parry_nova: `<svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true"><circle cx="20" cy="20" r="14" fill="#166534" stroke="#4ade80" stroke-width="2.5"/><polygon points="20,8 23,17 32,20 23,23 20,32 17,23 8,20 17,17" fill="#bbf7d0" stroke="#14532d" stroke-width="1.5"/></svg>`,
+      aegis_wall: `<svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true"><path d="M20,5 L33,10 L31,24 Q28,32 20,36 Q12,32 9,24 L7,10 Z" fill="#60a5fa" stroke="#1e3a8a" stroke-width="2" stroke-linejoin="round"/><path d="M20,10 L27,13 L26,22 Q24,27 20,30 Q16,27 14,22 L13,13 Z" fill="#dbeafe"/></svg>`
+    };
+    return svgs[boonId] || svgs.starlight_dynamo;
   }
 
   onArcadeWaveCleared() {
@@ -7782,9 +9204,34 @@ class StevenUniverseGame {
     const sc = document.getElementById('arcadeWaveScore');
     const bub = document.getElementById('arcadeWaveBubbled');
     if (title) title.textContent = `WAVE ${this.arcadeWave} CLEARED`;
-    if (sub) sub.textContent = `Boss checkpoint cleared. Wave ${this.arcadeWave + 1} awaits — Continue (+1 Heart) or Gem Out to bank your score.`;
+    if (sub) sub.textContent = `Boss checkpoint cleared! Choose 1 Gem Boon below, then Continue (+1 Heart) or Gem Out to bank your score.`;
     if (sc) sc.textContent = String(this.score);
     if (bub) bub.textContent = String(this.bubbledGemsCount);
+
+    // Populate 3 random Roguelite Gem Boon cards
+    this.selectedArcadeBoonId = null;
+    const boonSection = document.getElementById('arcadeBoonSection');
+    const boonGrid = document.getElementById('arcadeBoonGrid');
+    if (boonSection && boonGrid && typeof ARCADE_BOONS !== 'undefined' && ARCADE_BOONS.length > 0) {
+      boonSection.style.display = 'block';
+      boonGrid.innerHTML = '';
+      const shuffled = [...ARCADE_BOONS].sort(() => Math.random() - 0.5).slice(0, 3);
+      this.selectedArcadeBoonId = shuffled[0].id;
+      shuffled.forEach((b, idx) => {
+        const stacks = (this.arcadeBoons && this.arcadeBoons[b.id]) || 0;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'arcade-boon-card' + (idx === 0 ? ' selected' : '');
+        card.innerHTML = `<span class="arcade-boon-icon">${this.getBoonEmblemSvg(b.id)}</span><span class="arcade-boon-name">${b.name || b.title}${stacks > 0 ? ` (Lv.${stacks + 1})` : ''}</span><span class="arcade-boon-desc">${b.desc}</span>`;
+        card.addEventListener('click', () => {
+          this.selectedArcadeBoonId = b.id;
+          boonGrid.querySelectorAll('.arcade-boon-card').forEach(c => c.classList.remove('selected'));
+          card.classList.add('selected');
+          if (this.audio) this.audio.playSfx('menuTap');
+        });
+        boonGrid.appendChild(card);
+      });
+    }
     if (modal) modal.style.display = 'flex';
   }
 
@@ -7793,6 +9240,10 @@ class StevenUniverseGame {
     this.arcadeWavePending = false;
     const modal = document.getElementById('arcadeWaveModal');
     if (modal) modal.style.display = 'none';
+    if (this.selectedArcadeBoonId) {
+      this.applyArcadeBoon(this.selectedArcadeBoonId);
+      this.selectedArcadeBoonId = null;
+    }
     this.healPlayerHearts(false, 1);
     if (this.playerMode === '2p' && this.player2) {
       this.healPlayerHearts(true, 1);
@@ -7858,8 +9309,10 @@ class StevenUniverseGame {
       this.startStageWave();
     };
     const runPuzzleThenCombat = () => {
+      // Paced Story Flow: puzzles appear at milestone episodes (1, 3, 6, 9) so combat momentum stays crisp
+      const puzzleMilestones = [1, 3, 6, 9];
       const hasDomPuzzle = !!(typeof document !== 'undefined' && document.getElementById('storyPuzzleScreen'));
-      if (this.storyMode !== false && typeof STORY_PUZZLE_CONFIGS !== 'undefined' && STORY_PUZZLE_CONFIGS[ep] && hasDomPuzzle) {
+      if (this.storyMode !== false && puzzleMilestones.includes(ep) && typeof STORY_PUZZLE_CONFIGS !== 'undefined' && STORY_PUZZLE_CONFIGS[ep] && hasDomPuzzle) {
         this.startStoryPuzzle(ep, launchCombat);
       } else {
         launchCombat();
@@ -8222,10 +9675,16 @@ class StevenUniverseGame {
     const gen = this.puzzleState.gen;
     const statusEl = document.getElementById('puzzleStatusBar');
     if (statusEl) {
-      statusEl.textContent = 'GEM SEAL UNLOCKED · +300 BONUS';
+      statusEl.textContent = 'GEM SEAL UNLOCKED · +500 SCORE · +50% SURGE · +1 BONUS HEART!';
       statusEl.style.color = '#34d399';
     }
-    this.score = (this.score || 0) + 300;
+    this.score = (this.score || 0) + 500;
+    this.starPowerMeter = Math.min(100, (this.starPowerMeter || 0) + 50);
+    if (this.playerMode === '2p') {
+      this.starPowerMeterP2 = Math.min(100, (this.starPowerMeterP2 || 0) + 50);
+    }
+    this.healPlayerHearts(false, 1);
+    if (this.playerMode === '2p' && this.player2) this.healPlayerHearts(true, 1);
     this.updateHUD();
     if (this.audio) this.audio.playSfx('victory');
     const cb = this.puzzleState ? this.puzzleState.onSolved : null;
@@ -8952,15 +10411,6 @@ function bootStevenUniverseGame() {
     errBox.style.cssText = 'position:fixed;bottom:10px;left:10px;right:10px;background:#ef4444;color:#fff;padding:12px;border-radius:8px;font-family:sans-serif;font-size:12px;z-index:99999;box-shadow:0 4px 15px rgba(0,0,0,0.5);';
     errBox.innerHTML = `⚠️ <b>Game Initialization Alert:</b> ${err.message || err}`;
     if (document.body) document.body.appendChild(errBox);
-  }
-
-  // Register Service Worker for 100% offline play on Android & Xiaomi
-  if ('serviceWorker' in navigator && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
-    navigator.serviceWorker.register('sw.js').then((reg) => {
-      console.log('⭐ Steven Universe ServiceWorker registered:', reg.scope);
-    }).catch((err) => {
-      console.warn('ServiceWorker registration error:', err);
-    });
   }
 }
 

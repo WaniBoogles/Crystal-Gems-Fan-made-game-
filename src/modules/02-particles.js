@@ -2,8 +2,10 @@ class ParticleSystem {
   constructor() {
     this.particles = [];
     this.texts = [];
+    this.callouts = [];
+    this._calloutLastAt = {};
     this.quality = 'high';
-    this.maxParticles = 280;
+    this.maxParticles = 200;
     this.particleScale = 1.0;
     this.glowEnabled = true;
   }
@@ -12,16 +14,16 @@ class ParticleSystem {
     const t = (tier === 'low' || tier === 'medium' || tier === 'high') ? tier : 'high';
     this.quality = t;
     if (t === 'low') {
-      this.maxParticles = 85;
+      this.maxParticles = 75;
       this.particleScale = 0.35;
       this.glowEnabled = false;
     } else if (t === 'medium') {
-      this.maxParticles = 165;
+      this.maxParticles = 135;
       this.particleScale = 0.65;
       this.glowEnabled = true;
     } else {
-      this.maxParticles = 280;
-      this.particleScale = 1.0;
+      this.maxParticles = 200;
+      this.particleScale = 0.90;
       this.glowEnabled = true;
     }
   }
@@ -91,42 +93,40 @@ class ParticleSystem {
       this.addHitSpark(x, y, '#ffffff', isCrit ? 24 : 18, Math.PI / 4 + (Math.random() - 0.5) * 0.35);
     }
 
-    // 2. Expanding shockwave ring(s)
+    // 2. Crisp expanding shockwave ring(s) (trimmed ~45% to keep silhouettes & telegraphs readable)
     if (isCrit) {
-      this.addShockwaveRing(x, y, 138, '#fde047', 4.6);
-      this.addShockwaveRing(x, y, 92, '#ffffff', 3.2);
-      this.addShockwaveRing(x, y, 112, color, 2.8);
-      this.addImpactFrame(x, y, color, 165);
+      this.addShockwaveRing(x, y, 118, '#fde047', 4.0);
+      this.addShockwaveRing(x, y, 80, '#ffffff', 2.4);
+      this.addImpactFrame(x, y, color, 130);
     } else if (isHeavy) {
-      this.addShockwaveRing(x, y, 102, color, 3.6);
-      this.addShockwaveRing(x, y, 64, '#ffffff', 2.4);
+      this.addShockwaveRing(x, y, 88, color, 3.0);
     } else {
-      this.addShockwaveRing(x, y, 44, color, 2.0);
+      this.addShockwaveRing(x, y, 38, color, 1.8);
     }
 
     // 3. Directional high-velocity impact streaks
-    const streakCount = Math.max(3, Math.round((isCrit ? 14 : (isHeavy ? 10 : 6)) * scale));
+    const streakCount = Math.max(2, Math.round((isCrit ? 8 : (isHeavy ? 6 : 4)) * scale));
     for (let i = 0; i < streakCount; i++) {
-      const spread = isHeavy ? 1.85 : 1.15;
+      const spread = isHeavy ? 1.65 : 1.1;
       const ang = baseAngle + (Math.random() - 0.5) * spread;
-      const spd = (isCrit ? 11 : (isHeavy ? 8.5 : 5.5)) + Math.random() * 5.5;
+      const spd = (isCrit ? 10.5 : (isHeavy ? 8.2 : 5.5)) + Math.random() * 4.5;
       this.particles.push({
         x, y,
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - (Math.random() * 1.4),
+        vy: Math.sin(ang) * spd - (Math.random() * 1.2),
         angle: ang,
-        length: (isCrit ? 34 : (isHeavy ? 24 : 14)) + Math.random() * 12,
-        width: isCrit ? 3.4 : (isHeavy ? 2.6 : 1.8),
+        length: (isCrit ? 30 : (isHeavy ? 22 : 13)) + Math.random() * 10,
+        width: isCrit ? 3.0 : (isHeavy ? 2.4 : 1.7),
         color: (i % 3 === 0) ? '#ffffff' : (isCrit && i % 3 === 1 ? '#fde047' : color),
-        life: isHeavy ? 0.52 : 0.38,
-        decay: isHeavy ? 0.048 : 0.058,
+        life: isHeavy ? 0.44 : 0.34,
+        decay: isHeavy ? 0.052 : 0.062,
         isImpactStreak: true
       });
     }
 
-    // 4. Floating embers / sparks for heavy/crit dopamine tail
+    // 4. Floating embers / sparks for heavy/crit tail
     if (isHeavy) {
-      const emberCount = Math.max(3, Math.round((isCrit ? 12 : 7) * scale));
+      const emberCount = Math.max(2, Math.round((isCrit ? 6 : 4) * scale));
       for (let i = 0; i < emberCount; i++) {
         const ang = baseAngle + (Math.random() - 0.5) * 2.1;
         const spd = 2.8 + Math.random() * 5.2;
@@ -741,12 +741,14 @@ class ParticleSystem {
   addDamageText(x, y, text, isCrit = false, color = '#ffffff') {
     const str = String(text ?? '').trim();
     if (!str) return;
-    // STRICT USER REQUIREMENT: Only damage numbers appear (e.g. 25, 120!, -15 HP, +1 HEART).
-    // Drop all verbose text tags to prevent lag and declutter combat!
+    // Numeric damage/heal popups stay in this.texts; tactical callouts route cleanly to throttled addCalloutText()
     const isNum = /^[-+]?\d+[!]?(\s*(HP|DMG|HEARTS?))?$/i.test(str);
-    if (!isNum) return;
+    if (!isNum) {
+      this.addCalloutText(x, y, str, color, isCrit ? 2 : 1);
+      return;
+    }
 
-    if (this.texts.length >= 24) {
+    if (this.texts.length >= 22) {
       this.texts.shift();
     }
     this.texts.push({
@@ -757,6 +759,41 @@ class ParticleSystem {
       color: isCrit ? '#ffcf33' : color,
       life: 0.85,
       decay: 0.026
+    });
+  }
+
+  addCalloutText(x, y, text, color = '#fde047', priority = 1) {
+    const str = String(text ?? '').trim();
+    if (!str) return;
+    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    const last = this._calloutLastAt[str] || 0;
+    if (now - last < 260) return;
+    this._calloutLastAt[str] = now;
+
+    // Auto-stack vertically so nearby callouts never overlap into an unreadable mess
+    let targetY = y;
+    for (const c of this.callouts) {
+      if (Math.abs(c.x - x) < 58 && Math.abs(c.y - targetY) < 22) {
+        targetY -= 22;
+      }
+    }
+    if (this.callouts.length >= 5) {
+      // Evict lowest-priority oldest callout
+      let evictIdx = 0;
+      for (let i = 1; i < this.callouts.length; i++) {
+        if (this.callouts[i].priority < this.callouts[evictIdx].priority) evictIdx = i;
+      }
+      this.callouts.splice(evictIdx, 1);
+    }
+    this.callouts.push({
+      x,
+      y: targetY,
+      vy: -1.15,
+      text: str,
+      color,
+      priority,
+      life: 0.85,
+      decay: 0.022
     });
   }
 
@@ -838,6 +875,16 @@ class ParticleSystem {
         const last = this.texts.length - 1;
         if (i !== last) this.texts[i] = this.texts[last];
         this.texts.pop();
+      }
+    }
+
+    for (let i = this.callouts.length - 1; i >= 0; i--) {
+      const c = this.callouts[i];
+      c.y += c.vy * step;
+      c.vy *= Math.pow(0.94, step);
+      c.life -= c.decay * step;
+      if (c.life <= 0) {
+        this.callouts.splice(i, 1);
       }
     }
   }
@@ -1205,6 +1252,28 @@ class ParticleSystem {
       ctx.strokeText(t.text, t.x, t.y);
       ctx.fillStyle = t.color;
       ctx.fillText(t.text, t.x, t.y);
+    }
+
+    // Crisp pill-framed tactical combat callouts (capped at 5, auto-stacked)
+    for (const c of this.callouts) {
+      const alpha = Math.max(0, Math.min(1, c.life * 1.45));
+      ctx.globalAlpha = alpha;
+      ctx.font = "900 12px 'Nunito', system-ui, sans-serif";
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const tw = ctx.measureText(c.text).width;
+      const pw = tw + 16;
+      const ph = 18;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+      ctx.strokeStyle = c.color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') ctx.roundRect(c.x - pw / 2, c.y - ph / 2, pw, ph, 9);
+      else ctx.rect(c.x - pw / 2, c.y - ph / 2, pw, ph);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = c.color;
+      ctx.fillText(c.text, c.x, c.y + 0.5);
     }
     ctx.restore();
   }
