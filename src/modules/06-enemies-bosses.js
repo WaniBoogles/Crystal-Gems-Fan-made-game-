@@ -789,7 +789,8 @@ class EnemyManager {
           e.isPoofing = false;
           e.isPoofed = true;
           this.poofEnemy(e, i, particles, audioEngine, onPoofed);
-          this.enemies.splice(i, 1);
+          // Note: poofEnemy() already removes `e` from this.enemies via indexOf/splice!
+          // Never splice(i, 1) a second time or it will delete the next enemy/boss in the array!
         }
         continue;
       }
@@ -1118,10 +1119,14 @@ class EnemyManager {
         }
       }
 
-      // Keep enemies safely inside wide arena bounds (2600px)
+      // Keep enemies & flying bosses safely inside wide arena bounds (2600px) and vertical playfield
       const maxX = this.stageWidth || 2600;
       if (e.x < 45) { e.x = 45; e.vx = Math.abs(e.vx) * 0.3; }
       if (e.x > maxX - 45) { e.x = maxX - 45; e.vx = -Math.abs(e.vx) * 0.3; }
+      if (e.isFlyer || e.isBoss) {
+        if (e.y < 110) { e.y = 110; if (e.vy < 0) e.vy = 0; }
+        if (e.y > this.groundY) { e.y = this.groundY; if (e.vy > 0) e.vy = 0; }
+      }
 
       e.attackTimer += dt;
 
@@ -2177,30 +2182,37 @@ class EnemyManager {
         particles.addImpactSparks(e.x, e.y - e.height / 2, projDir, p.color || '#fde047', isPersistentAoE ? 4 : 6);
       }
 
-      // Specific Knockbacks based on lore weapons
+      // Specific Knockbacks based on lore weapons (throttle burst VFX on multi-enemy hits for smooth 60FPS)
+      const allowBurstVfx = (nowMs - (p._lastBurstVfxAt || 0)) >= 110;
+      if (allowBurstVfx) p._lastBurstVfxAt = nowMs;
       if (p.type === 'tidalWave') {
         // Lapis Lazuli Towering Tidal Wave: Sweeps enemies into the air with hydro surge!
-        e.vx = (p.vx && p.vx > 0 ? 1 : -1) * 520;
-        e.vy = -360;
-        e.hurtTimer = 0.55;
-        particles.addWaterStream(e.x, e.y - e.height / 2, projDir, '#38bdf8');
-        particles.addDamageText(e.x, e.y - e.height - 25, '🌊 TIDAL WAVE!', true, '#0284c7');
-        particles.addSparkle(e.x, e.y - 25, '#38bdf8', 22, 6);
-        particles.addSparkle(e.x, e.y - 45, '#e0f2fe', 16, 5);
+        e.vx = (p.vx && p.vx > 0 ? 1 : -1) * (e.isBoss ? 140 : 520);
+        e.vy = e.isBoss ? -80 : -360;
+        e.hurtTimer = e.isBoss ? 0.25 : 0.55;
+        if (allowBurstVfx) {
+          particles.addWaterStream(e.x, e.y - e.height / 2, projDir, '#38bdf8');
+          particles.addDamageText(e.x, e.y - e.height - 25, 'TIDAL WAVE!', true, '#0284c7');
+          particles.addSparkle(e.x, e.y - 25, '#38bdf8', 8, 5);
+        }
       } else if (p.type === 'jasperCrashHelmet') {
-          e.vx = (p.vx && p.vx > 0 ? 1 : -1) * 650;
-          e.vy = -320;
-          e.hurtTimer = 0.55;
-          particles.addHammerQuake(e.x, e.y, '#ea580c');
-          particles.addFireRing(e.x, e.y, '#ea580c');
-          particles.addDamageText(e.x, e.y - e.height - 20, 'HELMET CRASH!', true, '#ea580c');
-          particles.addSparkle(e.x, e.y - 20, '#fbbf24', 16, 5);
+          e.vx = (p.vx && p.vx > 0 ? 1 : -1) * (e.isBoss ? 180 : 650);
+          e.vy = e.isBoss ? -70 : -320;
+          e.hurtTimer = e.isBoss ? 0.25 : 0.55;
+          if (allowBurstVfx) {
+            particles.addHammerQuake(e.x, e.y, '#ea580c');
+            particles.addFireRing(e.x, e.y, '#ea580c');
+            particles.addDamageText(e.x, e.y - e.height - 20, 'HELMET CRASH!', true, '#ea580c');
+            particles.addSparkle(e.x, e.y - 20, '#fbbf24', 7, 5);
+          }
         } else if (p.type === 'jasperSpinDashHit') {
-          e.vx = (p.vx && p.vx > 0 ? 1 : -1) * 580;
-          e.vy = -260;
-          e.hurtTimer = 0.45;
-          particles.addFireRing(e.x, e.y, '#ea580c');
-          particles.addDamageText(e.x, e.y - e.height - 20, 'TORNADO SHRED!', true, '#f97316');
+          e.vx = (p.vx && p.vx > 0 ? 1 : -1) * (e.isBoss ? 140 : 580);
+          e.vy = e.isBoss ? -50 : -260;
+          e.hurtTimer = e.isBoss ? 0.2 : 0.45;
+          if (allowBurstVfx) {
+            particles.addFireRing(e.x, e.y, '#ea580c');
+            particles.addDamageText(e.x, e.y - e.height - 20, 'TORNADO SHRED!', true, '#f97316');
+          }
         } else if (p.type === 'shieldShockwave' || p.type === 'bubbleShockwave') {
           e.vx = player.facing * 440;
           e.vy = -220;
@@ -2594,17 +2606,20 @@ class EnemyManager {
       sparkleTimer: 0
     });
 
-    if (e.isBoss) {
-      this.isBossAlive = false;
-      this.bossDefeated = true;
-      if (this.gameRef && this.gameRef.triggerBossCinematicFinisher) {
-        this.gameRef.triggerBossCinematicFinisher(e);
-      }
-    }
-
     const idx = this.enemies.indexOf(e);
     if (idx !== -1) {
       this.enemies.splice(idx, 1);
+    }
+
+    if (e.isBoss) {
+      const stillHasBoss = this.enemies.some(en => en && en.isBoss && !en.isPoofed);
+      this.isBossAlive = stillHasBoss;
+      if (!stillHasBoss) {
+        this.bossDefeated = true;
+      }
+      if (this.gameRef && this.gameRef.triggerBossCinematicFinisher) {
+        this.gameRef.triggerBossCinematicFinisher(e);
+      }
     }
     if (onPoofed) onPoofed(e);
   }

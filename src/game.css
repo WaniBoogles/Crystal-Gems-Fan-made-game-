@@ -5761,3 +5761,17 @@ select,
     grid-template-columns: 1fr;
   }
 }
+
+/* Crisp Keyboard Focus Ring for Arcade Checkpoint Navigation */
+.arcade-boon-card.kb-focused {
+  border-color: #fde047;
+  outline: 2px solid #fff7e6;
+  outline-offset: 2px;
+  transform: translateY(-2px);
+}
+
+.arcade-wave-actions button.kb-focused {
+  outline: 2.5px solid #fde047;
+  outline-offset: 2px;
+  transform: translateY(-2px);
+}

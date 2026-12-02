@@ -800,9 +800,11 @@ class PlayerHero {
     if (this.isSpinDashing) speed = 520;
 
     // Double-Tap A / D Sprint Speed-Run (1.58x burst speed with dedicated sprint kinematics & dust bursts!)
+    // Steven's Spiky Bubble ([L] skill & [Shift]/[C] passive) preserves full walk, sprint & jump mobility!
+    const isStevenBubble = (!this.isFusion && this.activeChar === 'steven' && (this.isShielding || this.bubbleTimer > 0));
     const wantsMove = !!(input.left || input.right);
     const wasSprinting = this.isSprinting;
-    this.isSprinting = !!(input.sprint && wantsMove && !this.isShielding && !this.isAttacking && !this.isDodging && !this.isSpinDashing);
+    this.isSprinting = !!(input.sprint && wantsMove && (!this.isShielding || isStevenBubble) && !this.isAttacking && !this.isDodging && !this.isSpinDashing);
     if (this.isSprinting) {
       speed *= 1.58;
       if (!wasSprinting && this.isGrounded && particles && particles.addPoof) {
@@ -856,8 +858,8 @@ class PlayerHero {
       this.walkAnim = 0;
     } else if (this.isDodging) {
       // Movement velocity is handled smoothly by dodge physics
-    } else if (this.isShielding && this.bubbleTimer <= 0) {
-      // Active Guard roots movement cleanly
+    } else if (this.isShielding && this.bubbleTimer <= 0 && !isStevenBubble) {
+      // Active Guard roots movement cleanly (Steven's Spiky Bubble retains full mobility!)
       this.vx *= Math.pow(0.001, dt);
       if (Math.abs(this.vx) < 8) this.vx = 0;
       this.walkAnim = 0;
@@ -904,7 +906,7 @@ class PlayerHero {
     // Enhanced Jump & Double Jump System with 6-Frame Input Buffer, Extra Air Jump Boons & Hit-Confirm Jump Cancel
     const maxAirJumps = 1 + ((this.gameRef && this.gameRef.arcadeBoons && this.gameRef.arcadeBoons.extraAirJump) || 0);
     const canJumpCancel = this.hitConfirmTimer > 0 && (this.attackPhase === 'active' || this.attackPhase === 'recovery');
-    const jumpAllowed = this.hitstunTimer <= 0 && !this.isShielding;
+    const jumpAllowed = this.hitstunTimer <= 0 && (!this.isShielding || isStevenBubble);
     const tryJump = jumpAllowed && ((input.jump && !this.jumpDebounce && !input.down) || ((this.isGrounded || canJumpCancel) && this.inputBuffer?.action === 'jump'));
     if (tryJump) {
       if (this.inputBuffer?.action === 'jump') this.inputBuffer = null;

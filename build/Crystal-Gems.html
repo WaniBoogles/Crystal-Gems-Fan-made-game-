@@ -5783,6 +5783,20 @@ select,
   }
 }
 
+/* Crisp Keyboard Focus Ring for Arcade Checkpoint Navigation */
+.arcade-boon-card.kb-focused {
+  border-color: #fde047;
+  outline: 2px solid #fff7e6;
+  outline-offset: 2px;
+  transform: translateY(-2px);
+}
+
+.arcade-wave-actions button.kb-focused {
+  outline: 2.5px solid #fde047;
+  outline-offset: 2px;
+  transform: translateY(-2px);
+}
+
 </style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -8987,22 +9001,25 @@ class ParticleSystem {
     const t = (tier === 'low' || tier === 'medium' || tier === 'high') ? tier : 'high';
     this.quality = t;
     if (t === 'low') {
-      this.maxParticles = 75;
+      this.maxParticles = 55;
       this.particleScale = 0.35;
       this.glowEnabled = false;
     } else if (t === 'medium') {
-      this.maxParticles = 135;
-      this.particleScale = 0.65;
+      this.maxParticles = 95;
+      this.particleScale = 0.62;
       this.glowEnabled = true;
     } else {
-      this.maxParticles = 200;
-      this.particleScale = 0.90;
+      this.maxParticles = 140;
+      this.particleScale = 0.85;
       this.glowEnabled = true;
     }
   }
 
   addSparkle(x, y, color = '#ffd700', count = 8, speed = 4) {
-    const n = Math.max(1, Math.round(count * (this.particleScale || 1)));
+    const cap = this.maxParticles || 140;
+    const room = cap - this.particles.length;
+    if (room <= 0) return;
+    const n = Math.min(room, Math.max(1, Math.round(count * (this.particleScale || 1))));
     for (let i = 0; i < n; i++) {
       const angle = (Math.PI * 2 * i) / n + (Math.random() - 0.5);
       const spd = (Math.random() * 0.7 + 0.3) * speed;
@@ -9020,8 +9037,11 @@ class ParticleSystem {
   }
 
   addImpactSparks(x, y, dirX = 1, color = '#ffd700', count = 12) {
+    const cap = this.maxParticles || 140;
+    const room = cap - this.particles.length;
+    if (room <= 0) return;
     const baseAngle = dirX >= 0 ? 0 : Math.PI;
-    const n = Math.max(1, Math.round(count * (this.particleScale || 1)));
+    const n = Math.min(room, Math.max(1, Math.round(count * (this.particleScale || 1))));
     for (let i = 0; i < n; i++) {
       const angle = baseAngle + (Math.random() - 0.5) * 1.3 - 0.22;
       const spd = Math.random() * 8.5 + 4.5;
@@ -9040,6 +9060,7 @@ class ParticleSystem {
 
   // Directional 4-point sharp diamond hit spark (Reference: pixelfx & Fighting Style)
   addHitSpark(x, y, color = '#fde047', size = 18, angle = Math.PI / 4) {
+    if (this.particles.length >= (this.maxParticles || 140)) return;
     this.particles.push({
       x, y,
       vx: 0, vy: 0,
@@ -13646,9 +13667,11 @@ class PlayerHero {
     if (this.isSpinDashing) speed = 520;
 
     // Double-Tap A / D Sprint Speed-Run (1.58x burst speed with dedicated sprint kinematics & dust bursts!)
+    // Steven's Spiky Bubble ([L] skill & [Shift]/[C] passive) preserves full walk, sprint & jump mobility!
+    const isStevenBubble = (!this.isFusion && this.activeChar === 'steven' && (this.isShielding || this.bubbleTimer > 0));
     const wantsMove = !!(input.left || input.right);
     const wasSprinting = this.isSprinting;
-    this.isSprinting = !!(input.sprint && wantsMove && !this.isShielding && !this.isAttacking && !this.isDodging && !this.isSpinDashing);
+    this.isSprinting = !!(input.sprint && wantsMove && (!this.isShielding || isStevenBubble) && !this.isAttacking && !this.isDodging && !this.isSpinDashing);
     if (this.isSprinting) {
       speed *= 1.58;
       if (!wasSprinting && this.isGrounded && particles && particles.addPoof) {
@@ -13702,8 +13725,8 @@ class PlayerHero {
       this.walkAnim = 0;
     } else if (this.isDodging) {
       // Movement velocity is handled smoothly by dodge physics
-    } else if (this.isShielding && this.bubbleTimer <= 0) {
-      // Active Guard roots movement cleanly
+    } else if (this.isShielding && this.bubbleTimer <= 0 && !isStevenBubble) {
+      // Active Guard roots movement cleanly (Steven's Spiky Bubble retains full mobility!)
       this.vx *= Math.pow(0.001, dt);
       if (Math.abs(this.vx) < 8) this.vx = 0;
       this.walkAnim = 0;
@@ -13750,7 +13773,7 @@ class PlayerHero {
     // Enhanced Jump & Double Jump System with 6-Frame Input Buffer, Extra Air Jump Boons & Hit-Confirm Jump Cancel
     const maxAirJumps = 1 + ((this.gameRef && this.gameRef.arcadeBoons && this.gameRef.arcadeBoons.extraAirJump) || 0);
     const canJumpCancel = this.hitConfirmTimer > 0 && (this.attackPhase === 'active' || this.attackPhase === 'recovery');
-    const jumpAllowed = this.hitstunTimer <= 0 && !this.isShielding;
+    const jumpAllowed = this.hitstunTimer <= 0 && (!this.isShielding || isStevenBubble);
     const tryJump = jumpAllowed && ((input.jump && !this.jumpDebounce && !input.down) || ((this.isGrounded || canJumpCancel) && this.inputBuffer?.action === 'jump'));
     if (tryJump) {
       if (this.inputBuffer?.action === 'jump') this.inputBuffer = null;
@@ -25315,7 +25338,8 @@ class EnemyManager {
           e.isPoofing = false;
           e.isPoofed = true;
           this.poofEnemy(e, i, particles, audioEngine, onPoofed);
-          this.enemies.splice(i, 1);
+          // Note: poofEnemy() already removes `e` from this.enemies via indexOf/splice!
+          // Never splice(i, 1) a second time or it will delete the next enemy/boss in the array!
         }
         continue;
       }
@@ -25644,10 +25668,14 @@ class EnemyManager {
         }
       }
 
-      // Keep enemies safely inside wide arena bounds (2600px)
+      // Keep enemies & flying bosses safely inside wide arena bounds (2600px) and vertical playfield
       const maxX = this.stageWidth || 2600;
       if (e.x < 45) { e.x = 45; e.vx = Math.abs(e.vx) * 0.3; }
       if (e.x > maxX - 45) { e.x = maxX - 45; e.vx = -Math.abs(e.vx) * 0.3; }
+      if (e.isFlyer || e.isBoss) {
+        if (e.y < 110) { e.y = 110; if (e.vy < 0) e.vy = 0; }
+        if (e.y > this.groundY) { e.y = this.groundY; if (e.vy > 0) e.vy = 0; }
+      }
 
       e.attackTimer += dt;
 
@@ -26703,30 +26731,37 @@ class EnemyManager {
         particles.addImpactSparks(e.x, e.y - e.height / 2, projDir, p.color || '#fde047', isPersistentAoE ? 4 : 6);
       }
 
-      // Specific Knockbacks based on lore weapons
+      // Specific Knockbacks based on lore weapons (throttle burst VFX on multi-enemy hits for smooth 60FPS)
+      const allowBurstVfx = (nowMs - (p._lastBurstVfxAt || 0)) >= 110;
+      if (allowBurstVfx) p._lastBurstVfxAt = nowMs;
       if (p.type === 'tidalWave') {
         // Lapis Lazuli Towering Tidal Wave: Sweeps enemies into the air with hydro surge!
-        e.vx = (p.vx && p.vx > 0 ? 1 : -1) * 520;
-        e.vy = -360;
-        e.hurtTimer = 0.55;
-        particles.addWaterStream(e.x, e.y - e.height / 2, projDir, '#38bdf8');
-        particles.addDamageText(e.x, e.y - e.height - 25, '🌊 TIDAL WAVE!', true, '#0284c7');
-        particles.addSparkle(e.x, e.y - 25, '#38bdf8', 22, 6);
-        particles.addSparkle(e.x, e.y - 45, '#e0f2fe', 16, 5);
+        e.vx = (p.vx && p.vx > 0 ? 1 : -1) * (e.isBoss ? 140 : 520);
+        e.vy = e.isBoss ? -80 : -360;
+        e.hurtTimer = e.isBoss ? 0.25 : 0.55;
+        if (allowBurstVfx) {
+          particles.addWaterStream(e.x, e.y - e.height / 2, projDir, '#38bdf8');
+          particles.addDamageText(e.x, e.y - e.height - 25, 'TIDAL WAVE!', true, '#0284c7');
+          particles.addSparkle(e.x, e.y - 25, '#38bdf8', 8, 5);
+        }
       } else if (p.type === 'jasperCrashHelmet') {
-          e.vx = (p.vx && p.vx > 0 ? 1 : -1) * 650;
-          e.vy = -320;
-          e.hurtTimer = 0.55;
-          particles.addHammerQuake(e.x, e.y, '#ea580c');
-          particles.addFireRing(e.x, e.y, '#ea580c');
-          particles.addDamageText(e.x, e.y - e.height - 20, 'HELMET CRASH!', true, '#ea580c');
-          particles.addSparkle(e.x, e.y - 20, '#fbbf24', 16, 5);
+          e.vx = (p.vx && p.vx > 0 ? 1 : -1) * (e.isBoss ? 180 : 650);
+          e.vy = e.isBoss ? -70 : -320;
+          e.hurtTimer = e.isBoss ? 0.25 : 0.55;
+          if (allowBurstVfx) {
+            particles.addHammerQuake(e.x, e.y, '#ea580c');
+            particles.addFireRing(e.x, e.y, '#ea580c');
+            particles.addDamageText(e.x, e.y - e.height - 20, 'HELMET CRASH!', true, '#ea580c');
+            particles.addSparkle(e.x, e.y - 20, '#fbbf24', 7, 5);
+          }
         } else if (p.type === 'jasperSpinDashHit') {
-          e.vx = (p.vx && p.vx > 0 ? 1 : -1) * 580;
-          e.vy = -260;
-          e.hurtTimer = 0.45;
-          particles.addFireRing(e.x, e.y, '#ea580c');
-          particles.addDamageText(e.x, e.y - e.height - 20, 'TORNADO SHRED!', true, '#f97316');
+          e.vx = (p.vx && p.vx > 0 ? 1 : -1) * (e.isBoss ? 140 : 580);
+          e.vy = e.isBoss ? -50 : -260;
+          e.hurtTimer = e.isBoss ? 0.2 : 0.45;
+          if (allowBurstVfx) {
+            particles.addFireRing(e.x, e.y, '#ea580c');
+            particles.addDamageText(e.x, e.y - e.height - 20, 'TORNADO SHRED!', true, '#f97316');
+          }
         } else if (p.type === 'shieldShockwave' || p.type === 'bubbleShockwave') {
           e.vx = player.facing * 440;
           e.vy = -220;
@@ -27120,17 +27155,20 @@ class EnemyManager {
       sparkleTimer: 0
     });
 
-    if (e.isBoss) {
-      this.isBossAlive = false;
-      this.bossDefeated = true;
-      if (this.gameRef && this.gameRef.triggerBossCinematicFinisher) {
-        this.gameRef.triggerBossCinematicFinisher(e);
-      }
-    }
-
     const idx = this.enemies.indexOf(e);
     if (idx !== -1) {
       this.enemies.splice(idx, 1);
+    }
+
+    if (e.isBoss) {
+      const stillHasBoss = this.enemies.some(en => en && en.isBoss && !en.isPoofed);
+      this.isBossAlive = stillHasBoss;
+      if (!stillHasBoss) {
+        this.bossDefeated = true;
+      }
+      if (this.gameRef && this.gameRef.triggerBossCinematicFinisher) {
+        this.gameRef.triggerBossCinematicFinisher(e);
+      }
     }
     if (onPoofed) onPoofed(e);
   }
@@ -39643,9 +39681,52 @@ class StevenUniverseGame {
 
       // Modal Navigation Hotkeys (Arcade Intermission, Story Cutscene, Story Puzzle, Credits)
       if (this.arcadeWavePending || this.state === 'arcade_wait') {
-        if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+        const nav = this.arcadeModalFocus || (this.arcadeModalFocus = { row: 'boon', boonIdx: 0, btnIdx: 0, boons: [] });
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
           e.preventDefault();
-          this.continueArcadeWave();
+          if (nav.row === 'boon' && nav.boons && nav.boons.length > 0) {
+            nav.boonIdx = (nav.boonIdx - 1 + nav.boons.length) % nav.boons.length;
+            this.selectedArcadeBoonId = nav.boons[nav.boonIdx].id;
+          } else {
+            nav.btnIdx = nav.btnIdx === 0 ? 1 : 0;
+          }
+          if (this.audio) this.audio.playSfx('menuTap');
+          this.syncArcadeModalFocus();
+          return;
+        }
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+          e.preventDefault();
+          if (nav.row === 'boon' && nav.boons && nav.boons.length > 0) {
+            nav.boonIdx = (nav.boonIdx + 1) % nav.boons.length;
+            this.selectedArcadeBoonId = nav.boons[nav.boonIdx].id;
+          } else {
+            nav.btnIdx = nav.btnIdx === 0 ? 1 : 0;
+          }
+          if (this.audio) this.audio.playSfx('menuTap');
+          this.syncArcadeModalFocus();
+          return;
+        }
+        if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+          e.preventDefault();
+          nav.row = 'action';
+          if (this.audio) this.audio.playSfx('menuTap');
+          this.syncArcadeModalFocus();
+          return;
+        }
+        if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+          e.preventDefault();
+          if (nav.boons && nav.boons.length > 0) nav.row = 'boon';
+          if (this.audio) this.audio.playSfx('menuTap');
+          this.syncArcadeModalFocus();
+          return;
+        }
+        if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') {
+          e.preventDefault();
+          if (nav.row === 'action' && nav.btnIdx === 1) {
+            this.gemOutArcade();
+          } else {
+            this.continueArcadeWave();
+          }
           return;
         }
         if (e.code === 'Escape' || e.code === 'Backspace') {
@@ -39671,17 +39752,18 @@ class StevenUniverseGame {
       if (this.puzzleActive || this.state === 'puzzle') {
         if (e.code === 'Escape' && !e.repeat) {
           e.preventDefault();
-          if (typeof this.skipPuzzle === 'function') {
-            this.skipPuzzle();
+          if (typeof this.skipCurrentPuzzle === 'function') {
+            this.skipCurrentPuzzle();
           } else {
             this.puzzleActive = false;
             this.puzzleState = null;
-            const ps = document.getElementById('puzzleScreen');
+            const ps = document.getElementById('storyPuzzleScreen');
             if (ps) ps.style.display = 'none';
             this.state = 'playing';
           }
           return;
         }
+        return;
       }
       if (this.creditsActive || this.state === 'credits') {
         if (e.code === 'Escape' || e.code === 'Backspace' || e.code === 'Enter') {
@@ -41305,8 +41387,9 @@ class StevenUniverseGame {
     if (sc) sc.textContent = String(this.score);
     if (bub) bub.textContent = String(this.bubbledGemsCount);
 
-    // Populate 3 random Roguelite Gem Boon cards
+    // Populate 3 random Roguelite Gem Boon cards + keyboard arrow navigation state
     this.selectedArcadeBoonId = null;
+    this.arcadeModalFocus = { row: 'boon', boonIdx: 0, btnIdx: 0, boons: [] };
     const boonSection = document.getElementById('arcadeBoonSection');
     const boonGrid = document.getElementById('arcadeBoonGrid');
     if (boonSection && boonGrid && typeof ARCADE_BOONS !== 'undefined' && ARCADE_BOONS.length > 0) {
@@ -41314,6 +41397,7 @@ class StevenUniverseGame {
       boonGrid.innerHTML = '';
       const shuffled = [...ARCADE_BOONS].sort(() => Math.random() - 0.5).slice(0, 3);
       this.selectedArcadeBoonId = shuffled[0].id;
+      this.arcadeModalFocus.boons = shuffled;
       shuffled.forEach((b, idx) => {
         const stacks = (this.arcadeBoons && this.arcadeBoons[b.id]) || 0;
         const card = document.createElement('button');
@@ -41322,14 +41406,32 @@ class StevenUniverseGame {
         card.innerHTML = `<span class="arcade-boon-icon">${this.getBoonEmblemSvg(b.id)}</span><span class="arcade-boon-name">${b.name || b.title}${stacks > 0 ? ` (Lv.${stacks + 1})` : ''}</span><span class="arcade-boon-desc">${b.desc}</span>`;
         card.addEventListener('click', () => {
           this.selectedArcadeBoonId = b.id;
-          boonGrid.querySelectorAll('.arcade-boon-card').forEach(c => c.classList.remove('selected'));
-          card.classList.add('selected');
+          this.arcadeModalFocus.row = 'boon';
+          this.arcadeModalFocus.boonIdx = idx;
+          this.syncArcadeModalFocus();
           if (this.audio) this.audio.playSfx('menuTap');
         });
         boonGrid.appendChild(card);
       });
     }
+    this.syncArcadeModalFocus();
     if (modal) modal.style.display = 'flex';
+  }
+
+  syncArcadeModalFocus() {
+    const nav = this.arcadeModalFocus || { row: 'boon', boonIdx: 0, btnIdx: 0, boons: [] };
+    const boonGrid = document.getElementById('arcadeBoonGrid');
+    if (boonGrid) {
+      const cards = boonGrid.querySelectorAll('.arcade-boon-card');
+      cards.forEach((c, idx) => {
+        c.classList.toggle('selected', idx === nav.boonIdx);
+        c.classList.toggle('kb-focused', nav.row === 'boon' && idx === nav.boonIdx);
+      });
+    }
+    const btnCont = document.getElementById('btnArcadeContinue');
+    const btnGem = document.getElementById('btnArcadeGemOut');
+    if (btnCont) btnCont.classList.toggle('kb-focused', nav.row === 'action' && nav.btnIdx === 0);
+    if (btnGem) btnGem.classList.toggle('kb-focused', nav.row === 'action' && nav.btnIdx === 1);
   }
 
   continueArcadeWave() {
