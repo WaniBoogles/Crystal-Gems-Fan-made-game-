@@ -3,130 +3,128 @@
 ================================================================================
 
 PURPOSE:
-A simple, complete reviewer covering what the game is, how it was made, its
-inspirations, mechanics, and Q&A answers for your friend's presentation.
+A complete, up-to-date reviewer covering what the game is, how it was built,
+its core gameplay systems, controls, and Q&A answers for a live presentation.
 
 --------------------------------------------------------------------------------
 1. THE 30-SECOND ELEVATOR PITCH (START WITH THIS)
 --------------------------------------------------------------------------------
-"Crystal Gems! is a fan-made 2D side-scrolling action beat-'em-up and RPG set
-in the Steven Universe universe. What makes it unique technically is that it
-was built completely from scratch without a commercial game engine like Unity
-or Godot. Using over 34,600 lines of pure HTML5 Canvas, CSS3, and JavaScript,
-every single character animation, boss, visual effect, and even the music and
-sound effects are procedurally drawn and synthesized in real time through code.
-The entire game compiles into a single self-contained 4.58 MB file and a
-standalone Windows .exe executable that runs 100% offline at 60 FPS."
+"Crystal Gems! is a fan-made 2D side-scrolling action fighting game set in the
+Steven Universe universe. What makes it unique technically is that it was built
+completely from scratch without a commercial game engine like Unity or Godot.
+Across 42,627 lines of pure HTML5 Canvas, CSS3, and modular ES6 JavaScript,
+every character animation, boss pattern, bespoke arena, lore-accurate ultimate
+ability, and even the music and sound effects are procedurally drawn and
+synthesized in real time through code. The entire game compiles into a single
+self-contained 6.5 MB file and a standalone Windows .exe executable that runs
+100% offline."
 
 --------------------------------------------------------------------------------
 2. QUICK FACTS AT A GLANCE
 --------------------------------------------------------------------------------
 * Title:            Crystal Gems! — Crystal Guardians Unleashed
-* Genre:            2D Side-Scrolling Beat 'Em Up / Action RPG / Co-Op Brawler
-* Build Time:       ~32+ active hands-on development hours across 20+ sessions
-* Tech Stack:       Vanilla HTML5 Canvas 2D, CSS3, ES6 JavaScript, Web Audio API,
-                    Python (Bundler), C#/.NET (Windows .exe), GTK3/WebKit2 (Linux)
+* Genre:            2D Side-Scrolling Action Fighter / Roguelite Arcade
+* Tech Stack:       Vanilla HTML5 Canvas 2D, CSS3, Modular ES6 JavaScript
+                    (8 modules), Web Audio API, Python (Bundler), C#/.NET
+                    (Windows .exe), Node.js (Automated Test Suite)
 * Game Engine:      None (100% custom-written engine; no Unity/Godot/Phaser)
-* Lines of Code:    34,697 lines in src/ (28,596 JS + 4,875 CSS + 1,226 HTML)
-                    35,403 lines total including build & launcher tools
-* Playable Roster:  10 Playable Heroes + 9 Playable Canon Fusions (19 kits)
-* Content:          10 Story Episodes, 8 RNG Lore Puzzles, 13 Minion Types,
-                    14 Boss Variants, 5 Difficulty Tiers (Easy to Diamond)
-* Shipped Files:    Crystal Gems.exe (4.7 MB) & Crystal-Gems.html (4.58 MB)
+* Lines of Code:    42,627 lines in src/ (35,610 JS + 5,777 CSS + 1,240 HTML)
+* Playable Roster:  10 Playable Crystal Gems + 9 Playable Canonical Fusions
+                    (19 distinct playable kits)
+* Game Modes:       Story Mode (10 Episodes), Roguelite Endless Arcade,
+                    1v1 Local Versus (Best-of-3), Practice Dojo, plus
+                    1P Solo / 1P Tag-Team / 2P Local Co-Op
+* Arenas & Bosses:  10 Bespoke Stage Arenas, 14 Boss Variants (plus Double
+                    Bosses from Arcade Wave 9+), Milestone RNG Lore Puzzles
+* Verification:     151/151 automated unit & regression tests passing
+* Shipped Files:    build/Crystal Gems.exe (6.6 MB) & Crystal-Gems.html (6.5 MB)
 
 --------------------------------------------------------------------------------
 3. HOW THE GAME IS MADE (4 TECHNICAL PILLARS)
 --------------------------------------------------------------------------------
-A. Custom 2D Engine in Pure JavaScript (src/game.js - 28,596 lines)
+A. Custom Modular 2D Engine in Pure JavaScript (src/modules/01-08 -> game.js)
    - Uses a delta-time (dt) requestAnimationFrame loop so timers and physics
      stay consistent at 30, 60, or 120 FPS.
-   - Custom physics, gravity, platform collision, hitboxes, dynamic 2-player
-     midpoint camera across a 2,600px scrolling arena, and Low/Medium/High
-     graphics quality presets.
+   - Explicit startup -> active -> recovery attack frame discipline, hit-confirm
+     cancels, directional & aerial moves, bespoke platform collision, unified
+     PvE/PvP hurtbox math, and dynamic midpoint camera across 2,600px arenas.
 
 B. 100% Procedural Vector & Cel-Shaded Graphics (Zero External Sprite Sheets)
-   - Every character, fusion, monster, boss, and particle effect is drawn live
-     on the HTML5 Canvas using mathematical 2D vector paths (beginPath, arc,
-     bezierCurveTo, gradients).
-   - Stays razor-sharp at any resolution (720p to 4K) and keeps the entire game
-     under 5 MB.
+   - Every character, fusion, monster, boss, arena, and ultimate ability is
+     drawn live on the HTML5 Canvas using 2D vector paths and cel-shaded art.
+   - Stays razor-sharp at any resolution (720p to 4K) and pairs with a crisp
+     stylized 2D UI, custom SVG Gem Boon emblems, and unified typography.
 
 C. Algorithmic Web Audio Synthesizer (GemAudioEngine)
    - Synthesizes 13 background music tracks (episode themes, boss themes, and
-     relaxed menu music) and 40+ sound effects live using Web Audio API
-     oscillators and gain nodes — no external MP3 files required.
-   - Includes smart per-sound cooldown throttling so rapid continuous damage
-     never lags the game or clips the audio.
+     menu music) and 40+ sound effects live using Web Audio API oscillators,
+     filters, and a dynamics compressor — no external MP3 files required.
+   - Includes per-sound cooldown throttling and particle/AoE VFX budgets so
+     continuous multi-hit combos stay smooth and never clip.
 
 D. Single-File Bundler & Native Windows Executable (Crystal Gems.exe)
-   - tools/build.py compiles all HTML, CSS, JS, and base64 lobby artwork into
-     one portable file: Crystal-Gems.html (4.58 MB).
-   - tools/windows-launcher/CrystalGemsLauncher.cs compiles into Crystal Gems.exe
-     (4.7 MB). When opened on Windows, it embeds the game, starts a local
-     loopback server (127.0.0.1), and opens a borderless Edge/Chrome app window
-     100% offline.
+   - tools/build.py assembles all 8 JS modules, CSS, HTML, and base64 artwork
+     into one portable file: build/Crystal-Gems.html (6.5 MB).
+   - tools/windows-launcher/CrystalGemsLauncher.cs compiles into
+     build/Crystal Gems.exe (6.6 MB). It embeds the game, runs a private local
+     loopback server (127.0.0.1), opens a borderless Edge/Chrome app window
+     100% offline, and shuts down cleanly via /quit when exiting.
 
 --------------------------------------------------------------------------------
-4. INSPIRATIONS & GAME DESIGN DNA
+4. CORE GAMEPLAY SYSTEMS & STEVEN UNIVERSE LORE
 --------------------------------------------------------------------------------
-1. Steven Universe (Rebecca Sugar / Cartoon Network):
-   - Follows Seasons 1-5 across 10 Episodes (Beach City Boardwalk -> Galaxy Warp
-     -> Kindergarten -> The Cluster -> Bismuth's Forge -> Frozen North -> Human
-     Zoo -> Homeworld Trial -> Change Your Mind / White Diamond).
-   - Lore-Accurate RPG Stats (HP, Attack, Magic, Defense, Crit Chance, Crit Dmg):
-     In Steven Universe lore, "Magic" is alien Gem hard-light science,
-     ferrokinesis, hydrokinesis, and hybrid healing. Peridot and Bismuth have
-     high HP/Defense; Lapis has high Water Magic; Pearl has high Crit Chance.
-   - 2-Player Revival & Pink Connie Lore:
-     In 2P Arcade Mode, a defeated partner's gem floats up during an 18-second
-     revival timer and reforms in a 3-second beam of light. When human Connie
-     is revived, she transforms into Pink Connie (inspired by Steven reviving
-     Lars and Lion in the show!).
+1. Steven Universe Story, Lore Stats & Spinel Hearts:
+   - 10 Story Episodes spanning Beach City Boardwalk through White Diamond's
+     Mecha Throne, with current-episode retry (never resetting to Stage 1) and
+     randomized lore puzzles on milestone episodes (1, 3, 6, 9).
+   - 6 Lore RPG Stats (HP, Attack, Magic, Defense, Crit Chance, Crit Damage)
+     paired with Spinel Gem Hearts that smoothly dim as HP/Defense absorbs hits.
+   - 2P Arcade Reformation: defeated partners float for 18s before reforming;
+     reviving human Connie transforms her into Pink Connie.
 
-2. Classic Arcade Beat 'Em Ups (Castle Crashers / Streets of Rage / Scott Pilgrim):
-   - Side-scrolling co-op brawling, wave progression, destructible pillars,
-     bounce pads, and towering Boss Fights (1.72x+ scale, threat aura, Phase 2
-     rage mode, and 4 unpredictable attack patterns including homing orbs and
-     meteor shockwaves).
+2. Precision Combat Core & Universal Defense:
+   - Directional & aerial moveset: Neutral J combo, Up+J Rising Launcher,
+     Down+J Low Sweep, Air J Slash, Air Down+J Meteor Plunge.
+   - Finite Guard Gauge (Shift/C for P1, RShift// for P2) with Perfect Parry
+     (1.5x Counter Strike + meter bonus), Hitstun + Tech-Roll, and Steven's
+     full-mobility Spiky Bubble (walk, sprint, and jump while shielded).
+   - Readable color-coded enemy telegraphs (Gold ! blockable, Crimson !!
+     unblockable, Violet ranged) and a clean 3-Trait Combat System (Guard Break,
+     Armor Pierce, Elemental Status) with fair 1.0x base scaling.
 
-3. Tekken & Arcade Fighters:
-   - 3-hit combo strings, Perfect Parry shield (S / Down Arrow), Dodge Dash
-     invulnerability frames (I / E), and a Practice Dojo with a combo analyzer.
+3. Solo Mode (10 Lore-Accurate [V] Ultimates), 1P Tag-Team & Fusions:
+   - Solo 1P hides the Tag button and gives every Gem their own unique visual
+     [V] Ultimate at 100% (Steven's Pink Diamond Dominion dome, Garnet's Rocket
+     Gauntlet Nova, Amethyst's Quartz Meteor Cyclone, Pearl's Prism Blade
+     Symphony, Bismuth's Anvil Forge Cataclysm, Peridot's Ferro-Orbital Barrage,
+     Lapis's Ocean Monarch Tsunami, Rose's Rose Quartz Sanctuary, Connie's Rose
+     Crescent Tempest, and Jasper's Apex Quartz Comet).
+   - 1P Tag-Team lets players pick a distinct Tag Partner (Q to Tag Swap with
+     reserve HP/Surge pools, V at 50%+ for Quick Assist, V at 100% for one of
+     9 Canonical Fusions or a Dual Tag Ultimate).
 
-4. Marvel vs. Capcom (Tag-Team Hyper Fusions & Cut-Ins):
-   - 2-Player Co-Op Canon Fusion (V key at 100% Harmony) into 9 canon fusions,
-     plus 1.9-second anime portrait cut-ins on Pink Overdrive / Gem Surge.
-
-5. Pokemon (11-Type Elemental Matchup Chart):
-   - Every move has one of 11 elements (FAIRY, FIGHT, PSYCHIC, STEEL, ELECTR,
-     WATER, FIRE, DARK, DRAGON, FLYING, NORMAL) with 2x Super Effective, 0.5x
-     Resisted, +20% STAB bonus, and status effects (stun, burn, slow, armor crack).
-
-6. Kingdom Hearts / Zelda + Spinel Gem Hearts HUD:
-   - Top-left Spinel Hearts are backed by each character's HP + Defense buffer.
-     High-defense Gems lose heart life slowly (the Spinel heart dims gradually
-     before turning black) and refill when healed.
-
-7. Stardew Valley, Plants vs. Zombies & Left 4 Dead 2:
-   - Stardew-style character/villain dialogue boxes, PvZ-inspired clean top
-     wave tracker, and L4D2-inspired living menu background slideshow.
+4. 10 Bespoke Arenas, Roguelite Endless Arcade & 1v1 Local Versus:
+   - All 10 stages feature unique platform layouts and arena hazards.
+   - Endless Arcade scales waves with Double Bosses from Wave 9+ and offers 3
+     of 8 stackable Gem Blessings (custom SVG Gem emblems + full keyboard arrow
+     navigation) at boss checkpoints.
+   - 1v1 Local Versus offers Best-of-3 duels on any of the 10 bespoke arenas.
 
 --------------------------------------------------------------------------------
 5. TOP Q&A ANSWERS FOR THE PRESENTATION PANEL
 --------------------------------------------------------------------------------
 Q: Why not use Unity or Godot?
-A: Building a custom engine in HTML5 Canvas & JS gave us full control over
-   procedural vector rendering and Web Audio synthesis with zero engine bloat,
-   allowing the entire game to ship as a single 4.7 MB .exe and 4.58 MB HTML file.
+A: Building a custom engine in HTML5 Canvas and modular JS gave us complete
+   control over combat timing, procedural vector art, and Web Audio synthesis
+   with zero engine bloat, shipping in a single 6.5 MB file and standalone .exe.
 
-Q: How do the Spinel Hearts and RPG stats work together?
-A: Each hero has lore-accurate HP, Attack, Magic, Defense, Crit Chance, and
-   Crit Damage. Physical moves scale with Attack, Gem powers scale with Magic,
-   and HP + Defense determine how much damage each Spinel Heart can absorb
-   before blacking out.
+Q: What makes the combat feel fair and deep?
+A: Explicit startup/active/recovery frames, hit-confirm cancels, directional
+   attacks, a finite Guard Gauge with Perfect Parry counters, color-coded enemy
+   telegraphs, and a clean 3-Trait system with no hidden matchup walls.
 
-Q: Are the Story Mode puzzles always the same?
-A: No — all 8 episode puzzles use RNG generation on every run so the solution
-   changes each time, while visual cues and an optional Hint toggle guide the
-   player without auto-solving it.
+Q: How do you test and verify quality across 42,600+ lines of code?
+A: We run a 151-test automated Node.js suite (node tools/test-types.js) plus
+   a bundle integrity checker (python3 tools/build.py --check) after every
+   build to verify combat data, stage layouts, ultimates, and boon scaling.
 ================================================================================
