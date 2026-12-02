@@ -7546,9 +7546,52 @@ class StevenUniverseGame {
 
       // Modal Navigation Hotkeys (Arcade Intermission, Story Cutscene, Story Puzzle, Credits)
       if (this.arcadeWavePending || this.state === 'arcade_wait') {
-        if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+        const nav = this.arcadeModalFocus || (this.arcadeModalFocus = { row: 'boon', boonIdx: 0, btnIdx: 0, boons: [] });
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
           e.preventDefault();
-          this.continueArcadeWave();
+          if (nav.row === 'boon' && nav.boons && nav.boons.length > 0) {
+            nav.boonIdx = (nav.boonIdx - 1 + nav.boons.length) % nav.boons.length;
+            this.selectedArcadeBoonId = nav.boons[nav.boonIdx].id;
+          } else {
+            nav.btnIdx = nav.btnIdx === 0 ? 1 : 0;
+          }
+          if (this.audio) this.audio.playSfx('menuTap');
+          this.syncArcadeModalFocus();
+          return;
+        }
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+          e.preventDefault();
+          if (nav.row === 'boon' && nav.boons && nav.boons.length > 0) {
+            nav.boonIdx = (nav.boonIdx + 1) % nav.boons.length;
+            this.selectedArcadeBoonId = nav.boons[nav.boonIdx].id;
+          } else {
+            nav.btnIdx = nav.btnIdx === 0 ? 1 : 0;
+          }
+          if (this.audio) this.audio.playSfx('menuTap');
+          this.syncArcadeModalFocus();
+          return;
+        }
+        if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+          e.preventDefault();
+          nav.row = 'action';
+          if (this.audio) this.audio.playSfx('menuTap');
+          this.syncArcadeModalFocus();
+          return;
+        }
+        if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+          e.preventDefault();
+          if (nav.boons && nav.boons.length > 0) nav.row = 'boon';
+          if (this.audio) this.audio.playSfx('menuTap');
+          this.syncArcadeModalFocus();
+          return;
+        }
+        if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') {
+          e.preventDefault();
+          if (nav.row === 'action' && nav.btnIdx === 1) {
+            this.gemOutArcade();
+          } else {
+            this.continueArcadeWave();
+          }
           return;
         }
         if (e.code === 'Escape' || e.code === 'Backspace') {
@@ -7574,17 +7617,18 @@ class StevenUniverseGame {
       if (this.puzzleActive || this.state === 'puzzle') {
         if (e.code === 'Escape' && !e.repeat) {
           e.preventDefault();
-          if (typeof this.skipPuzzle === 'function') {
-            this.skipPuzzle();
+          if (typeof this.skipCurrentPuzzle === 'function') {
+            this.skipCurrentPuzzle();
           } else {
             this.puzzleActive = false;
             this.puzzleState = null;
-            const ps = document.getElementById('puzzleScreen');
+            const ps = document.getElementById('storyPuzzleScreen');
             if (ps) ps.style.display = 'none';
             this.state = 'playing';
           }
           return;
         }
+        return;
       }
       if (this.creditsActive || this.state === 'credits') {
         if (e.code === 'Escape' || e.code === 'Backspace' || e.code === 'Enter') {
@@ -9208,8 +9252,9 @@ class StevenUniverseGame {
     if (sc) sc.textContent = String(this.score);
     if (bub) bub.textContent = String(this.bubbledGemsCount);
 
-    // Populate 3 random Roguelite Gem Boon cards
+    // Populate 3 random Roguelite Gem Boon cards + keyboard arrow navigation state
     this.selectedArcadeBoonId = null;
+    this.arcadeModalFocus = { row: 'boon', boonIdx: 0, btnIdx: 0, boons: [] };
     const boonSection = document.getElementById('arcadeBoonSection');
     const boonGrid = document.getElementById('arcadeBoonGrid');
     if (boonSection && boonGrid && typeof ARCADE_BOONS !== 'undefined' && ARCADE_BOONS.length > 0) {
@@ -9217,6 +9262,7 @@ class StevenUniverseGame {
       boonGrid.innerHTML = '';
       const shuffled = [...ARCADE_BOONS].sort(() => Math.random() - 0.5).slice(0, 3);
       this.selectedArcadeBoonId = shuffled[0].id;
+      this.arcadeModalFocus.boons = shuffled;
       shuffled.forEach((b, idx) => {
         const stacks = (this.arcadeBoons && this.arcadeBoons[b.id]) || 0;
         const card = document.createElement('button');
@@ -9225,14 +9271,32 @@ class StevenUniverseGame {
         card.innerHTML = `<span class="arcade-boon-icon">${this.getBoonEmblemSvg(b.id)}</span><span class="arcade-boon-name">${b.name || b.title}${stacks > 0 ? ` (Lv.${stacks + 1})` : ''}</span><span class="arcade-boon-desc">${b.desc}</span>`;
         card.addEventListener('click', () => {
           this.selectedArcadeBoonId = b.id;
-          boonGrid.querySelectorAll('.arcade-boon-card').forEach(c => c.classList.remove('selected'));
-          card.classList.add('selected');
+          this.arcadeModalFocus.row = 'boon';
+          this.arcadeModalFocus.boonIdx = idx;
+          this.syncArcadeModalFocus();
           if (this.audio) this.audio.playSfx('menuTap');
         });
         boonGrid.appendChild(card);
       });
     }
+    this.syncArcadeModalFocus();
     if (modal) modal.style.display = 'flex';
+  }
+
+  syncArcadeModalFocus() {
+    const nav = this.arcadeModalFocus || { row: 'boon', boonIdx: 0, btnIdx: 0, boons: [] };
+    const boonGrid = document.getElementById('arcadeBoonGrid');
+    if (boonGrid) {
+      const cards = boonGrid.querySelectorAll('.arcade-boon-card');
+      cards.forEach((c, idx) => {
+        c.classList.toggle('selected', idx === nav.boonIdx);
+        c.classList.toggle('kb-focused', nav.row === 'boon' && idx === nav.boonIdx);
+      });
+    }
+    const btnCont = document.getElementById('btnArcadeContinue');
+    const btnGem = document.getElementById('btnArcadeGemOut');
+    if (btnCont) btnCont.classList.toggle('kb-focused', nav.row === 'action' && nav.btnIdx === 0);
+    if (btnGem) btnGem.classList.toggle('kb-focused', nav.row === 'action' && nav.btnIdx === 1);
   }
 
   continueArcadeWave() {

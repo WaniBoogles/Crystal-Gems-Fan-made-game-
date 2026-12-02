@@ -14,22 +14,25 @@ class ParticleSystem {
     const t = (tier === 'low' || tier === 'medium' || tier === 'high') ? tier : 'high';
     this.quality = t;
     if (t === 'low') {
-      this.maxParticles = 75;
+      this.maxParticles = 55;
       this.particleScale = 0.35;
       this.glowEnabled = false;
     } else if (t === 'medium') {
-      this.maxParticles = 135;
-      this.particleScale = 0.65;
+      this.maxParticles = 95;
+      this.particleScale = 0.62;
       this.glowEnabled = true;
     } else {
-      this.maxParticles = 200;
-      this.particleScale = 0.90;
+      this.maxParticles = 140;
+      this.particleScale = 0.85;
       this.glowEnabled = true;
     }
   }
 
   addSparkle(x, y, color = '#ffd700', count = 8, speed = 4) {
-    const n = Math.max(1, Math.round(count * (this.particleScale || 1)));
+    const cap = this.maxParticles || 140;
+    const room = cap - this.particles.length;
+    if (room <= 0) return;
+    const n = Math.min(room, Math.max(1, Math.round(count * (this.particleScale || 1))));
     for (let i = 0; i < n; i++) {
       const angle = (Math.PI * 2 * i) / n + (Math.random() - 0.5);
       const spd = (Math.random() * 0.7 + 0.3) * speed;
@@ -47,8 +50,11 @@ class ParticleSystem {
   }
 
   addImpactSparks(x, y, dirX = 1, color = '#ffd700', count = 12) {
+    const cap = this.maxParticles || 140;
+    const room = cap - this.particles.length;
+    if (room <= 0) return;
     const baseAngle = dirX >= 0 ? 0 : Math.PI;
-    const n = Math.max(1, Math.round(count * (this.particleScale || 1)));
+    const n = Math.min(room, Math.max(1, Math.round(count * (this.particleScale || 1))));
     for (let i = 0; i < n; i++) {
       const angle = baseAngle + (Math.random() - 0.5) * 1.3 - 0.22;
       const spd = Math.random() * 8.5 + 4.5;
@@ -67,6 +73,7 @@ class ParticleSystem {
 
   // Directional 4-point sharp diamond hit spark (Reference: pixelfx & Fighting Style)
   addHitSpark(x, y, color = '#fde047', size = 18, angle = Math.PI / 4) {
+    if (this.particles.length >= (this.maxParticles || 140)) return;
     this.particles.push({
       x, y,
       vx: 0, vy: 0,
