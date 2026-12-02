@@ -19,3 +19,7 @@ Thumbs.db
 # Logs / environment
 *.log
 .env*
+
+# Local presentation & reviewer notes (keep local & USB only)
+*REVIEWER*
+*PRESENTATION*
