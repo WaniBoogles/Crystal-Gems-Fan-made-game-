@@ -12,6 +12,7 @@ class EnvironmentRenderer {
     this._platCache = new Map();
     this._platformsByStage = {};
     this._hazardsByStage = {};
+    EnvironmentRenderer.preloadAllBackdrops();
     this.clouds = [
       { x: 80, y: 68, speed: 0.2, scale: 1.25 },
       { x: 480, y: 108, speed: 0.34, scale: 0.92 },
@@ -194,19 +195,44 @@ class EnvironmentRenderer {
     ctx.globalAlpha = 1;
   }
 
-  // Lazy cache for studio-painted Steven Universe stage backdrops (window.STAGE_BACKDROP_ART)
+  // Shared global cache for studio-painted Steven Universe stage backdrops (window.STAGE_BACKDROP_ART)
+  // Preloaded eagerly so Select Arena thumbnails, cutscenes, and stage transitions never flash old procedural maps.
+  static preloadAllBackdrops() {
+    if (typeof window === 'undefined' || typeof Image === 'undefined' || !window.STAGE_BACKDROP_ART) return;
+    if (!EnvironmentRenderer._globalBackdropCache) EnvironmentRenderer._globalBackdropCache = {};
+    const cache = EnvironmentRenderer._globalBackdropCache;
+    const keys = Object.keys(window.STAGE_BACKDROP_ART);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (!cache[k] && window.STAGE_BACKDROP_ART[k]) {
+        const img = new Image();
+        img.src = window.STAGE_BACKDROP_ART[k];
+        cache[k] = img;
+      }
+    }
+  }
+
   getStageBackdropImg(effStage) {
     if (typeof window === 'undefined' || !window.STAGE_BACKDROP_ART || !window.STAGE_BACKDROP_MAP) return null;
     const key = window.STAGE_BACKDROP_MAP[String(effStage)] || window.STAGE_BACKDROP_MAP['0'];
     if (!key || !window.STAGE_BACKDROP_ART[key]) return null;
-    if (!this._backdropCache) this._backdropCache = {};
-    let img = this._backdropCache[key];
+    if (!EnvironmentRenderer._globalBackdropCache) EnvironmentRenderer._globalBackdropCache = {};
+    const cache = EnvironmentRenderer._globalBackdropCache;
+    let img = cache[key];
     if (!img && typeof Image !== 'undefined') {
       img = new Image();
       img.src = window.STAGE_BACKDROP_ART[key];
-      this._backdropCache[key] = img;
+      cache[key] = img;
     }
     return (img && img.complete && img.naturalWidth > 0) ? img : null;
+  }
+
+  getRawBackdropImg(effStage) {
+    if (typeof window === 'undefined' || !window.STAGE_BACKDROP_ART || !window.STAGE_BACKDROP_MAP) return null;
+    const key = window.STAGE_BACKDROP_MAP[String(effStage)] || window.STAGE_BACKDROP_MAP['0'];
+    if (!key || !window.STAGE_BACKDROP_ART[key]) return null;
+    if (!EnvironmentRenderer._globalBackdropCache) EnvironmentRenderer.preloadAllBackdrops();
+    return (EnvironmentRenderer._globalBackdropCache && EnvironmentRenderer._globalBackdropCache[key]) || null;
   }
 
   // Draw Screen-Space Parallax Background (Studio Steven Universe Painting or Procedural Fallback)

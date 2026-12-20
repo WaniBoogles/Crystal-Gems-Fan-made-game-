@@ -17,16 +17,33 @@ Object.assign(StevenUniverseGame.prototype, {
       cvs.height = 180;
       const pctx = cvs.getContext('2d');
       if (pctx && typeof EnvironmentRenderer === 'function') {
-        try {
-          if (!this._previewRenderer) this._previewRenderer = new EnvironmentRenderer(1280, 720, 1280);
-          pctx.save();
-          pctx.scale(0.25, 0.25);
-          this._previewRenderer.drawBackground(pctx, m.stage, 160, false);
-          this._previewRenderer.drawForeground(pctx, m.stage, false);
-          pctx.restore();
-        } catch (err) {
+        if (typeof EnvironmentRenderer.preloadAllBackdrops === 'function') {
+          EnvironmentRenderer.preloadAllBackdrops();
+        }
+        if (!this._previewRenderer) this._previewRenderer = new EnvironmentRenderer(1280, 720, 1280);
+        const drawThumb = () => {
+          try {
+            pctx.save();
+            pctx.clearRect(0, 0, 320, 180);
+            pctx.scale(0.25, 0.25);
+            this._previewRenderer.drawBackground(pctx, m.stage, 160, false);
+            this._previewRenderer.drawForeground(pctx, m.stage, false);
+            pctx.restore();
+          } catch (err) {
+            pctx.fillStyle = '#0f172a';
+            pctx.fillRect(0, 0, 320, 180);
+          }
+        };
+        const rawImg = typeof this._previewRenderer.getRawBackdropImg === 'function'
+          ? this._previewRenderer.getRawBackdropImg(m.stage)
+          : null;
+        if (rawImg && (!rawImg.complete || rawImg.naturalWidth === 0)) {
+          // Wait for WebP decode so old procedural maps never flash in Select Arena
           pctx.fillStyle = '#0f172a';
           pctx.fillRect(0, 0, 320, 180);
+          rawImg.addEventListener('load', drawThumb, { once: true });
+        } else {
+          drawThumb();
         }
       }
 
