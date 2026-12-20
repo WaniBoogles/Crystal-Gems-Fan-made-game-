@@ -88,11 +88,32 @@ def build() -> str:
 
     css = inline_css(css)
     html = html.replace('<link rel="stylesheet" href="game.css">', f"<style>\n{css}\n</style>")
-    # Optional pre-generated portrait data must be inlined before the game script.
+    # Optional pre-generated portrait & sprite-sheet data must be inlined before the game script.
     portraits_path = SRC / "portraits-data.js"
     if portraits_path.exists():
         portraits = portraits_path.read_text(encoding="utf-8")
         html = html.replace('<script src="portraits-data.js"></script>', f"<script>\n{portraits}\n</script>")
+
+    sprites_path = SRC / "sprites-data.js"
+    if sprites_path.exists():
+        sprites = sprites_path.read_text(encoding="utf-8")
+        html = html.replace('<script src="sprites-data.js"></script>', f"<script>\n{sprites}\n</script>")
+    else:
+        html = html.replace('<script src="sprites-data.js"></script>', "")
+
+    enemy_sprites_path = SRC / "enemy-sprites-data.js"
+    if enemy_sprites_path.exists():
+        enemy_sprites = enemy_sprites_path.read_text(encoding="utf-8")
+        html = html.replace('<script src="enemy-sprites-data.js"></script>', f"<script>\n{enemy_sprites}\n</script>")
+    else:
+        html = html.replace('<script src="enemy-sprites-data.js"></script>', "")
+
+    stage_art_path = SRC / "stage-art-data.js"
+    if stage_art_path.exists():
+        stage_art = stage_art_path.read_text(encoding="utf-8")
+        html = html.replace('<script src="stage-art-data.js"></script>', f"<script>\n{stage_art}\n</script>")
+    else:
+        html = html.replace('<script src="stage-art-data.js"></script>', "")
 
     html = html.replace('<script src="game.js"></script>', f"<script>\n{js}\n</script>")
     html = inline_icons(html)

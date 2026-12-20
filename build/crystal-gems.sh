@@ -2,13 +2,14 @@
 # ==============================================================================
 #  Crystal Gems! — one-click PC launcher (Linux Mint / Ubuntu / Debian)
 #
-#  Plays the single-file build in a native GTK3 + WebKit2 window (fullscreen,
-#  hardware accelerated, audio allowed without a click). Falls back to Firefox
-#  or Chromium kiosk mode, then to the default browser.
+#  Plays the single-file build in a native GTK3 + WebKit2 fullscreen window
+#  by default (hardware accelerated, audio allowed without a click).
+#  Falls back to Chromium/Chrome app fullscreen mode, Firefox, or default browser.
 #
 #  Usage:
-#     ./crystal-gems.sh            launch
-#     ./crystal-gems.sh --windowed launch in a 1280x800 window
+#     ./crystal-gems.sh            launch in fullscreen (default)
+#     ./crystal-gems.sh --windowed launch in a 1280x720 desktop window
+#     ./crystal-gems.sh --fullscreen launch in fullscreen
 #     ./crystal-gems.sh --check    verify paths & dependencies without launching
 # ==============================================================================
 set -uo pipefail
@@ -126,7 +127,7 @@ class CrystalGemsWindow(Gtk.Window):
             self.maximize()
             self.fullscreen()
         else:
-            self.set_default_size(1280, 800)
+            self.set_default_size(1280, 720)
             self.set_position(Gtk.WindowPosition.CENTER)
 
         self.show_all()
@@ -156,17 +157,29 @@ PY
   exit $?
 fi
 
-# ---- Fallback: browser kiosk / app mode --------------------------------------
+# ---- Fallback: native desktop app window (Chromium / Chrome / Firefox) -------
 FILE_URL="file://$HTML"
+CHROMIUM_FLAGS=(--app="$FILE_URL" --window-size=1280,720 --autoplay-policy=no-user-gesture-required)
+if [ "$MODE" = "fullscreen" ]; then
+  CHROMIUM_FLAGS+=(--start-fullscreen)
+fi
+
 if command -v chromium >/dev/null 2>&1; then
-  exec chromium --app="$FILE_URL" --start-fullscreen --autoplay-policy=no-user-gesture-required
+  exec chromium "${CHROMIUM_FLAGS[@]}"
+fi
+if command -v chromium-browser >/dev/null 2>&1; then
+  exec chromium-browser "${CHROMIUM_FLAGS[@]}"
 fi
 if command -v google-chrome >/dev/null 2>&1; then
-  exec google-chrome --app="$FILE_URL" --start-fullscreen --autoplay-policy=no-user-gesture-required
+  exec google-chrome "${CHROMIUM_FLAGS[@]}"
 fi
 if command -v firefox >/dev/null 2>&1; then
-  echo "▶ Launching Crystal Gems! in Firefox kiosk mode…"
-  exec firefox --kiosk "$FILE_URL"
+  if [ "$MODE" = "fullscreen" ]; then
+    echo "▶ Launching Crystal Gems! in Firefox fullscreen…"
+    exec firefox --kiosk "$FILE_URL"
+  fi
+  echo "▶ Launching Crystal Gems! in a Firefox window…"
+  exec firefox --new-window "$FILE_URL"
 fi
 
 echo "▶ Opening Crystal Gems! in your default browser…"

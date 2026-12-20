@@ -18,6 +18,247 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+  <style id="hudOverhaulStyle">
+    /* =====================================================================
+       MINIMALIST FLOATING CIRCULAR SKILL ICONS & DECLUTTERED IN-GAME HUD
+       ===================================================================== */
+    .hud-character-panel,
+    .hud-score-pill,
+    .hud-actions-pill {
+      background: rgba(15, 23, 42, 0.56) !important;
+      border: 1px solid rgba(255, 255, 255, 0.13) !important;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28) !important;
+      backdrop-filter: blur(6px);
+    }
+
+    /* Hide duplicate Tag/Ult buttons in top panel (now sleek circular icons below) */
+    body:not(.mobile-device) #btnTagHud,
+    body:not(.mobile-device) #btnFuseHud,
+    body:not(.mobile-device) #btnFuseHudP2 {
+      display: none !important;
+    }
+
+    /* Compact Top-Center Pill: ONLY Episode & Wave (no overview blurb, no bulky wave bar) */
+    .hud-center-panel {
+      width: auto !important;
+      min-width: 170px;
+      max-width: 340px;
+      padding: 6px 16px !important;
+      border-radius: 999px !important;
+      background: rgba(15, 23, 42, 0.58) !important;
+      border: 1px solid rgba(255, 255, 255, 0.14) !important;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.30) !important;
+      backdrop-filter: blur(6px);
+      gap: 4px !important;
+    }
+
+    .hud-center-panel.has-boss {
+      border-radius: 14px !important;
+      width: 320px !important;
+      padding: 6px 14px 8px !important;
+    }
+
+    .hud-center-top {
+      justify-content: center !important;
+      gap: 7px !important;
+    }
+
+    .hud-stage-badge {
+      font-size: 11px !important;
+      font-weight: 800 !important;
+      letter-spacing: 0.7px !important;
+      color: #f8fafc !important;
+    }
+
+    .hud-ep-sep {
+      color: rgba(255, 255, 255, 0.42);
+      font-weight: 900;
+      font-size: 12px;
+      line-height: 1;
+    }
+
+    .pvz-wave-label {
+      font-size: 11px !important;
+      font-weight: 800 !important;
+      letter-spacing: 0.6px !important;
+    }
+
+    #hudObjectiveText,
+    #pvzWaveContainer {
+      display: none !important;
+    }
+
+    /* Borderless Floating Skill Circles (ZERO outer box/container) */
+    .hud-action-bars-wrapper {
+      bottom: 12px !important;
+      left: 18px !important;
+      right: 18px !important;
+      pointer-events: none;
+    }
+
+    .hud-action-bar,
+    .hud-action-bar-p1,
+    .hud-action-bar-p2 {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      padding: 0 !important;
+      opacity: 1 !important;
+      pointer-events: none !important;
+    }
+
+    .action-bar-header {
+      display: none !important;
+    }
+
+    .action-slots-row {
+      display: flex !important;
+      align-items: flex-end !important;
+      gap: 11px !important;
+      pointer-events: none;
+    }
+
+    .action-slot {
+      position: relative !important;
+      width: 54px !important;
+      height: 54px !important;
+      min-width: 54px !important;
+      max-height: 54px !important;
+      padding: 0 !important;
+      border-radius: 50% !important;
+      background: radial-gradient(circle at 32% 28%, rgba(30, 41, 59, 0.80), rgba(15, 23, 42, 0.92)) !important;
+      border: 2px solid var(--skill-color, #f472b6) !important;
+      box-shadow:
+        0 4px 14px rgba(0, 0, 0, 0.52),
+        0 0 11px var(--skill-glow, rgba(244, 114, 182, 0.38)),
+        inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+      display: flex;
+      align-items: center !important;
+      justify-content: center !important;
+      overflow: visible !important;
+      pointer-events: auto !important;
+      transition: transform 0.14s ease, box-shadow 0.18s ease, filter 0.18s ease !important;
+    }
+
+    .action-slot:hover {
+      transform: translateY(-2px) scale(1.06) !important;
+      box-shadow:
+        0 6px 18px rgba(0, 0, 0, 0.60),
+        0 0 16px var(--skill-glow, rgba(244, 114, 182, 0.65)),
+        inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+    }
+
+    .action-slot.slot-ult {
+      width: 60px !important;
+      height: 60px !important;
+      min-width: 60px !important;
+      max-height: 60px !important;
+      border-width: 2.5px !important;
+    }
+
+    .action-slot.slot-ult.ult-ready {
+      box-shadow:
+        0 4px 16px rgba(0, 0, 0, 0.55),
+        0 0 18px var(--skill-glow, rgba(250, 204, 21, 0.80)),
+        inset 0 0 10px rgba(255, 255, 255, 0.25) !important;
+      animation: gemUltPulse 1.6s ease-in-out infinite;
+    }
+
+    @keyframes gemUltPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+    }
+
+    .action-slot.on-cooldown {
+      border-color: rgba(148, 163, 184, 0.42) !important;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45) !important;
+    }
+
+    .action-slot.on-cooldown .action-icon {
+      opacity: 0.52;
+      filter: grayscale(0.45);
+    }
+
+    .action-slot .action-info {
+      display: none !important;
+    }
+
+    .action-slot .action-icon {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      width: 32px !important;
+      height: 32px !important;
+      pointer-events: none;
+      z-index: 1;
+      transition: opacity 0.15s ease, filter 0.15s ease;
+    }
+
+    .action-slot.slot-ult .action-icon {
+      width: 36px !important;
+      height: 36px !important;
+    }
+
+    .action-slot .action-icon svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.65));
+    }
+
+    .action-slot .action-cooldown-overlay {
+      position: absolute !important;
+      inset: 0 !important;
+      top: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      bottom: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      border-radius: 50% !important;
+      background: conic-gradient(rgba(15, 23, 42, 0.78) var(--cd-deg, 0deg), transparent 0deg) !important;
+      pointer-events: none !important;
+      z-index: 2 !important;
+    }
+
+    .action-cd-timer {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--su-font-display);
+      font-size: 16px;
+      font-weight: 900;
+      color: #ffffff;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.85);
+      pointer-events: none;
+      z-index: 3;
+      line-height: 1;
+    }
+
+    .action-slot.slot-ult .action-cd-timer {
+      font-size: 13px;
+    }
+
+    .action-slot .action-key-badge {
+      position: absolute !important;
+      bottom: -3px !important;
+      right: -3px !important;
+      width: 20px !important;
+      height: 20px !important;
+      border-radius: 50% !important;
+      background: #0f172a !important;
+      color: #f8fafc !important;
+      border: 1.5px solid var(--skill-color, #f472b6) !important;
+      font-family: var(--su-font-body) !important;
+      font-size: 10px !important;
+      font-weight: 900 !important;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.75) !important;
+      z-index: 4 !important;
+      pointer-events: none;
+    }
+  </style>
 </head>
 <body>
   <!-- Portrait Orientation Warning Overlay (Forces Landscape on Mobile) -->
@@ -113,13 +354,14 @@
         </div>
       </div>
 
-      <!-- Center: Compact Stage, Simple Gem Wave Tracker & Boss Health Bar -->
+      <!-- Center: Compact Episode & Wave Pill + Slim Boss Bar -->
       <div class="hud-center-panel" id="hudCenterPanel">
         <div class="hud-center-top">
-          <div class="hud-stage-badge" id="hudStageBadge">STAGE 1: BEACH CITY</div>
-          <span class="pvz-wave-label" id="pvzWaveLabel">WAVE 1 / 4</span>
+          <div class="hud-stage-badge" id="hudStageBadge">EP 1</div>
+          <span class="hud-ep-sep" id="hudEpSep">·</span>
+          <span class="pvz-wave-label" id="pvzWaveLabel">WAVE 1/4</span>
         </div>
-        <div class="hud-objective-text" id="hudObjectiveText" style="display: none;">Defend Beach City from Corrupted Centipeetles!</div>
+        <div class="hud-objective-text" id="hudObjectiveText" style="display: none;"></div>
 
         <!-- Simple Flat Gem Wave Progression Meter -->
         <div class="pvz-wave-container" id="pvzWaveContainer">
@@ -194,7 +436,7 @@
       </div>
     </div>
 
-    <!-- Dual Action Hotbars (Bottom Screen) -->
+    <!-- Dual Action Hotbars (Bottom Screen — Floating Circular Skill Icons) -->
     <div id="actionBarsContainer" class="hud-action-bars-wrapper" style="display: none;">
       <!-- Player 1 Hotbar (Bottom Left in 2P, Bottom Center in 1P) -->
       <div id="actionBarP1" class="hud-action-bar hud-action-bar-p1">
@@ -204,40 +446,56 @@
         </div>
         <div class="action-slots-row">
           <div class="action-slot" id="slotJ" title="Normal Attack Combo">
-            <span class="action-key-badge" id="badgeJ">F</span>
             <div class="action-icon" id="iconJ"></div>
             <div class="action-info">
               <span class="action-name" id="nameJ">Shield Strike</span>
               <span class="action-type">ATTACK</span>
             </div>
             <div class="action-cooldown-overlay" id="cdJ"></div>
+            <span class="action-cd-timer" id="cdTimerJ"></span>
+            <span class="action-key-badge" id="badgeJ">J</span>
           </div>
           <div class="action-slot" id="slotK" title="Special Attack">
-            <span class="action-key-badge" id="badgeK">G</span>
             <div class="action-icon" id="iconK"></div>
             <div class="action-info">
               <span class="action-name" id="nameK">Shield Throw</span>
               <span class="action-type">SPECIAL</span>
             </div>
             <div class="action-cooldown-overlay" id="cdK"></div>
+            <span class="action-cd-timer" id="cdTimerK"></span>
+            <span class="action-key-badge" id="badgeK">K</span>
           </div>
           <div class="action-slot" id="slotL" title="Signature Gem Skill">
-            <span class="action-key-badge" id="badgeL">H</span>
             <div class="action-icon" id="iconL"></div>
             <div class="action-info">
               <span class="action-name" id="nameL">Bubble & Heal</span>
               <span class="action-type">SKILL</span>
             </div>
             <div class="action-cooldown-overlay" id="cdL"></div>
+            <span class="action-cd-timer" id="cdTimerL"></span>
+            <span class="action-key-badge" id="badgeL">L</span>
           </div>
           <div class="action-slot" id="slotI" title="Evasive Dodge">
-            <span class="action-key-badge" id="badgeI">E</span>
             <div class="action-icon" id="iconI"></div>
             <div class="action-info">
               <span class="action-name" id="nameI">Dodge</span>
               <span class="action-type">EVADE</span>
             </div>
             <div class="action-cooldown-overlay" id="cdI"></div>
+            <span class="action-cd-timer" id="cdTimerI"></span>
+            <span class="action-key-badge" id="badgeI">I</span>
+          </div>
+          <div class="action-slot" id="slotQ" title="Tag Swap Partner" style="display: none;">
+            <div class="action-icon" id="iconQ"></div>
+            <div class="action-cooldown-overlay" id="cdQ"></div>
+            <span class="action-cd-timer" id="cdTimerQ"></span>
+            <span class="action-key-badge" id="badgeQ">Q</span>
+          </div>
+          <div class="action-slot slot-ult" id="slotV" title="Ultimate">
+            <div class="action-icon" id="iconV"></div>
+            <div class="action-cooldown-overlay" id="cdV"></div>
+            <span class="action-cd-timer" id="cdTimerV"></span>
+            <span class="action-key-badge" id="badgeV">V</span>
           </div>
         </div>
       </div>
@@ -250,40 +508,50 @@
         </div>
         <div class="action-slots-row">
           <div class="action-slot" id="slotP2_J" title="Normal Attack Combo">
-            <span class="action-key-badge" id="badgeP2_J">J</span>
             <div class="action-icon" id="iconP2_J"></div>
             <div class="action-info">
               <span class="action-name" id="nameP2_J">Shield Strike</span>
               <span class="action-type">ATTACK</span>
             </div>
             <div class="action-cooldown-overlay" id="cdP2_J"></div>
+            <span class="action-cd-timer" id="cdTimerP2_J"></span>
+            <span class="action-key-badge" id="badgeP2_J">J</span>
           </div>
           <div class="action-slot" id="slotP2_K" title="Special Attack">
-            <span class="action-key-badge" id="badgeP2_K">K</span>
             <div class="action-icon" id="iconP2_K"></div>
             <div class="action-info">
               <span class="action-name" id="nameP2_K">Shield Throw</span>
               <span class="action-type">SPECIAL</span>
             </div>
             <div class="action-cooldown-overlay" id="cdP2_K"></div>
+            <span class="action-cd-timer" id="cdTimerP2_K"></span>
+            <span class="action-key-badge" id="badgeP2_K">K</span>
           </div>
           <div class="action-slot" id="slotP2_L" title="Signature Gem Skill">
-            <span class="action-key-badge" id="badgeP2_L">L</span>
             <div class="action-icon" id="iconP2_L"></div>
             <div class="action-info">
               <span class="action-name" id="nameP2_L">Bubble & Heal</span>
               <span class="action-type">SKILL</span>
             </div>
             <div class="action-cooldown-overlay" id="cdP2_L"></div>
+            <span class="action-cd-timer" id="cdTimerP2_L"></span>
+            <span class="action-key-badge" id="badgeP2_L">L</span>
           </div>
           <div class="action-slot" id="slotP2_I" title="Evasive Dodge">
-            <span class="action-key-badge" id="badgeP2_I">I</span>
             <div class="action-icon" id="iconP2_I"></div>
             <div class="action-info">
               <span class="action-name" id="nameP2_I">Dodge</span>
               <span class="action-type">EVADE</span>
             </div>
             <div class="action-cooldown-overlay" id="cdP2_I"></div>
+            <span class="action-cd-timer" id="cdTimerP2_I"></span>
+            <span class="action-key-badge" id="badgeP2_I">I</span>
+          </div>
+          <div class="action-slot slot-ult" id="slotP2_V" title="Fusion Ultimate" style="display: none;">
+            <div class="action-icon" id="iconP2_V"></div>
+            <div class="action-cooldown-overlay" id="cdP2_V"></div>
+            <span class="action-cd-timer" id="cdTimerP2_V"></span>
+            <span class="action-key-badge" id="badgeP2_V">V</span>
           </div>
         </div>
       </div>
@@ -478,9 +746,9 @@
 
     <!-- 1.5. Character / Gem Selection Screen (Shared Entry for Arcade & Story) -->
     <div id="characterSelectScreen" class="overlay-screen modal-screen" style="display: none;">
-      <div class="modal-card char-select-modal hover-float">
+      <div class="modal-card char-select-modal">
         <div class="modal-header">
-          <div style="display:flex; align-items:center; gap:10px;">
+          <div class="char-header-title-group">
             <h2 id="charSelectModalTitle">SELECT GUARDIAN</h2>
             <span class="mode-diff-badge" id="modeDiffBadge">STORY MODE</span>
           </div>
@@ -489,127 +757,145 @@
         <div class="modal-body char-select-body">
           <div id="modeDiffPopup" style="display:none;"></div>
 
-          <!-- Top Bar: Difficulty + Players + Optional Episodes -->
+          <!-- Top Control Bar: Segmented Controls for Difficulty, Players, Solo/Tag & Episodes -->
           <div class="char-top-controls">
             <div class="char-control-group">
               <button type="button" class="pill-action-btn" id="btnCharDiff" title="Click to cycle or choose difficulty">DIFFICULTY: <span id="charDiffLabel">MEDIUM</span></button>
               <button type="button" class="pill-action-btn" id="btnCharPlayerMode" title="Toggle Solo 1P or Co-Op 2P">PLAYERS: <span id="charPlayerModeLabel">1P SOLO</span></button>
-            </div>
-            <div class="char-control-group">
               <button type="button" class="pill-action-btn" id="btnCharEpisodes">EPISODES</button>
+            </div>
+            <!-- Segmented Solo / Tag Team (1P) or P1 / P2 Selector -->
+            <div class="char-player-tabs" id="charPlayerTabs" style="display: none;">
+              <button class="tab-btn active" id="tabSelectP1" type="button">MAIN GEM</button>
+              <button class="tab-btn" id="tabSelectP2" type="button">PARTNER: SOLO</button>
             </div>
           </div>
 
-          <!-- 2P Mode / 1P Tag Partner Guardian Tabs -->
-          <div class="char-player-tabs" id="charPlayerTabs" style="display: none;">
-            <button class="tab-btn active" id="tabSelectP1" type="button">PLAYER 1</button>
-            <button class="tab-btn" id="tabSelectP2" type="button">PLAYER 2</button>
-          </div>
           <div class="solo-partner-bar" id="soloPartnerBar" style="display: none;">
             <button type="button" class="btn-solo-partner" id="btnSoloNoPartner">
               PLAY SOLO (NO TAG PARTNER) — UNLOCKS INDIVIDUAL [V] ULTIMATE
             </button>
           </div>
-          <div class="char-grid-8" id="charGrid8">
-            <!-- Row 1: Garnet, Amethyst, Pearl, Steven, Connie -->
-            <div class="char-grid-item" data-char="garnet">
-              <div class="char-item-bubble garnet-bg"></div>
-              <span class="char-item-name">Garnet</span>
-              <span class="char-item-role">Striker</span>
+
+          <!-- Clean 2-Column Split: Left 5x2 Roster Grid | Right Structured Inspector -->
+          <div class="char-select-split">
+            <div class="char-roster-col">
+              <div class="char-grid-8" id="charGrid8">
+                <!-- Row 1: Garnet, Amethyst, Pearl, Steven, Connie -->
+                <div class="char-grid-item" data-char="garnet">
+                  <div class="char-item-bubble garnet-bg"></div>
+                  <span class="char-item-name">Garnet</span>
+                  <span class="char-item-role">Striker</span>
+                </div>
+                <div class="char-grid-item" data-char="amethyst">
+                  <div class="char-item-bubble amethyst-bg"></div>
+                  <span class="char-item-name">Amethyst</span>
+                  <span class="char-item-role">Brawler</span>
+                </div>
+                <div class="char-grid-item" data-char="pearl">
+                  <div class="char-item-bubble pearl-bg"></div>
+                  <span class="char-item-name">Pearl</span>
+                  <span class="char-item-role">Duelist</span>
+                </div>
+                <div class="char-grid-item active" data-char="steven">
+                  <div class="char-item-bubble steven-bg"></div>
+                  <span class="char-item-name">Steven</span>
+                  <span class="char-item-role">Defender</span>
+                </div>
+                <div class="char-grid-item" data-char="connie">
+                  <div class="char-item-bubble connie-bg"></div>
+                  <span class="char-item-name">Connie</span>
+                  <span class="char-item-role">Swordmaster</span>
+                </div>
+                <!-- Row 2: Bismuth, Peridot, Lapis, Rose Quartz, Jasper -->
+                <div class="char-grid-item" data-char="bismuth">
+                  <div class="char-item-bubble bismuth-bg"></div>
+                  <span class="char-item-name">Bismuth</span>
+                  <span class="char-item-role">Breaker</span>
+                </div>
+                <div class="char-grid-item" data-char="peridot">
+                  <div class="char-item-bubble peridot-bg"></div>
+                  <span class="char-item-name">Peridot</span>
+                  <span class="char-item-role">Tactician</span>
+                </div>
+                <div class="char-grid-item" data-char="lapis">
+                  <div class="char-item-bubble lapis-bg"></div>
+                  <span class="char-item-name">Lapis Lazuli</span>
+                  <span class="char-item-role">Hydro Mage</span>
+                </div>
+                <div class="char-grid-item" data-char="rose">
+                  <div class="char-item-bubble rose-bg"></div>
+                  <span class="char-item-name">Rose Quartz</span>
+                  <span class="char-item-role">Paladin</span>
+                </div>
+                <div class="char-grid-item" data-char="jasper">
+                  <div class="char-item-bubble jasper-bg"></div>
+                  <span class="char-item-name">Jasper</span>
+                  <span class="char-item-role">Juggernaut</span>
+                </div>
+              </div>
+
+              <div class="char-fusion-preview" id="charFusionPreview">
+                <span class="fusion-preview-badge">CANON FUSIONS</span>
+                <div class="fusion-preview-list" id="fusionPreviewList">
+                  <span class="fusion-chip"><b>Stevonnie</b> (+ Connie)</span>
+                </div>
+              </div>
             </div>
-            <div class="char-grid-item" data-char="amethyst">
-              <div class="char-item-bubble amethyst-bg"></div>
-              <span class="char-item-name">Amethyst</span>
-              <span class="char-item-role">Brawler</span>
-            </div>
-            <div class="char-grid-item" data-char="pearl">
-              <div class="char-item-bubble pearl-bg"></div>
-              <span class="char-item-name">Pearl</span>
-              <span class="char-item-role">Duelist</span>
-            </div>
-            <div class="char-grid-item active" data-char="steven">
-              <div class="char-item-bubble steven-bg"></div>
-              <span class="char-item-name">Steven</span>
-              <span class="char-item-role">Defender</span>
-            </div>
-            <div class="char-grid-item" data-char="connie">
-              <div class="char-item-bubble connie-bg"></div>
-              <span class="char-item-name">Connie</span>
-              <span class="char-item-role">Swordmaster</span>
-            </div>
-            <!-- Row 2: Bismuth, Peridot, Lapis, Rose Quartz, Jasper -->
-            <div class="char-grid-item" data-char="bismuth">
-              <div class="char-item-bubble bismuth-bg"></div>
-              <span class="char-item-name">Bismuth</span>
-              <span class="char-item-role">Breaker</span>
-            </div>
-            <div class="char-grid-item" data-char="peridot">
-              <div class="char-item-bubble peridot-bg"></div>
-              <span class="char-item-name">Peridot</span>
-              <span class="char-item-role">Tactician</span>
-            </div>
-            <div class="char-grid-item" data-char="lapis">
-              <div class="char-item-bubble lapis-bg"></div>
-              <span class="char-item-name">Lapis Lazuli</span>
-              <span class="char-item-role">Hydro Mage</span>
-            </div>
-            <div class="char-grid-item" data-char="rose">
-              <div class="char-item-bubble rose-bg"></div>
-              <span class="char-item-name">Rose Quartz</span>
-              <span class="char-item-role">Paladin</span>
-            </div>
-            <div class="char-grid-item" data-char="jasper">
-              <div class="char-item-bubble jasper-bg"></div>
-              <span class="char-item-name">Jasper</span>
-              <span class="char-item-role">Juggernaut</span>
+
+            <!-- Right Column: Structured Guardian Inspector Card (No Cramped Scrollbar) -->
+            <div class="char-preview-pane" id="charPreviewPane">
+              <div class="char-pane-header">
+                <div class="char-pane-icon" id="paneIcon"></div>
+                <div style="flex: 1; min-width: 0;">
+                  <div class="char-pane-title-row">
+                    <h3 class="char-pane-name" id="paneName">Steven Universe</h3>
+                    <span class="char-meta-sep">·</span>
+                    <span class="char-role-text" id="paneRoleBadge">Defender / Healer</span>
+                  </div>
+                  <div class="char-pane-sub-row">
+                    <span class="char-pane-title" id="paneTitle">The Heart of the Crystal Gems</span>
+                    <div class="char-types-row" id="paneTypes"></div>
+                  </div>
+                </div>
+              </div>
+              <p class="char-pane-lore" id="paneLore" style="display:none;"></p>
+              <!-- Compact 4-Stat Bars -->
+              <div class="char-stats-clean" id="paneStats"></div>
+              <!-- Clean Passive Ability Block -->
+              <div class="char-passive-card" id="panePassiveCard">
+                <div class="char-passive-top">
+                  <span class="char-passive-title" id="panePassiveTitle">PASSIVE — Spiked Pink Bubble</span>
+                  <span class="char-style-pill" id="paneStylePill">Shield-Guard Brawler (3-Hit)</span>
+                </div>
+                <div class="char-passive-desc" id="panePassiveDesc">Holding [S] raises a Spiked Rose Bubble that reflects thorn damage and knocks back attackers.</div>
+                <div class="char-passive-tip" id="panePassiveTip">Hold [S] to counter close foes; press [L] for Healing Saliva (+1 Heart).</div>
+              </div>
+              <div id="paneBalanceBars" style="display:none;"></div>
+              <!-- Full Move Kit: [J] Basic, [K] Special, [L] Signature, [U] Surge, [V] Solo Ultimate -->
+              <div class="char-pane-powers">
+                <div class="power-tag kit-row">
+                  <b id="paneJLabel">[J] Style:</b> <span id="paneJ">Shield bash and bubble-pop combo</span>
+                </div>
+                <div class="power-tag kit-row">
+                  <b id="paneKLabel">[K] Signature:</b> <span id="paneK">Bouncing Rose Shield Throw</span>
+                </div>
+                <div class="power-tag kit-row">
+                  <b id="paneLLabel">[L] Skill:</b> <span id="paneL">Bubble Shield &amp; Healing Saliva (+1 Heart)</span>
+                </div>
+                <div id="previewSurgeRow" class="power-tag kit-row kit-row-surge">
+                  <b id="paneULabel">[U] Surge:</b> <span id="paneU">Unleash Gem Surge at 100% meter for boosted damage &amp; speed.</span>
+                </div>
+                <div id="previewUltRow" class="power-tag kit-row kit-row-ult">
+                  <b id="paneVLabel">[V] Solo Ultimate:</b> <span id="paneV">Individual Gem Ultimate at 100% Sync (Solo Mode).</span>
+                </div>
+              </div>
             </div>
           </div>
-
-          <!-- Clean, Minimal Guardian Dossier (Zero Sticker Clutter, Single Stat System) -->
-          <div class="char-preview-pane" id="charPreviewPane">
-            <div class="char-pane-header">
-              <div class="char-pane-icon" id="paneIcon"></div>
-              <div style="flex: 1; min-width: 0;">
-                <div class="char-pane-title-row">
-                  <h3 class="char-pane-name" id="paneName">Steven Universe</h3>
-                  <span class="char-meta-sep">·</span>
-                  <span class="char-role-text" id="paneRoleBadge">Defender / Healer</span>
-                </div>
-                <div class="char-pane-sub-row">
-                  <span class="char-pane-title" id="paneTitle">The Heart of the Crystal Gems</span>
-                  <div class="char-types-row" id="paneTypes"></div>
-                </div>
-              </div>
-            </div>
-            <p class="char-pane-lore" id="paneLore" style="display:none;"></p>
-            <!-- Single Clean Stat Row (No Duplicate Bars + Numbers) -->
-            <div class="char-stats-clean" id="paneStats"></div>
-            <!-- Clean Passive Ability Block -->
-            <div class="char-passive-card" id="panePassiveCard">
-              <div class="char-passive-top">
-                <span class="char-passive-title" id="panePassiveTitle">PASSIVE — Spiked Pink Bubble</span>
-                <span class="char-style-pill" id="paneStylePill">Shield-Guard Brawler (3-Hit)</span>
-              </div>
-              <div class="char-passive-desc" id="panePassiveDesc">Holding [S] raises a Spiked Rose Bubble that reflects thorn damage and knocks back attackers.</div>
-              <div class="char-passive-tip" id="panePassiveTip">Hold [S] to counter close foes; press [L] for Healing Saliva (+1 Heart).</div>
-            </div>
-            <div id="paneBalanceBars" style="display:none;"></div>
-            <div class="char-pane-powers">
-              <div class="power-tag"><b id="paneJLabel">[J] Style:</b> <span id="paneJ">Shield bash and bubble-pop combo</span></div>
-              <div class="power-tag"><b id="paneKLabel">[K] Signature:</b> <span id="paneK">Bouncing Rose Shield Throw</span></div>
-              <div class="power-tag"><b id="paneLLabel">[L] Skill:</b> <span id="paneL">Bubble Shield &amp; Healing Saliva (+1 Heart)</span></div>
-            </div>
-
-            <div class="char-fusion-preview" id="charFusionPreview">
-              <span class="fusion-preview-badge">FUSIONS</span>
-              <div class="fusion-preview-list" id="fusionPreviewList">
-                <span class="fusion-chip"><b>Stevonnie</b> (+ Connie)</span>
-              </div>
-            </div>
-          </div></div>
-        <div class="modal-footer" style="display: flex; gap: 10px;">
-          <button class="btn-secondary hover-float" id="btnCharBackMenu" style="flex: 0.42;">MAIN MENU</button>
-          <button class="btn-primary hover-float" id="btnConfirmChar" style="flex: 1;">PLAY</button>
+        </div>
+        <div class="modal-footer char-select-footer">
+          <button class="btn-secondary" id="btnCharBackMenu" style="flex: 0.35;">MAIN MENU</button>
+          <button class="btn-primary" id="btnConfirmChar" style="flex: 1;">PLAY</button>
         </div>
       </div>
     </div>
@@ -849,7 +1135,7 @@
 
     <!-- 1.7. Game Settings Modal (AUDIO / GRAPHICS / RESOLUTION) -->
     <div id="settingsScreen" class="overlay-screen modal-screen" style="display: none;">
-      <div class="modal-card settings-card hover-float">
+      <div class="modal-card settings-card">
         <div class="modal-header">
           <h2>SETTINGS</h2>
           <button class="btn-close" id="btnCloseSettings">✕</button>
@@ -867,25 +1153,25 @@
               <button class="toggle-btn" id="btnSettingSound">Sound Effects: ON</button>
               <button class="toggle-btn" id="btnSettingMusic">Synth Music (BGM): ON</button>
             </div>
-            <div class="volume-slider-group" style="margin-top: 14px; display: flex; flex-direction: column; gap: 10px; background: rgba(15, 23, 42, 0.45); padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.1);">
-              <div class="slider-row" style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-                <label for="sliderSfxVol" style="font-size: 13px; font-weight: 700; color: #ff94ba; min-width: 130px; display: flex; align-items: center; gap: 6px;">SFX Volume:</label>
-                <input type="range" id="sliderSfxVol" min="0" max="100" value="80" class="su-slider" style="flex: 1; cursor: pointer;">
-                <span id="sliderSfxVal" style="font-size: 13px; font-weight: 800; color: #ffffff; min-width: 45px; text-align: right;">80%</span>
+            <div class="volume-slider-group">
+              <div class="slider-row">
+                <label for="sliderSfxVol" class="slider-label slider-label-sfx">SFX Volume</label>
+                <input type="range" id="sliderSfxVol" min="0" max="100" value="80" class="su-slider">
+                <span id="sliderSfxVal" class="slider-value">80%</span>
               </div>
-              <div class="slider-row" style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-                <label for="sliderMusicVol" style="font-size: 13px; font-weight: 700; color: #38bdf8; min-width: 130px; display: flex; align-items: center; gap: 6px;">Music (BGM):</label>
-                <input type="range" id="sliderMusicVol" min="0" max="100" value="70" class="su-slider" style="flex: 1; cursor: pointer;">
-                <span id="sliderMusicVal" style="font-size: 13px; font-weight: 800; color: #ffffff; min-width: 45px; text-align: right;">70%</span>
+              <div class="slider-row">
+                <label for="sliderMusicVol" class="slider-label slider-label-bgm">Music (BGM)</label>
+                <input type="range" id="sliderMusicVol" min="0" max="100" value="70" class="su-slider">
+                <span id="sliderMusicVal" class="slider-value">70%</span>
               </div>
             </div>
 
             <!-- Jukebox Soundtrack Theme Selector -->
-            <div class="bgm-select-group" style="margin-top: 12px; display: flex; flex-direction: column; gap: 6px; background: rgba(15, 23, 42, 0.45); padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(56, 189, 248, 0.25);">
-              <label for="selectBgmTrack" style="font-size: 12px; font-weight: 800; color: #38bdf8; display: flex; align-items: center; gap: 6px; letter-spacing: 0.5px;">
+            <div class="bgm-select-group">
+              <label for="selectBgmTrack" class="bgm-select-label">
                 ACTIVE SOUNDTRACK (JUKEBOX)
               </label>
-              <select id="selectBgmTrack" class="su-select" style="width: 100%; padding: 8px 12px; border-radius: 8px; background: #0b1329; color: #ffffff; font-family: var(--su-font-main); font-weight: 700; font-size: 12px; border: 1.5px solid #38bdf8; outline: none; cursor: pointer;">
+              <select id="selectBgmTrack" class="su-select settings-select">
                 <option value="intro_launch" selected>"Temple Sunset"</option>
                 <option value="distant_shore">"That Distant Shore" (Lapis Theme)</option>
                 <option value="defenders_deep">Ep 1: "Defenders of the Deep" (Beach City)</option>
@@ -932,7 +1218,7 @@
             <div class="settings-toggles" style="margin-top: 14px; grid-template-columns: 1fr;">
               <button type="button" class="toggle-btn" id="btnSettingShake">Screen Shake: ON</button>
             </div>
-            <p class="settings-hint" id="gfxPresetStatus" style="font-size: 11px; color: #cbd5e1; margin-top: 8px;">High quality active — full particle density, glow shading, and uncapped frame rate.</p>
+            <p class="settings-hint" id="gfxPresetStatus">High quality active — full particle density, crisp shading, and uncapped frame rate.</p>
           </div>
 
           <div class="settings-section" id="settingsPanelResolution" style="display: none;">
@@ -959,11 +1245,11 @@
               <button type="button" class="res-btn" data-res="1600x900">1600 × 900 (HD+ 900p)</button>
               <button type="button" class="res-btn" data-res="1920x1080">1920 × 1080 (FULL HD)</button>
             </div>
-            <p class="settings-hint" id="resModeStatus" style="font-size: 11px; color: #cbd5e1; margin-top: 10px;">Borderless mode · Auto Fit responsive resolution.</p>
+            <p class="settings-hint" id="resModeStatus">Borderless mode · Auto Fit responsive resolution.</p>
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn-primary hover-float" id="btnSaveSettings" style="width: 100%;">SAVE SETTINGS &amp; RETURN</button>
+          <button class="btn-primary" id="btnSaveSettings" style="width: 100%;">SAVE SETTINGS &amp; RETURN</button>
         </div>
       </div>
     </div>
@@ -972,19 +1258,20 @@
     <div id="stageClearBanner" class="stage-clear-banner" style="display: none;">
       <div class="stage-clear-content">
         <div class="stage-clear-emblem" aria-hidden="true">
-          <svg viewBox="0 0 36 36" width="32" height="32">
-            <polygon points="18,2 33,13 27,32 9,32 3,13" fill="#ff6097" stroke="#ffd700" stroke-width="2"/>
+          <svg viewBox="0 0 36 36" width="28" height="28">
+            <polygon points="18,2 33,13 27,32 9,32 3,13" fill="#f43f5e" stroke="#fbbf24" stroke-width="2"/>
             <polygon points="18,8 20.6,14.8 27.8,15.1 22.1,19.4 24.1,26.3 18,22.3 11.9,26.3 13.9,19.4 8.2,15.1 15.4,14.8" fill="#fffbeb"/>
           </svg>
         </div>
         <div class="stage-clear-copy">
+          <span class="stage-clear-kicker">EPISODE CLEAR</span>
           <h2 id="stageClearTitle">EPISODE 1 CLEAR</h2>
-          <div class="stage-clear-desc" id="stageClearDesc">NEXT: GALAXY WARP &amp; SPIRE</div>
+          <div class="stage-clear-desc" id="stageClearDesc">WALK RIGHT TO WARP PAD →</div>
         </div>
       </div>
     </div>
 
-    <!-- Story Dialogue Box (Stardew-style, portrait + nameplate) -->
+    <!-- Story Dialogue Box (Modern Editorial Visual-Novel Bar) -->
     <div id="dialogueBox" class="dialogue-box" style="display: none;">
       <div class="dialogue-portrait-frame">
         <div class="dialogue-portrait" id="dialoguePortrait"></div>
@@ -992,7 +1279,7 @@
       <div class="dialogue-content">
         <div class="dialogue-nameplate"><span id="dialogueName">Garnet</span></div>
         <p class="dialogue-text" id="dialogueText"></p>
-        <div class="dialogue-hint" id="dialogueHint">CLICK or SPACE ▶</div>
+        <div class="dialogue-hint" id="dialogueHint">SPACE / CLICK ▸</div>
       </div>
     </div>
 
@@ -1105,24 +1392,24 @@
         <p>Take a breath! Cookie Cats are best enjoyed slowly.</p>
 
         <!-- In-Game Audio & Music Adjustment -->
-        <div class="pause-audio-box" style="margin: 14px 0 16px 0; width: 100%; max-width: 320px; background: rgba(15, 23, 42, 0.75); border: 1.5px solid rgba(255, 125, 167, 0.35); border-radius: 14px; padding: 12px 16px; text-align: left; box-shadow: 0 4px 15px rgba(0,0,0,0.4);">
-          <div style="font-size: 11px; font-weight: 800; color: #fbcfe8; letter-spacing: 1px; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between;">
+        <div class="pause-audio-box">
+          <div class="pause-audio-heading">
             <span>AUDIO &amp; MUSIC ADJUSTMENT</span>
           </div>
-          <div style="display: flex; flex-direction: column; gap: 10px;">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
-              <span style="font-size: 12px; font-weight: 700; color: #ff94ba; min-width: 95px;">SFX Volume:</span>
-              <input type="range" id="pauseSliderSfxVol" min="0" max="100" value="80" class="su-slider" style="flex: 1; cursor: pointer;">
-              <span id="pauseSliderSfxVal" style="font-size: 12px; font-weight: 800; color: #ffffff; min-width: 38px; text-align: right;">80%</span>
+          <div class="pause-audio-controls">
+            <div class="slider-row">
+              <span class="slider-label slider-label-sfx">SFX Volume</span>
+              <input type="range" id="pauseSliderSfxVol" min="0" max="100" value="80" class="su-slider">
+              <span id="pauseSliderSfxVal" class="slider-value">80%</span>
             </div>
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
-              <span style="font-size: 12px; font-weight: 700; color: #38bdf8; min-width: 95px;">Music (BGM):</span>
-              <input type="range" id="pauseSliderMusicVol" min="0" max="100" value="70" class="su-slider" style="flex: 1; cursor: pointer;">
-              <span id="pauseSliderMusicVal" style="font-size: 12px; font-weight: 800; color: #ffffff; min-width: 38px; text-align: right;">70%</span>
+            <div class="slider-row">
+              <span class="slider-label slider-label-bgm">Music (BGM)</span>
+              <input type="range" id="pauseSliderMusicVol" min="0" max="100" value="70" class="su-slider">
+              <span id="pauseSliderMusicVal" class="slider-value">70%</span>
             </div>
-            <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 4px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.1);">
-              <span style="font-size: 11px; font-weight: 700; color: #a5f3fc;">Soundtrack:</span>
-              <select id="pauseSelectBgmTrack" class="su-select" style="width: 100%; padding: 6px 10px; border-radius: 8px; background: #0b1329; color: #ffffff; font-family: var(--su-font-main); font-weight: 700; font-size: 11px; border: 1.2px solid #38bdf8; outline: none; cursor: pointer;">
+            <div class="pause-bgm-row">
+              <span class="bgm-select-label">SOUNDTRACK</span>
+              <select id="pauseSelectBgmTrack" class="su-select settings-select">
                 <option value="intro_launch" selected>"Temple Sunset"</option>
                 <option value="distant_shore">"That Distant Shore" (Lapis Theme)</option>
                 <option value="defenders_deep">Ep 1: "Defenders of the Deep" (Beach City)</option>
@@ -1154,8 +1441,13 @@
     <!-- 5. Stage Clear / Victory Screen -->
     <div id="victoryScreen" class="overlay-screen" style="display: none;">
       <div class="victory-card">
-        <div class="victory-light-rays"></div>
-        <div class="star-burst">⭐</div>
+        <div class="victory-light-rays" aria-hidden="true"></div>
+        <div class="star-burst" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="44" height="44">
+            <polygon points="24,4 44,18 36,42 12,42 4,18" fill="#1b2131" stroke="#fbbf24" stroke-width="2.5"/>
+            <polygon points="24,11 27.5,20 37,20.5 29.5,26.2 32.2,35.5 24,30 15.8,35.5 18.5,26.2 11,20.5 20.5,20" fill="#fbbf24"/>
+          </svg>
+        </div>
         <h2 id="victoryTitle">STAGE COMPLETE!</h2>
         <div class="victory-subtitle" id="victorySubtitle">Beach City is safe once more!</div>
         
@@ -1235,6 +1527,9 @@
 
   <!-- Game Scripts (runs directly on file:// or mobile browser) -->
   <script src="portraits-data.js"></script>
+  <script src="sprites-data.js"></script>
+  <script src="enemy-sprites-data.js"></script>
+  <script src="stage-art-data.js"></script>
   <script src="game.js"></script>
 </body>
 </html>
