@@ -6,17 +6,23 @@ class EnvironmentRenderer {
     this.height = canvasHeight;
     this.groundY = canvasHeight - 120; // 600px
     this.quality = 'high';
+    this.animTime = 0;
+    this._gradientCache = {};
+    this._groundGradCache = {};
+    this._platCache = new Map();
+    this._platformsByStage = {};
+    this._hazardsByStage = {};
     this.clouds = [
-      { x: 80, y: 65, speed: 0.2, scale: 1.2 },
-      { x: 480, y: 105, speed: 0.35, scale: 0.9 },
-      { x: 920, y: 55, speed: 0.25, scale: 1.4 },
-      { x: 1380, y: 95, speed: 0.3, scale: 1.1 },
-      { x: 1850, y: 70, speed: 0.22, scale: 1.3 },
-      { x: 2300, y: 110, speed: 0.28, scale: 1.0 }
+      { x: 80, y: 68, speed: 0.2, scale: 1.25 },
+      { x: 480, y: 108, speed: 0.34, scale: 0.92 },
+      { x: 920, y: 56, speed: 0.24, scale: 1.42 },
+      { x: 1380, y: 98, speed: 0.3, scale: 1.12 },
+      { x: 1850, y: 72, speed: 0.22, scale: 1.32 },
+      { x: 2300, y: 112, speed: 0.28, scale: 1.0 }
     ];
     this.stars = Array.from({ length: 75 }, () => ({
       x: Math.random() * stageWidth,
-      y: Math.random() * (canvasHeight - 190),
+      y: Math.random() * (canvasHeight - 200),
       radius: Math.random() * 2 + 1,
       twinkle: Math.random() * Math.PI * 2
     }));
@@ -25,12 +31,13 @@ class EnvironmentRenderer {
   update(dt = 0.016) {
     const step = Math.min(2.5, (dt || 0.016) * 60);
     this.animTime = (this.animTime || 0) + (dt || 0.016);
-    for (const c of this.clouds) {
+    for (let i = 0; i < this.clouds.length; i++) {
+      const c = this.clouds[i];
       c.x += c.speed * step;
-      if (c.x > this.stageWidth + 150) c.x = -200;
+      if (c.x > this.stageWidth + 160) c.x = -220;
     }
-    for (const s of this.stars) {
-      s.twinkle += 0.05 * step;
+    for (let i = 0; i < this.stars.length; i++) {
+      this.stars[i].twinkle += 0.05 * step;
     }
   }
 
@@ -39,720 +46,1178 @@ class EnvironmentRenderer {
     const key = (stageIndex === 0 || isPractice) ? 'practice_0' : `stage_${stageIndex}`;
     if (this._gradientCache[key]) return this._gradientCache[key];
 
-    let skyGradient;
+    const skyGradient = ctx.createLinearGradient(0, 0, 0, this.height);
     if (stageIndex === 0 || isPractice) {
-      skyGradient = ctx.createLinearGradient(0, 0, 0, this.height);
-      skyGradient.addColorStop(0, '#0c0721');
-      skyGradient.addColorStop(0.35, '#1e1b4b');
-      skyGradient.addColorStop(0.7, '#3730a3');
-      skyGradient.addColorStop(1, '#67e8f9');
+      // Practice Sky Arena: Pastel-to-twilight lavender, rose-peach & soft sky-cyan
+      skyGradient.addColorStop(0, '#2e1b5b');
+      skyGradient.addColorStop(0.32, '#5b3a8c');
+      skyGradient.addColorStop(0.64, '#d986b5');
+      skyGradient.addColorStop(0.86, '#fcd5ce');
+      skyGradient.addColorStop(1, '#bae6fd');
     } else if (stageIndex === 1) {
-      skyGradient = ctx.createLinearGradient(0, 0, 0, this.height);
-      skyGradient.addColorStop(0, '#311042');
-      skyGradient.addColorStop(0.45, '#7f1d53');
-      skyGradient.addColorStop(0.75, '#f472b6');
-      skyGradient.addColorStop(1, '#fed7aa');
+      // Stage 1 (Beach City): Iconic Steven Universe rose-violet -> coral -> warm peach-gold sunset
+      skyGradient.addColorStop(0, '#3b1554');
+      skyGradient.addColorStop(0.30, '#8d2d6b');
+      skyGradient.addColorStop(0.58, '#eb6b8b');
+      skyGradient.addColorStop(0.80, '#f9a875');
+      skyGradient.addColorStop(1, '#fde6a8');
     } else if (stageIndex === 2) {
-      skyGradient = ctx.createLinearGradient(0, 0, 0, this.height);
-      skyGradient.addColorStop(0, '#0f172a');
-      skyGradient.addColorStop(0.4, '#1e1b4b');
-      skyGradient.addColorStop(0.8, '#312e81');
+      // Stage 2 (Galaxy Warp & Sea Spire): Deep starlit indigo -> sapphire -> luminous cyan horizon
+      skyGradient.addColorStop(0, '#0b102c');
+      skyGradient.addColorStop(0.35, '#1b2663');
+      skyGradient.addColorStop(0.70, '#2c4a9c');
       skyGradient.addColorStop(1, '#67e8f9');
     } else if (stageIndex === 3) {
-      skyGradient = ctx.createLinearGradient(0, 0, 0, this.height);
-      skyGradient.addColorStop(0, '#0f051d');
-      skyGradient.addColorStop(0.5, '#2e1065');
-      skyGradient.addColorStop(0.85, '#581c87');
-      skyGradient.addColorStop(1, '#3b0764');
+      // Stage 3 (Prime Kindergarten Canyon): Dusty twilight amethyst -> burnt-sienna canyon haze
+      skyGradient.addColorStop(0, '#1e0e36');
+      skyGradient.addColorStop(0.36, '#4a1d5e');
+      skyGradient.addColorStop(0.68, '#8a3a5c');
+      skyGradient.addColorStop(1, '#c26952');
     } else if (stageIndex === 4) {
-      skyGradient = ctx.createLinearGradient(0, 0, 0, this.height);
-      skyGradient.addColorStop(0, '#180404');
-      skyGradient.addColorStop(0.4, '#450a0a');
-      skyGradient.addColorStop(0.75, '#b91c1c');
+      // Stage 4 (Earth's Mantle Core): Deep obsidian-crimson subterranean abyss -> molten amber glow
+      skyGradient.addColorStop(0, '#160509');
+      skyGradient.addColorStop(0.38, '#4a0e14');
+      skyGradient.addColorStop(0.72, '#9a2414');
       skyGradient.addColorStop(1, '#f97316');
     } else if (stageIndex === 5) {
-      skyGradient = ctx.createLinearGradient(0, 0, 0, this.height);
-      skyGradient.addColorStop(0, '#2a0808');
-      skyGradient.addColorStop(0.4, '#7c2d12');
-      skyGradient.addColorStop(0.75, '#ea580c');
-      skyGradient.addColorStop(1, '#fef08a');
+      // Stage 5 (Bismuth's Volcanic Forge): Smoky foundry plum-obsidian -> roaring furnace gold
+      skyGradient.addColorStop(0, '#1c090b');
+      skyGradient.addColorStop(0.38, '#5c1c12');
+      skyGradient.addColorStop(0.72, '#c2410c');
+      skyGradient.addColorStop(1, '#fde047');
     } else if (stageIndex === 6) {
-      skyGradient = ctx.createLinearGradient(0, 0, 0, this.height);
-      skyGradient.addColorStop(0, '#020617');
-      skyGradient.addColorStop(0.35, '#0f3b4c');
-      skyGradient.addColorStop(0.7, '#10b981');
-      skyGradient.addColorStop(1, '#bae6fd');
+      // Stage 6 (The Frozen North): Crisp arctic twilight -> turquoise aurora -> frost cyan
+      skyGradient.addColorStop(0, '#071c33');
+      skyGradient.addColorStop(0.35, '#0e4866');
+      skyGradient.addColorStop(0.70, '#1fb8a6');
+      skyGradient.addColorStop(1, '#d6f5ff');
     } else if (stageIndex === 7) {
-      skyGradient = ctx.createLinearGradient(0, 0, 0, this.height);
-      skyGradient.addColorStop(0, '#030712');
-      skyGradient.addColorStop(0.35, '#3b0764');
-      skyGradient.addColorStop(0.7, '#db2777');
+      // Stage 7 (Pink Diamond's Space Zoo): Velvet cosmos -> opulent rose-magenta -> blush pink
+      skyGradient.addColorStop(0, '#120521');
+      skyGradient.addColorStop(0.35, '#4c1149');
+      skyGradient.addColorStop(0.68, '#c0266e');
       skyGradient.addColorStop(1, '#fbcfe8');
     } else if (stageIndex === 8) {
-      skyGradient = ctx.createLinearGradient(0, 0, 0, this.height);
-      skyGradient.addColorStop(0, '#0f172a');
-      skyGradient.addColorStop(0.4, '#1e3a8a');
-      skyGradient.addColorStop(0.75, '#0284c7');
-      skyGradient.addColorStop(1, '#c7d2fe');
+      // Stage 8 (Homeworld Abduction Shore & Hand Ship): Stormy Homeworld emerald-teal sci-fi dusk
+      skyGradient.addColorStop(0, '#071b24');
+      skyGradient.addColorStop(0.36, '#0d3d47');
+      skyGradient.addColorStop(0.70, '#117a6b');
+      skyGradient.addColorStop(1, '#7ce8cf');
     } else if (stageIndex === 9) {
-      skyGradient = ctx.createLinearGradient(0, 0, 0, this.height);
-      skyGradient.addColorStop(0, '#022c22');
-      skyGradient.addColorStop(0.4, '#064e3b');
-      skyGradient.addColorStop(0.75, '#059669');
-      skyGradient.addColorStop(1, '#6ee7b7');
+      // Stage 9 (Homeworld Trial Chamber & Palace): Regal judicial blue-teal -> pastel violet-jade mist
+      skyGradient.addColorStop(0, '#0b1838');
+      skyGradient.addColorStop(0.38, '#17375e');
+      skyGradient.addColorStop(0.72, '#246673');
+      skyGradient.addColorStop(1, '#a7f3d0');
     } else {
-      skyGradient = ctx.createLinearGradient(0, 0, 0, this.height);
-      skyGradient.addColorStop(0, '#0f172a');
-      skyGradient.addColorStop(0.3, '#3b0764');
-      skyGradient.addColorStop(0.65, '#e0e7ff');
-      skyGradient.addColorStop(1, '#fef08a');
+      // Stage 10 (White Diamond's Citadel): Monumental pearl-lavender -> radiant silver-white starlight
+      skyGradient.addColorStop(0, '#1e2040');
+      skyGradient.addColorStop(0.30, '#4f4c7a');
+      skyGradient.addColorStop(0.62, '#d8dcf2');
+      skyGradient.addColorStop(0.86, '#f8fafc');
+      skyGradient.addColorStop(1, '#fef9c3');
     }
     this._gradientCache[key] = skyGradient;
     return skyGradient;
   }
 
-  // Draw Screen-Space Parallax Background (Sky, Stars, Distant Landmarks)
+  getGroundGradient(ctx, stageIndex, isPractice = false) {
+    if (!this._groundGradCache) this._groundGradCache = {};
+    const key = (stageIndex === 0 || isPractice) ? 'practice_0' : `stage_${stageIndex}`;
+    if (this._groundGradCache[key]) return this._groundGradCache[key];
+
+    const g = ctx.createLinearGradient(0, this.groundY, 0, this.height + 240);
+    if (stageIndex === 0 || isPractice) {
+      g.addColorStop(0, '#e2e8f0');
+      g.addColorStop(0.25, '#94a3b8');
+      g.addColorStop(1, '#334155');
+    } else if (stageIndex === 1) {
+      g.addColorStop(0, '#f6c278');
+      g.addColorStop(0.35, '#d9914b');
+      g.addColorStop(1, '#8c4c24');
+    } else if (stageIndex === 2) {
+      g.addColorStop(0, '#27306b');
+      g.addColorStop(0.4, '#151c47');
+      g.addColorStop(1, '#080c24');
+    } else if (stageIndex === 3) {
+      g.addColorStop(0, '#7c3a3a');
+      g.addColorStop(0.35, '#4a2138');
+      g.addColorStop(1, '#1e0d24');
+    } else if (stageIndex === 4) {
+      g.addColorStop(0, '#2e252a');
+      g.addColorStop(0.4, '#1c1519');
+      g.addColorStop(1, '#0c080a');
+    } else if (stageIndex === 5) {
+      g.addColorStop(0, '#451a12');
+      g.addColorStop(0.35, '#29100c');
+      g.addColorStop(1, '#120706');
+    } else if (stageIndex === 6) {
+      g.addColorStop(0, '#38bdf8');
+      g.addColorStop(0.3, '#0284c7');
+      g.addColorStop(1, '#0c4a6e');
+    } else if (stageIndex === 7) {
+      g.addColorStop(0, '#9d245d');
+      g.addColorStop(0.38, '#5e1138');
+      g.addColorStop(1, '#260618');
+    } else if (stageIndex === 8) {
+      g.addColorStop(0, '#0f3d3e');
+      g.addColorStop(0.38, '#08252b');
+      g.addColorStop(1, '#031217');
+    } else if (stageIndex === 9) {
+      g.addColorStop(0, '#115e59');
+      g.addColorStop(0.38, '#08333a');
+      g.addColorStop(1, '#041c24');
+    } else {
+      g.addColorStop(0, '#f8fafc');
+      g.addColorStop(0.32, '#e2e8f0');
+      g.addColorStop(1, '#94a3b8');
+    }
+    this._groundGradCache[key] = g;
+    return g;
+  }
+
+  // Helper: Draw concentric flat-alpha cel glow halo (zero blur filters, zero per-frame gradient alloc)
+  drawCelHalo(ctx, x, y, radius, color, alpha = 0.25) {
+    ctx.fillStyle = color;
+    ctx.globalAlpha = alpha * 0.45;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = alpha * 0.75;
+    ctx.beginPath();
+    ctx.arc(x, y, radius * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.arc(x, y, radius * 0.32, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // Lazy cache for studio-painted Steven Universe stage backdrops (window.STAGE_BACKDROP_ART)
+  getStageBackdropImg(effStage) {
+    if (typeof window === 'undefined' || !window.STAGE_BACKDROP_ART || !window.STAGE_BACKDROP_MAP) return null;
+    const key = window.STAGE_BACKDROP_MAP[String(effStage)] || window.STAGE_BACKDROP_MAP['0'];
+    if (!key || !window.STAGE_BACKDROP_ART[key]) return null;
+    if (!this._backdropCache) this._backdropCache = {};
+    let img = this._backdropCache[key];
+    if (!img && typeof Image !== 'undefined') {
+      img = new Image();
+      img.src = window.STAGE_BACKDROP_ART[key];
+      this._backdropCache[key] = img;
+    }
+    return (img && img.complete && img.naturalWidth > 0) ? img : null;
+  }
+
+  // Draw Screen-Space Parallax Background (Studio Steven Universe Painting or Procedural Fallback)
   drawBackground(ctx, stageIndex, cameraX = 0, isPractice = false) {
     ctx.save();
+    const effStage = isPractice ? 0 : stageIndex;
+    const paintedImg = this.getStageBackdropImg(effStage);
+    if (paintedImg) {
+      // Single GPU-cached drawImage with gentle horizontal parallax -> official-show art + locked 60 FPS!
+      const overW = Math.round(this.canvasWidth * 1.16);
+      const maxShift = Math.max(1, overW - this.canvasWidth);
+      const panRatio = Math.max(0, Math.min(1, (cameraX || 0) / 1400));
+      const drawX = -Math.round(panRatio * maxShift);
+      ctx.drawImage(paintedImg, drawX, 0, overW, this.height);
+      // Subtle atmospheric ground-horizon readability tint so sprites & projectiles pop cleanly
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+      ctx.fillRect(0, 0, this.canvasWidth, this.height);
+      ctx.restore();
+      return;
+    }
+
     const skyGradient = this.getSkyGradient(ctx, stageIndex, isPractice);
     ctx.fillStyle = skyGradient;
     ctx.fillRect(0, 0, this.canvasWidth, this.height);
 
-    // Parallax Twinkling Stars (scaled by Graphics Quality tier)
+    // Parallax Twinkling 4-Point Cartoon Stars (scaled by Graphics Quality tier)
     const starStep = this.quality === 'low' ? 3 : (this.quality === 'medium' ? 2 : 1);
-    ctx.fillStyle = '#ffffff';
+    const showBrightStars = (effStage === 2 || effStage === 7 || effStage === 8 || effStage === 10 || effStage === 0);
+    ctx.fillStyle = effStage === 1 ? '#fef9c3' : '#ffffff';
     for (let i = 0; i < this.stars.length; i += starStep) {
       const s = this.stars[i];
+      if (!showBrightStars && s.y > this.groundY * 0.55) continue;
       const sx = ((s.x - cameraX * 0.08) % this.canvasWidth + this.canvasWidth) % this.canvasWidth;
-      const alpha = 0.4 + 0.6 * Math.sin(s.twinkle);
+      const alpha = (showBrightStars ? 0.45 : 0.25) + 0.50 * Math.sin(s.twinkle);
       ctx.globalAlpha = alpha > 0.1 ? alpha : 0.1;
-      const d = s.radius * 1.8;
-      ctx.fillRect(sx - s.radius, s.y - s.radius, d, d);
+      const r = s.radius;
+      if (r > 2.2) {
+        // 4-point Steven Universe twinkle star
+        ctx.beginPath();
+        ctx.moveTo(sx, s.y - r * 1.9);
+        ctx.lineTo(sx + r * 0.55, s.y - r * 0.55);
+        ctx.lineTo(sx + r * 1.9, s.y);
+        ctx.lineTo(sx + r * 0.55, s.y + r * 0.55);
+        ctx.lineTo(sx, s.y + r * 1.9);
+        ctx.lineTo(sx - r * 0.55, s.y + r * 0.55);
+        ctx.lineTo(sx - r * 1.9, s.y);
+        ctx.lineTo(sx - r * 0.55, s.y - r * 0.55);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.fillRect(sx - r, s.y - r, r * 1.8, r * 1.8);
+      }
     }
     ctx.globalAlpha = 1.0;
 
-    // Parallax Drifting Clouds (halved on Low graphics preset)
-    for (let ci = 0; ci < this.clouds.length; ci++) {
-      if (this.quality === 'low' && ci % 2 === 1) continue;
-      const c = this.clouds[ci];
-      const cx = ((c.x - cameraX * 0.18) % (this.canvasWidth + 240) + (this.canvasWidth + 240)) % (this.canvasWidth + 240) - 120;
-      this.drawCloud(ctx, cx, c.y, c.scale, stageIndex);
+    // Parallax Drifting Sculpted Cel Clouds (skipped in subterranean Stage 4/5)
+    if (effStage !== 4 && effStage !== 5) {
+      for (let ci = 0; ci < this.clouds.length; ci++) {
+        if (this.quality === 'low' && ci % 2 === 1) continue;
+        const c = this.clouds[ci];
+        const span = this.canvasWidth + 280;
+        const cx = ((c.x - cameraX * 0.16) % span + span) % span - 140;
+        this.drawCloud(ctx, cx, c.y, c.scale, effStage);
+      }
     }
 
-    // Parallax Distant Silhouettes & Painted Steven Universe Landmarks (All 10 Stages + Sky Arena)
     const bgOffset = cameraX * 0.30;
     const farOffset = cameraX * 0.14;
     const anim = this.animTime || 0;
 
-    if (stageIndex === 0 || isPractice) {
-      // Practice Sky Arena: Floating Cloud Sea, Ancient Marble Arches & Fluttering Rebellion Banners
+    if (effStage === 0) {
+      // ======================================================================
+      // STAGE 0 (PRACTICE / SKY ARENA): Pastel-to-Twilight Floating Marble Colosseum
+      // ======================================================================
       ctx.save();
-      // Soft rose-gold horizon sun halo
-      const sunG = ctx.createRadialGradient(this.canvasWidth * 0.5, this.groundY - 120, 12, this.canvasWidth * 0.5, this.groundY - 120, 280);
-      sunG.addColorStop(0, 'rgba(254, 240, 138, 0.32)');
-      sunG.addColorStop(0.5, 'rgba(103, 232, 249, 0.16)');
-      sunG.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = sunG;
-      ctx.fillRect(0, 0, this.canvasWidth, this.groundY);
-
-      // Distant floating broken Sky Arena marble arches
-      for (const ax of [260, 740, 1260, 1780]) {
-        const x = ax - farOffset;
-        const bobY = Math.sin(anim * 0.9 + ax * 0.01) * 5;
-        ctx.fillStyle = 'rgba(165, 180, 252, 0.22)';
-        ctx.fillRect(x - 62, this.groundY - 220 + bobY, 18, 220);
-        ctx.fillRect(x + 44, this.groundY - 220 + bobY, 18, 220);
-        ctx.strokeStyle = 'rgba(224, 231, 255, 0.30)';
-        ctx.lineWidth = 10;
-        ctx.beginPath();
-        ctx.arc(x, this.groundY - 216 + bobY, 53, Math.PI, 0);
-        ctx.stroke();
-        // Fluttering Rose Rebellion Banner
-        const wave = Math.sin(anim * 2.6 + ax) * 7;
-        ctx.fillStyle = 'rgba(244, 114, 182, 0.42)';
-        ctx.beginPath();
-        ctx.moveTo(x - 16, this.groundY - 210 + bobY);
-        ctx.lineTo(x + 16, this.groundY - 210 + bobY);
-        ctx.quadraticCurveTo(x + 14 + wave, this.groundY - 145 + bobY, x + 8 + wave * 1.4, this.groundY - 105 + bobY);
-        ctx.lineTo(x + wave * 0.8, this.groundY - 120 + bobY);
-        ctx.lineTo(x - 10 + wave * 1.1, this.groundY - 105 + bobY);
-        ctx.closePath();
-        ctx.fill();
-      }
-      // Pastel Cloud Sea rolling below horizon
-      ctx.fillStyle = 'rgba(186, 230, 253, 0.20)';
-      for (let cx = -80; cx < this.canvasWidth + 160; cx += 150) {
-        const bx = cx - (farOffset % 150);
-        ctx.beginPath();
-        ctx.arc(bx, this.groundY - 12, 85, Math.PI, 0);
-        ctx.fill();
-      }
-      ctx.restore();
-    } else if (stageIndex === 1) {
-      // Beach City: Sunset Ocean Horizon, Sculpted Crystal Temple Obsidian Statue + Beach House, Lighthouse & Funland Ferris Wheel
-      ctx.save();
-      // Glowing Sunset Disc & Horizon Reflection
-      const sunX = 760 - farOffset * 0.5;
+      // Warm pastel horizon sun & cel halo
+      const sunX = this.canvasWidth * 0.52 - farOffset * 0.25;
       const sunY = this.groundY - 145;
-      const sunGlow = ctx.createRadialGradient(sunX, sunY, 14, sunX, sunY, 175);
-      sunGlow.addColorStop(0, 'rgba(254, 249, 195, 0.92)');
-      sunGlow.addColorStop(0.28, 'rgba(251, 146, 60, 0.48)');
-      sunGlow.addColorStop(0.65, 'rgba(244, 114, 182, 0.18)');
-      sunGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = sunGlow;
-      ctx.beginPath();
-      ctx.arc(sunX, sunY, 175, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fef9c3';
+      this.drawCelHalo(ctx, sunX, sunY, 180, '#fde68a', 0.24);
+      ctx.fillStyle = '#fffbeb';
       ctx.beginPath();
       ctx.arc(sunX, sunY, 34, 0, Math.PI * 2);
       ctx.fill();
 
-      // Distant Sunset Ocean Band + Shimmering Water Ripples
-      const seaY = this.groundY - 62;
-      const seaG = ctx.createLinearGradient(0, seaY, 0, this.groundY);
-      seaG.addColorStop(0, 'rgba(190, 24, 93, 0.52)');
-      seaG.addColorStop(0.5, 'rgba(126, 34, 206, 0.48)');
-      seaG.addColorStop(1, 'rgba(30, 27, 75, 0.58)');
-      ctx.fillStyle = seaG;
-      ctx.fillRect(0, seaY, this.canvasWidth, 62);
-      ctx.fillStyle = 'rgba(254, 240, 138, 0.38)';
-      for (let r = 0; r < 6; r++) {
-        const rw = 90 - r * 11 + Math.sin(anim * 2.2 + r) * 8;
-        ctx.fillRect(sunX - rw * 0.5, seaY + 6 + r * 8, rw, 2.5);
+      // Distant floating skyward marble ruins (far parallax)
+      const farIsles = [160, 560, 1020, 1480];
+      for (let i = 0; i < farIsles.length; i++) {
+        const ix = farIsles[i] - farOffset;
+        const bob = Math.sin(anim * 0.8 + i * 1.7) * 6;
+        const iy = this.groundY - 230 - (i % 2) * 35 + bob;
+        // Floating tapered rock underside
+        ctx.fillStyle = '#6d5196';
+        ctx.beginPath();
+        ctx.moveTo(ix - 56, iy);
+        ctx.lineTo(ix + 56, iy);
+        ctx.lineTo(ix + 24, iy + 36);
+        ctx.lineTo(ix - 12, iy + 52);
+        ctx.lineTo(ix - 36, iy + 28);
+        ctx.closePath();
+        ctx.fill();
+        // Lit cream top cap
+        ctx.fillStyle = '#e9d5ff';
+        ctx.fillRect(ix - 58, iy - 6, 116, 8);
+        // Tiny classical broken columns on floating island
+        ctx.fillStyle = '#f3e8ff';
+        ctx.fillRect(ix - 32, iy - 52, 12, 46);
+        ctx.fillRect(ix + 18, iy - 38, 12, 32);
       }
 
-      // Colossal Crystal Temple Obsidian Statue & Cliff Bluff
-      const tx = 1080 - bgOffset;
-      // Layered sunset cliff behind statue
-      ctx.fillStyle = '#3b154d';
+      // Midground classical Steven Universe fluted stone arches & Rose Rebellion banners
+      const archXs = [240, 720, 1240, 1740];
+      for (let i = 0; i < archXs.length; i++) {
+        const ax = archXs[i];
+        const x = ax - bgOffset * 0.72;
+        const bobY = Math.sin(anim * 0.9 + ax * 0.01) * 4;
+        const topY = this.groundY - 228 + bobY;
+
+        // Arch body (2-tone pastel marble + ink stroke)
+        ctx.fillStyle = '#c4b5fd';
+        ctx.strokeStyle = '#312e81';
+        ctx.lineWidth = 2;
+        ctx.fillRect(x - 66, topY, 20, this.groundY - topY);
+        ctx.strokeRect(x - 66, topY, 20, this.groundY - topY);
+        ctx.fillRect(x + 46, topY, 20, this.groundY - topY);
+        ctx.strokeRect(x + 46, topY, 20, this.groundY - topY);
+
+        // Lit left bevel on fluted columns
+        ctx.fillStyle = '#f5f3ff';
+        ctx.fillRect(x - 64, topY + 2, 7, this.groundY - topY - 4);
+        ctx.fillRect(x + 48, topY + 2, 7, this.groundY - topY - 4);
+
+        // Capitals
+        ctx.fillStyle = '#fde68a';
+        ctx.fillRect(x - 72, topY - 8, 32, 10);
+        ctx.strokeRect(x - 72, topY - 8, 32, 10);
+        ctx.fillRect(x + 40, topY - 8, 32, 10);
+        ctx.strokeRect(x + 40, topY - 8, 32, 10);
+
+        // Clean stone arch spanning pillars
+        ctx.strokeStyle = '#e9d5ff';
+        ctx.lineWidth = 12;
+        ctx.beginPath();
+        ctx.arc(x, topY - 4, 56, Math.PI, 0);
+        ctx.stroke();
+        ctx.strokeStyle = '#312e81';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, topY - 4, 62, Math.PI, 0);
+        ctx.stroke();
+
+        // Fluttering Rose Quartz Pink Banner Pennant
+        const wave = Math.sin(anim * 2.5 + ax) * 7;
+        ctx.fillStyle = '#f472b6';
+        ctx.strokeStyle = '#831843';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x - 18, topY - 2);
+        ctx.lineTo(x + 18, topY - 2);
+        ctx.quadraticCurveTo(x + 15 + wave, topY + 62, x + 10 + wave * 1.3, topY + 104);
+        ctx.lineTo(x + wave * 0.7, topY + 86);
+        ctx.lineTo(x - 10 + wave * 1.1, topY + 104);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Gold diamond star emblem on banner
+        ctx.fillStyle = '#fef08a';
+        this.drawDiamondInsignia(ctx, x + wave * 0.3, topY + 40, 8);
+      }
+
+      // Rolling pastel cloud sea hugging the horizon
+      ctx.fillStyle = '#fbcfe8';
+      ctx.globalAlpha = 0.35;
+      for (let cx = -80; cx < this.canvasWidth + 180; cx += 130) {
+        const bx = cx - (farOffset % 130);
+        ctx.beginPath();
+        ctx.arc(bx, this.groundY - 4, 72, Math.PI, 0);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // Drifting white-pink rose petals
+      for (let p = 0; p < 12; p++) {
+        const px = ((p * 127 + anim * 38) % (this.canvasWidth + 40)) - 20;
+        const py = 90 + ((p * 61 + anim * 22) % (this.groundY - 120)) + Math.sin(anim * 2.4 + p) * 10;
+        ctx.fillStyle = p % 2 === 0 ? '#fbcfe8' : '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(px, py, 5, 2.5, anim + p, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (effStage === 1) {
+      // ======================================================================
+      // STAGE 1 (BEACH CITY & CRYSTAL TEMPLE): Iconic Steven Universe Sunset
+      // ======================================================================
+      ctx.save();
+      // Large warm peach-gold sunset disc + layered cel halo
+      const sunX = 740 - farOffset * 0.45;
+      const sunY = this.groundY - 142;
+      this.drawCelHalo(ctx, sunX, sunY, 175, '#fb923c', 0.30);
+      ctx.fillStyle = '#fef9c3';
       ctx.beginPath();
-      ctx.moveTo(tx - 245, this.groundY);
-      ctx.lineTo(tx - 155, this.groundY - 215);
-      ctx.lineTo(tx - 55, this.groundY - 240);
-      ctx.lineTo(tx + 125, this.groundY - 230);
-      ctx.lineTo(tx + 240, this.groundY - 125);
-      ctx.lineTo(tx + 310, this.groundY);
-      ctx.closePath();
+      ctx.arc(sunX, sunY, 42, 0, Math.PI * 2);
       ctx.fill();
-      // Grassy green cliff crest
-      ctx.fillStyle = 'rgba(22, 101, 52, 0.55)';
+
+      // Distant soft lavender-rose coastal headland
+      ctx.fillStyle = '#7e3068';
       ctx.beginPath();
-      ctx.moveTo(tx - 155, this.groundY - 215);
-      ctx.quadraticCurveTo(tx - 5, this.groundY - 252, tx + 128, this.groundY - 228);
-      ctx.lineTo(tx + 120, this.groundY - 214);
-      ctx.lineTo(tx - 145, this.groundY - 202);
+      ctx.moveTo(0, this.groundY - 58);
+      ctx.quadraticCurveTo(220 - farOffset * 0.5, this.groundY - 125, 480 - farOffset * 0.5, this.groundY - 62);
+      ctx.lineTo(480 - farOffset * 0.5, this.groundY);
+      ctx.lineTo(0, this.groundY);
       ctx.closePath();
       ctx.fill();
 
-      // Carved Obsidian Temple Goddess (Multi-armed stone relief + serene face + billowing stone curls)
-      ctx.fillStyle = '#4c1d6e';
-      ctx.strokeStyle = 'rgba(244, 114, 182, 0.35)';
-      ctx.lineWidth = 2;
-      // Stone curl halo
+      // Cel-shaded Sunset Ocean Band + Shimmering Sun Path & Gentle Waves
+      const seaY = this.groundY - 66;
+      ctx.fillStyle = '#9d2a6b';
+      ctx.fillRect(0, seaY, this.canvasWidth, 24);
+      ctx.fillStyle = '#6d2875';
+      ctx.fillRect(0, seaY + 24, this.canvasWidth, 22);
+      ctx.fillStyle = '#3b2066';
+      ctx.fillRect(0, seaY + 46, this.canvasWidth, 22);
+      // Warm peach horizon sheen
+      ctx.fillStyle = '#fde68a';
+      ctx.globalAlpha = 0.65;
+      for (let r = 0; r < 5; r++) {
+        const rw = 104 - r * 14 + Math.sin(anim * 2.1 + r) * 8;
+        ctx.fillRect(sunX - rw * 0.5, seaY + 5 + r * 10, rw, 3.5);
+      }
+      // Subtle cel ocean wave crests
+      ctx.fillStyle = '#fbcfe8';
+      ctx.globalAlpha = 0.38;
+      for (let wx = 40; wx < this.canvasWidth; wx += 140) {
+        const ox = ((wx - farOffset * 0.8) % (this.canvasWidth + 140) + (this.canvasWidth + 140)) % (this.canvasWidth + 140) - 60;
+        const wy = seaY + 18 + (wx % 3) * 14 + Math.sin(anim * 1.8 + wx) * 2;
+        ctx.fillRect(ox, wy, 48, 2.5);
+      }
+      ctx.globalAlpha = 1;
+
+      // Iconic Crystal Temple Goddess Statue Cliff Bluff
+      const tx = 1080 - bgOffset;
+      // Warm sunset cliff silhouette + lit rim
+      ctx.fillStyle = '#4a1d5c';
+      ctx.strokeStyle = '#1e0b2e';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(tx - 58, this.groundY - 188, 36, 0, Math.PI * 2);
-      ctx.arc(tx + 58, this.groundY - 188, 36, 0, Math.PI * 2);
-      ctx.arc(tx, this.groundY - 222, 48, 0, Math.PI * 2);
+      ctx.moveTo(tx - 245, this.groundY);
+      ctx.lineTo(tx - 160, this.groundY - 218);
+      ctx.lineTo(tx - 58, this.groundY - 248);
+      ctx.lineTo(tx + 128, this.groundY - 236);
+      ctx.lineTo(tx + 244, this.groundY - 128);
+      ctx.lineTo(tx + 315, this.groundY);
+      ctx.closePath();
       ctx.fill();
-      // Sculpted head & torso
-      ctx.fillStyle = '#581c87';
+      ctx.stroke();
+
+      // Sunlit coral cliff rim highlight (left side facing sunset)
+      ctx.fillStyle = '#7e3078';
+      ctx.beginPath();
+      ctx.moveTo(tx - 242, this.groundY);
+      ctx.lineTo(tx - 158, this.groundY - 216);
+      ctx.lineTo(tx - 126, this.groundY - 212);
+      ctx.lineTo(tx - 196, this.groundY);
+      ctx.closePath();
+      ctx.fill();
+
+      // Lush grassy green hill cap atop the Temple cliff
+      ctx.fillStyle = '#2d7a4d';
+      ctx.strokeStyle = '#14452b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(tx - 162, this.groundY - 216);
+      ctx.quadraticCurveTo(tx - 12, this.groundY - 262, tx + 132, this.groundY - 234);
+      ctx.lineTo(tx + 122, this.groundY - 214);
+      ctx.quadraticCurveTo(tx - 10, this.groundY - 232, tx - 148, this.groundY - 200);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Carved Obsidian Crystal Temple Goddess Statue (billowing curls, serene face, arms)
+      ctx.fillStyle = '#5a2b78';
+      ctx.strokeStyle = '#240c38';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(tx - 60, this.groundY - 188, 36, 0, Math.PI * 2);
+      ctx.arc(tx + 60, this.groundY - 188, 36, 0, Math.PI * 2);
+      ctx.arc(tx, this.groundY - 224, 48, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Sculpted Goddess head & serene face
+      ctx.fillStyle = '#6c348d';
       ctx.beginPath();
       ctx.ellipse(tx, this.groundY - 186, 42, 46, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      // Serene closed eyes & gemstone forehead mark
-      ctx.strokeStyle = 'rgba(251, 207, 232, 0.45)';
+      // Sunset rim highlight on left cheek
+      ctx.fillStyle = '#a8559e';
+      ctx.beginPath();
+      ctx.ellipse(tx - 14, this.groundY - 188, 16, 32, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      // Serene closed eyes & Rose forehead gem
+      ctx.strokeStyle = '#fbcfe8';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(tx - 15, this.groundY - 184, 8, 0.15 * Math.PI, 0.85 * Math.PI);
       ctx.moveTo(tx + 7, this.groundY - 184);
       ctx.arc(tx + 15, this.groundY - 184, 8, 0.15 * Math.PI, 0.85 * Math.PI);
       ctx.stroke();
-      ctx.fillStyle = 'rgba(244, 114, 182, 0.72)';
-      this.drawDiamondInsignia(ctx, tx, this.groundY - 204, 7);
-      // Outstretched stone forearms framing the Beach House
-      ctx.fillStyle = '#4c1d6e';
+      ctx.fillStyle = '#f472b6';
+      this.drawDiamondInsignia(ctx, tx, this.groundY - 205, 8);
+
+      // Outstretched stone forearms framing Steven's Beach House
+      ctx.fillStyle = '#5a2b78';
+      ctx.strokeStyle = '#240c38';
       ctx.beginPath();
-      ctx.moveTo(tx - 140, this.groundY - 110);
-      ctx.lineTo(tx - 65, this.groundY - 140);
-      ctx.lineTo(tx - 60, this.groundY - 96);
-      ctx.lineTo(tx - 125, this.groundY - 82);
-      ctx.closePath();
-      ctx.moveTo(tx + 140, this.groundY - 110);
-      ctx.lineTo(tx + 65, this.groundY - 140);
-      ctx.lineTo(tx + 60, this.groundY - 96);
-      ctx.lineTo(tx + 125, this.groundY - 82);
+      ctx.moveTo(tx - 144, this.groundY - 108);
+      ctx.lineTo(tx - 64, this.groundY - 142);
+      ctx.lineTo(tx - 58, this.groundY - 96);
+      ctx.lineTo(tx - 126, this.groundY - 80);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(tx + 144, this.groundY - 108);
+      ctx.lineTo(tx + 64, this.groundY - 142);
+      ctx.lineTo(tx + 58, this.groundY - 96);
+      ctx.lineTo(tx + 126, this.groundY - 80);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
 
-      // Steven's Beach House perched on the Temple front!
-      ctx.fillStyle = '#78350f';
-      ctx.fillRect(tx - 54, this.groundY - 94, 108, 56);
+      // Steven's Wooden Beach House with Warm Glowing Windows & Deck!
+      ctx.fillStyle = '#854d27';
+      ctx.strokeStyle = '#1e0f07';
+      ctx.lineWidth = 2.2;
+      ctx.fillRect(tx - 56, this.groundY - 94, 112, 56);
+      ctx.strokeRect(tx - 56, this.groundY - 94, 112, 56);
+      // Warm cream stucco/timber interior wall
       ctx.fillStyle = '#fef3c7';
-      ctx.fillRect(tx - 48, this.groundY - 88, 96, 44);
-      // Pitched cedar roof
-      ctx.fillStyle = '#9a3412';
+      ctx.fillRect(tx - 50, this.groundY - 88, 100, 44);
+      // Iconic pitched cedar roof with crisp cel overhang
+      ctx.fillStyle = '#b4532a';
       ctx.beginPath();
-      ctx.moveTo(tx - 62, this.groundY - 88);
+      ctx.moveTo(tx - 66, this.groundY - 88);
+      ctx.lineTo(tx, this.groundY - 130);
+      ctx.lineTo(tx + 66, this.groundY - 88);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Roof highlight slope
+      ctx.fillStyle = '#ea8a54';
+      ctx.beginPath();
+      ctx.moveTo(tx - 60, this.groundY - 90);
       ctx.lineTo(tx, this.groundY - 126);
-      ctx.lineTo(tx + 62, this.groundY - 88);
+      ctx.lineTo(tx - 12, this.groundY - 90);
       ctx.closePath();
       ctx.fill();
-      // Warm glowing Beach House windows & wooden deck railing
-      ctx.fillStyle = '#fde047';
-      ctx.fillRect(tx - 34, this.groundY - 78, 18, 22);
-      ctx.fillRect(tx + 16, this.groundY - 78, 18, 22);
+      // Warm glowing yellow Beach House windows + screen door
+      ctx.fillStyle = '#fef08a';
+      ctx.strokeStyle = '#451a03';
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(tx - 38, this.groundY - 80, 22, 24);
+      ctx.strokeRect(tx - 38, this.groundY - 80, 22, 24);
+      ctx.fillRect(tx + 16, this.groundY - 80, 22, 24);
+      ctx.strokeRect(tx + 16, this.groundY - 80, 22, 24);
+      // Window mullions
+      ctx.beginPath();
+      ctx.moveTo(tx - 27, this.groundY - 80); ctx.lineTo(tx - 27, this.groundY - 56);
+      ctx.moveTo(tx - 38, this.groundY - 68); ctx.lineTo(tx - 16, this.groundY - 68);
+      ctx.moveTo(tx + 27, this.groundY - 80); ctx.lineTo(tx + 27, this.groundY - 56);
+      ctx.moveTo(tx + 16, this.groundY - 68); ctx.lineTo(tx + 38, this.groundY - 68);
+      ctx.stroke();
       ctx.fillStyle = '#fb923c';
-      ctx.fillRect(tx - 8, this.groundY - 76, 16, 30);
+      ctx.fillRect(tx - 9, this.groundY - 78, 18, 32);
+      ctx.strokeRect(tx - 9, this.groundY - 78, 18, 32);
+      // Wooden porch deck & support posts
       ctx.fillStyle = '#78350f';
-      ctx.fillRect(tx - 60, this.groundY - 46, 120, 6);
-      ctx.fillRect(tx - 52, this.groundY - 40, 8, 40);
-      ctx.fillRect(tx + 44, this.groundY - 40, 8, 40);
+      ctx.fillRect(tx - 64, this.groundY - 46, 128, 7);
+      ctx.strokeRect(tx - 64, this.groundY - 46, 128, 7);
+      ctx.fillRect(tx - 54, this.groundY - 39, 8, 39);
+      ctx.fillRect(tx + 46, this.groundY - 39, 8, 39);
 
-      // Beach City Hilltop Lighthouse + Volumetric Rotating Beam
-      const lx = 390 - bgOffset;
-      ctx.fillStyle = '#4c1d6e';
+      // Beach City Headland & Red-White Striped Lighthouse + Rotating Light Cone
+      const lx = 380 - bgOffset;
+      ctx.fillStyle = '#4c2063';
+      ctx.strokeStyle = '#1e0b2e';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(lx - 75, this.groundY);
-      ctx.quadraticCurveTo(lx, this.groundY - 95, lx + 82, this.groundY);
+      ctx.moveTo(lx - 86, this.groundY);
+      ctx.quadraticCurveTo(lx, this.groundY - 104, lx + 92, this.groundY);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+      // Grassy headland cap
+      ctx.fillStyle = '#2d7a4d';
+      ctx.beginPath();
+      ctx.moveTo(lx - 52, this.groundY - 38);
+      ctx.quadraticCurveTo(lx, this.groundY - 84, lx + 56, this.groundY - 38);
+      ctx.quadraticCurveTo(lx, this.groundY - 58, lx - 52, this.groundY - 38);
+      ctx.fill();
+
+      // Lighthouse tower
       ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(lx - 14, this.groundY - 70);
-      ctx.lineTo(lx - 10, this.groundY - 155);
-      ctx.lineTo(lx + 10, this.groundY - 155);
-      ctx.lineTo(lx + 14, this.groundY - 70);
+      ctx.moveTo(lx - 15, this.groundY - 68);
+      ctx.lineTo(lx - 10, this.groundY - 160);
+      ctx.lineTo(lx + 10, this.groundY - 160);
+      ctx.lineTo(lx + 15, this.groundY - 68);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
       ctx.fillStyle = '#e11d48';
-      ctx.fillRect(lx - 12, this.groundY - 135, 24, 14);
-      ctx.fillRect(lx - 13, this.groundY - 102, 26, 14);
+      ctx.fillRect(lx - 12, this.groundY - 138, 24, 15);
+      ctx.fillRect(lx - 13, this.groundY - 104, 26, 15);
       ctx.fillStyle = '#be123c';
       ctx.beginPath();
-      ctx.arc(lx, this.groundY - 160, 12, Math.PI, 0);
+      ctx.arc(lx, this.groundY - 164, 13, Math.PI, 0);
+      ctx.closePath();
       ctx.fill();
+      ctx.stroke();
       ctx.fillStyle = '#fef08a';
-      ctx.fillRect(lx - 8, this.groundY - 162, 16, 8);
-      const beamAngle = Math.sin(anim * 0.95) * 0.34;
+      ctx.fillRect(lx - 8, this.groundY - 165, 16, 9);
+      ctx.strokeRect(lx - 8, this.groundY - 165, 16, 9);
+      // Sweeping cel-alpha light cone (zero gradient allocation!)
+      const beamAngle = Math.sin(anim * 0.9) * 0.30;
       ctx.save();
-      ctx.translate(lx, this.groundY - 158);
+      ctx.translate(lx, this.groundY - 160);
       ctx.rotate(beamAngle);
-      const beamG = ctx.createLinearGradient(0, 0, 320, 0);
-      beamG.addColorStop(0, 'rgba(254, 249, 195, 0.34)');
-      beamG.addColorStop(1, 'rgba(254, 249, 195, 0)');
-      ctx.fillStyle = beamG;
+      ctx.fillStyle = 'rgba(254, 249, 195, 0.20)';
       ctx.beginPath();
       ctx.moveTo(0, -4);
-      ctx.lineTo(320, -56);
-      ctx.lineTo(320, 56);
+      ctx.lineTo(310, -54);
+      ctx.lineTo(310, 54);
       ctx.lineTo(0, 4);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
 
-      // Funland Ferris Wheel (Spokes, A-Frame Legs & Rotating Lit Gondolas!)
+      // Funland Ferris Wheel on the distant boardwalk
       const fx = 1780 - bgOffset;
-      const fy = this.groundY - 128;
-      const fr = 82;
-      ctx.strokeStyle = 'rgba(251, 207, 232, 0.45)';
+      const fy = this.groundY - 132;
+      const fr = 84;
+      ctx.strokeStyle = '#fbcfe8';
       ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.moveTo(fx - 46, this.groundY); ctx.lineTo(fx, fy); ctx.lineTo(fx + 46, this.groundY);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(244, 114, 182, 0.55)';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#f472b6';
+      ctx.lineWidth = 3.2;
       ctx.beginPath();
       ctx.arc(fx, fy, fr, 0, Math.PI * 2);
       ctx.stroke();
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(fx, fy, fr * 0.68, 0, Math.PI * 2);
+      ctx.arc(fx, fy, fr * 0.66, 0, Math.PI * 2);
       ctx.stroke();
       const rot = anim * 0.25;
       for (let g = 0; g < 10; g++) {
         const a = rot + (g * Math.PI * 2) / 10;
         const gx = fx + Math.cos(a) * fr;
         const gy = fy + Math.sin(a) * fr;
-        ctx.strokeStyle = 'rgba(251, 207, 232, 0.32)';
-        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = 'rgba(251, 207, 232, 0.42)';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(fx, fy); ctx.lineTo(gx, gy);
         ctx.stroke();
         ctx.fillStyle = g % 2 === 0 ? '#fde047' : '#f472b6';
+        ctx.strokeStyle = '#4c1d6e';
+        ctx.lineWidth = 1.5;
         ctx.fillRect(gx - 5, gy - 2, 10, 9);
+        ctx.strokeRect(gx - 5, gy - 2, 10, 9);
       }
       ctx.restore();
-    } else if (stageIndex === 2) {
-      // Galaxy Warp & Lunar Sea Spire: Floating Broken Spire Columns, Cascading Sky Waterfalls & Warp Beams
+    } else if (effStage === 2) {
+      // ======================================================================
+      // STAGE 2 (GALAXY WARP & ANCIENT SPIRE): Starlit Cyan Crystal Spires & Warp Streams
+      // ======================================================================
       ctx.save();
-      // Cosmic nebula cloud bands
-      const neb = ctx.createRadialGradient(this.canvasWidth * 0.45, 160, 20, this.canvasWidth * 0.45, 160, 420);
-      neb.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
-      neb.addColorStop(0.55, 'rgba(139, 92, 246, 0.14)');
-      neb.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = neb;
-      ctx.fillRect(0, 0, this.canvasWidth, this.groundY);
+      // Cosmic nebula cloud glow (flat cel halos)
+      this.drawCelHalo(ctx, this.canvasWidth * 0.35, 165, 240, '#38bdf8', 0.16);
+      this.drawCelHalo(ctx, this.canvasWidth * 0.72, 140, 210, '#a78bfa', 0.14);
 
-      // Towering Ancient Lunar Sea Spire Towers & Broken Aqueducts with Waterfalls
-      for (const sx of [320, 860, 1440, 2040]) {
-        const x = sx - bgOffset;
-        const floatY = Math.sin(anim * 1.1 + sx * 0.01) * 7;
-        // Translucent floating crystal obelisk
-        const obG = ctx.createLinearGradient(x - 36, this.groundY - 260, x + 36, this.groundY);
-        obG.addColorStop(0, 'rgba(186, 230, 253, 0.42)');
-        obG.addColorStop(0.5, 'rgba(56, 189, 248, 0.24)');
-        obG.addColorStop(1, 'rgba(30, 27, 75, 0.40)');
-        ctx.fillStyle = obG;
+      // Crescent moon with soft halo
+      const moonX = 240 - farOffset * 0.3;
+      const moonY = 105;
+      this.drawCelHalo(ctx, moonX, moonY, 68, '#bae6fd', 0.22);
+      ctx.fillStyle = '#f0f9ff';
+      ctx.beginPath();
+      ctx.arc(moonX, moonY, 26, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Fractured floating Galaxy Warp arches (far parallax)
+      for (const fx of [180, 660, 1180, 1720]) {
+        const x = fx - farOffset;
+        const fy = Math.sin(anim * 0.8 + fx) * 6;
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.32)';
+        ctx.lineWidth = 8;
         ctx.beginPath();
-        ctx.moveTo(x - 32, this.groundY - 50 + floatY);
-        ctx.lineTo(x - 24, this.groundY - 230 + floatY);
-        ctx.lineTo(x, this.groundY - 275 + floatY);
-        ctx.lineTo(x + 24, this.groundY - 230 + floatY);
-        ctx.lineTo(x + 32, this.groundY - 50 + floatY);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
-        ctx.lineWidth = 2;
+        ctx.arc(x, this.groundY - 120 + fy, 74, Math.PI * 1.12, -0.12 * Math.PI);
         ctx.stroke();
+      }
 
-        // Cascading glowing waterfall pouring off spire ledge into the clouds
-        const wfGrad = ctx.createLinearGradient(x, this.groundY - 190, x, this.groundY);
-        wfGrad.addColorStop(0, 'rgba(186, 230, 253, 0.55)');
-        wfGrad.addColorStop(1, 'rgba(56, 189, 248, 0.05)');
-        ctx.fillStyle = wfGrad;
-        ctx.fillRect(x - 9, this.groundY - 185 + floatY, 18, 185 - floatY);
-        // Animated water shimmer lines
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
-        const dropY = ((anim * 95 + sx) % 160);
-        ctx.fillRect(x - 4, this.groundY - 180 + dropY, 3, 24);
-        ctx.fillRect(x + 2, this.groundY - 180 + ((dropY + 80) % 160), 2, 18);
+      // Towering Faceted Cyan Galaxy Warp Crystal Spires & Shimmering Warp-Stream Pillars
+      const spireXs = [320, 860, 1440, 2040];
+      for (let i = 0; i < spireXs.length; i++) {
+        const sx = spireXs[i];
+        const x = sx - bgOffset;
+        const floatY = Math.sin(anim * 1.05 + sx * 0.01) * 7;
+        const topY = this.groundY - 285 + floatY;
 
-        // Orbiting crystal halo ring
-        ctx.strokeStyle = 'rgba(165, 243, 252, 0.48)';
+        // Rising cyan warp-stream pillar behind spire
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+        ctx.fillRect(x - 16, 0, 32, this.groundY);
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.22)';
+        ctx.fillRect(x - 5, 0, 10, this.groundY);
+
+        // Faceted 2-tone cel crystal obelisk
+        ctx.fillStyle = '#1e3a8a';
+        ctx.strokeStyle = '#0f172a';
         ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.ellipse(x, this.groundY - 220 + floatY, 44, 11, -0.14, 0, Math.PI * 2);
+        ctx.moveTo(x - 34, this.groundY - 46 + floatY);
+        ctx.lineTo(x - 24, topY + 46);
+        ctx.lineTo(x, topY);
+        ctx.lineTo(x + 24, topY + 46);
+        ctx.lineTo(x + 34, this.groundY - 46 + floatY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Lit cyan-ice left crystal facet
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.moveTo(x - 32, this.groundY - 48 + floatY);
+        ctx.lineTo(x - 22, topY + 46);
+        ctx.lineTo(x, topY + 3);
+        ctx.lineTo(x - 2, this.groundY - 48 + floatY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Bright specular ridge
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath();
+        ctx.moveTo(x - 8, topY + 42);
+        ctx.lineTo(x, topY + 5);
+        ctx.lineTo(x + 3, topY + 42);
+        ctx.closePath();
+        ctx.fill();
+
+        // Cascading Sea Spire waterfall ribbon
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.42)';
+        ctx.fillRect(x - 8, this.groundY - 175 + floatY, 16, 175 - floatY);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+        const dropY = ((anim * 95 + sx) % 150);
+        ctx.fillRect(x - 4, this.groundY - 170 + dropY, 3, 22);
+        ctx.fillRect(x + 2, this.groundY - 170 + ((dropY + 75) % 150), 2.5, 18);
+
+        // Orbiting gold-cyan warp ring
+        ctx.strokeStyle = '#67e8f9';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.ellipse(x, topY + 62, 46, 11, -0.14, 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.restore();
-    } else if (stageIndex === 3) {
-      // Prime Kindergarten: Sheer Violet Canyon Walls Dotted with Gem Exit Holes + Weathered Injector Drills
+    } else if (effStage === 3) {
+      // ======================================================================
+      // STAGE 3 (PRIME KINDERGARTEN CANYON): Burnt-Sienna/Violet Cliffs, Exit Holes & Injectors
+      // ======================================================================
       ctx.save();
-      // Tiered Canyon Cliffs with Carved Gem Exit Holes
-      ctx.fillStyle = '#240b47';
+      // Distant striated burnt-sienna mesa silhouette
+      ctx.fillStyle = '#5c2640';
       ctx.beginPath();
-      ctx.moveTo(-200, this.groundY);
-      ctx.lineTo(-200, this.groundY - 255);
-      for (let cx = -120; cx < 2800; cx += 180) {
-        const px = cx - farOffset;
-        const h = 230 + Math.sin(cx * 0.015) * 42;
+      ctx.moveTo(-120, this.groundY);
+      ctx.lineTo(-120, this.groundY - 290);
+      for (let mx = -60; mx < 2700; mx += 220) {
+        const px = mx - farOffset * 0.65;
+        const h = 250 + Math.sin(mx * 0.012) * 48;
         ctx.lineTo(px, this.groundY - h);
       }
       ctx.lineTo(this.canvasWidth + 200, this.groundY);
       ctx.closePath();
       ctx.fill();
 
-      // Iconic Kindergarten Wall Exit Holes (humanoid / quartz birth hollows carved into sheer rock!)
-      for (let hx = 120; hx < 2500; hx += 165) {
+      // Main Sheer Striated Canyon Wall (with crisp cel strata bands)
+      ctx.fillStyle = '#3b1544';
+      ctx.strokeStyle = '#18061f';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-200, this.groundY);
+      ctx.lineTo(-200, this.groundY - 245);
+      for (let cx = -120; cx < 2800; cx += 180) {
+        const px = cx - farOffset;
+        const h = 215 + Math.sin(cx * 0.016) * 38;
+        ctx.lineTo(px, this.groundY - h);
+      }
+      ctx.lineTo(this.canvasWidth + 200, this.groundY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Horizontal sedimentary canyon rock strata bands
+      ctx.fillStyle = 'rgba(180, 83, 66, 0.28)';
+      ctx.fillRect(0, this.groundY - 190, this.canvasWidth, 16);
+      ctx.fillRect(0, this.groundY - 130, this.canvasWidth, 22);
+      ctx.fillRect(0, this.groundY - 68, this.canvasWidth, 14);
+
+      // Iconic Human-Shaped Kindergarten Gem Exit Holes carved into the cliff!
+      for (let hx = 110; hx < 2520; hx += 155) {
         const x = hx - farOffset;
-        const hy = this.groundY - 70 - ((hx * 37) % 130);
-        ctx.fillStyle = '#090314';
+        if (x < -40 || x > this.canvasWidth + 40) continue;
+        const hy = this.groundY - 66 - ((hx * 37) % 122);
+        // Dark hollow interior
+        ctx.fillStyle = '#11041a';
         ctx.beginPath();
-        ctx.arc(x, hy - 20, 9, 0, Math.PI * 2);
-        ctx.fillRect(x - 11, hy - 12, 22, 24);
-        ctx.fillRect(x - 16, hy - 11, 32, 7);
-        ctx.fillRect(x - 9, hy + 11, 7, 14);
-        ctx.fillRect(x + 2, hy + 11, 7, 14);
+        ctx.arc(x, hy - 19, 8.5, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(168, 85, 247, 0.25)';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
+        ctx.fillRect(x - 10, hy - 11, 20, 22);
+        ctx.fillRect(x - 17, hy - 10, 34, 6);
+        ctx.fillRect(x - 9, hy + 11, 6.5, 14);
+        ctx.fillRect(x + 2.5, hy + 11, 6.5, 14);
+        // Rim highlight edge on rock lip
+        ctx.strokeStyle = '#c084fc';
+        ctx.globalAlpha = 0.35;
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(x - 10, hy - 11, 20, 22);
+        ctx.globalAlpha = 1;
       }
 
-      // Detailed Towering Homeworld Injector Drills
-      for (const drillX of [310, 790, 1290, 1780, 2240]) {
+      // Iconic Towering Kindergarten Injector Silhouettes (cel-shaded)
+      const drillXs = [310, 790, 1290, 1780, 2240];
+      for (let i = 0; i < drillXs.length; i++) {
+        const drillX = drillXs[i];
         const dx = drillX - bgOffset;
-        // Jointed tripod legs
-        ctx.strokeStyle = '#4c1d95';
-        ctx.lineWidth = 6;
+        if (dx < -90 || dx > this.canvasWidth + 90) continue;
+
+        // Jointed metallic tripod legs with dark ink outline
+        ctx.strokeStyle = '#140821';
+        ctx.lineWidth = 9;
         ctx.beginPath();
-        ctx.moveTo(dx - 16, this.groundY - 125); ctx.lineTo(dx - 54, this.groundY - 62); ctx.lineTo(dx - 44, this.groundY);
-        ctx.moveTo(dx + 16, this.groundY - 125); ctx.lineTo(dx + 54, this.groundY - 62); ctx.lineTo(dx + 44, this.groundY);
+        ctx.moveTo(dx - 16, this.groundY - 125); ctx.lineTo(dx - 56, this.groundY - 62); ctx.lineTo(dx - 44, this.groundY);
+        ctx.moveTo(dx + 16, this.groundY - 125); ctx.lineTo(dx + 56, this.groundY - 62); ctx.lineTo(dx + 44, this.groundY);
         ctx.stroke();
-        // Central iron drill shaft & spiral auger
-        ctx.fillStyle = '#3b0764';
-        ctx.fillRect(dx - 10, this.groundY - 130, 20, 130);
+        ctx.strokeStyle = '#6d28d9';
+        ctx.lineWidth = 4.5;
+        ctx.stroke();
+
+        // Central drill shaft & pointed auger cone
+        ctx.fillStyle = '#2e1065';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.fillRect(dx - 10, this.groundY - 135, 20, 135);
+        ctx.strokeRect(dx - 10, this.groundY - 135, 20, 135);
         ctx.fillStyle = '#581c87';
         ctx.beginPath();
         ctx.moveTo(dx - 24, this.groundY - 140);
         ctx.lineTo(dx + 24, this.groundY - 140);
-        ctx.lineTo(dx, this.groundY - 8);
-        ctx.closePath();
-        ctx.fill();
-        // Faceted glowing crystal bio-poison reservoir on top
-        const glowA = 0.45 + 0.22 * Math.sin(anim * 2.2 + drillX);
-        ctx.fillStyle = `rgba(216, 180, 254, ${glowA})`;
-        ctx.strokeStyle = '#a855f7';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(dx, this.groundY - 275);
-        ctx.lineTo(dx + 26, this.groundY - 232);
-        ctx.lineTo(dx + 22, this.groundY - 150);
-        ctx.lineTo(dx - 22, this.groundY - 150);
-        ctx.lineTo(dx - 26, this.groundY - 232);
+        ctx.lineTo(dx, this.groundY - 10);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        // Inner specular facet highlight
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+
+        // Faceted glowing crystal bio-reservoir atop injector
+        const glowA = 0.62 + 0.18 * Math.sin(anim * 2.1 + drillX);
+        ctx.fillStyle = `rgba(232, 121, 249, ${glowA})`;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(dx, this.groundY - 270);
-        ctx.lineTo(dx + 10, this.groundY - 232);
-        ctx.lineTo(dx + 8, this.groundY - 154);
-        ctx.lineTo(dx - 4, this.groundY - 154);
+        ctx.moveTo(dx, this.groundY - 278);
+        ctx.lineTo(dx + 26, this.groundY - 234);
+        ctx.lineTo(dx + 22, this.groundY - 148);
+        ctx.lineTo(dx - 22, this.groundY - 148);
+        ctx.lineTo(dx - 26, this.groundY - 234);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Crisp specular cel facet
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+        ctx.beginPath();
+        ctx.moveTo(dx, this.groundY - 272);
+        ctx.lineTo(dx - 16, this.groundY - 232);
+        ctx.lineTo(dx - 13, this.groundY - 152);
+        ctx.lineTo(dx - 2, this.groundY - 152);
         ctx.closePath();
         ctx.fill();
       }
       ctx.restore();
-    } else if (stageIndex === 4) {
-      // Earth's Mantle Core: Subterranean Stalactites, Cascading Magma Rivers & The Colossal Pulsing Cluster Bubble!
+    } else if (effStage === 4) {
+      // ======================================================================
+      // STAGE 4 (EARTH'S MANTLE CORE): Subterranean Cavern, Lava Falls & Cluster Bubble
+      // ======================================================================
       ctx.save();
-      // Colossal Cluster Bubble Pulsing in the Abyss
+      // Colossal Pulsing Cluster Bubble in the Chasm (flat cel concentric halo)
       const clX = 960 - farOffset;
-      const clY = this.groundY - 165;
-      const clPulse = 1 + Math.sin(anim * 1.8) * 0.035;
-      const clG = ctx.createRadialGradient(clX, clY, 24, clX, clY, 185 * clPulse);
-      clG.addColorStop(0, 'rgba(254, 240, 138, 0.50)');
-      clG.addColorStop(0.45, 'rgba(244, 114, 182, 0.32)');
-      clG.addColorStop(0.82, 'rgba(234, 88, 12, 0.22)');
-      clG.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = clG;
-      ctx.beginPath();
-      ctx.arc(clX, clY, 185 * clPulse, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(254, 215, 170, 0.45)';
+      const clY = this.groundY - 168;
+      const clPulse = 1 + Math.sin(anim * 1.8) * 0.03;
+      this.drawCelHalo(ctx, clX, clY, 188 * clPulse, '#f472b6', 0.28);
+      this.drawCelHalo(ctx, clX, clY, 134 * clPulse, '#fde047', 0.24);
+      ctx.strokeStyle = '#fed7aa';
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.arc(clX, clY, 128 * clPulse, 0, Math.PI * 2);
       ctx.stroke();
+
       // Swirling multicolored gem-shard constellations sealed inside the Cluster bubble
       const shardCols = ['#fb7185', '#38bdf8', '#fde047', '#c084fc', '#4ade80'];
       for (let s = 0; s < 14; s++) {
         const ang = anim * 0.35 + (s * Math.PI * 2) / 14;
         const rad = 32 + (s % 4) * 22;
         ctx.fillStyle = shardCols[s % shardCols.length];
-        ctx.globalAlpha = 0.52;
+        ctx.globalAlpha = 0.65;
         this.drawDiamondInsignia(ctx, clX + Math.cos(ang) * rad, clY + Math.sin(ang) * rad, 5 + (s % 3) * 2);
       }
       ctx.globalAlpha = 1;
 
-      // Volcanic Cavern Stalactites hanging from ceiling + Magma Falls
-      ctx.fillStyle = '#290707';
+      // Subterranean basalt cavern ceiling stalactites with cel ink edge
+      ctx.fillStyle = '#24080c';
+      ctx.strokeStyle = '#0c0305';
+      ctx.lineWidth = 2;
       for (let sx = 60; sx < 2600; sx += 155) {
         const x = sx - bgOffset;
-        const len = 75 + ((sx * 17) % 85);
+        if (x < -50 || x > this.canvasWidth + 50) continue;
+        const len = 76 + ((sx * 17) % 84);
         ctx.beginPath();
         ctx.moveTo(x - 36, 0); ctx.lineTo(x + 36, 0); ctx.lineTo(x, len);
         ctx.closePath();
         ctx.fill();
+        ctx.stroke();
       }
-      // Rising Geothermal Magma Spires & Pouring Lava Columns
+
+      // Geothermal Magma Spires & Pouring Lava Columns
       for (const gx of [430, 1120, 1780, 2320]) {
         const x = gx - bgOffset;
-        ctx.fillStyle = '#450a0a';
+        if (x < -70 || x > this.canvasWidth + 70) continue;
+        ctx.fillStyle = '#3b0b0e';
+        ctx.strokeStyle = '#0f0406';
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
         ctx.moveTo(x - 58, this.groundY);
-        ctx.lineTo(x - 20, this.groundY - 210);
-        ctx.lineTo(x + 20, this.groundY - 210);
+        ctx.lineTo(x - 22, this.groundY - 214);
+        ctx.lineTo(x + 22, this.groundY - 214);
         ctx.lineTo(x + 58, this.groundY);
         ctx.closePath();
         ctx.fill();
+        ctx.stroke();
         // Glowing lava fissure streak
-        ctx.fillStyle = 'rgba(251, 146, 60, 0.55)';
-        ctx.fillRect(x - 5, this.groundY - 200, 10, 200);
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(x - 6, this.groundY - 204, 12, 204);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(x - 2, this.groundY - 204, 4, 204);
       }
       ctx.restore();
-    } else if (stageIndex === 5) {
-      // Bismuth's Forge: Vaulted Smelter Arches, Pouring Lava Waterfalls, Hanging Iron Chains & Weapon Silhouettes
+    } else if (effStage === 5) {
+      // ======================================================================
+      // STAGE 5 (BISMUTH'S VOLCANIC FORGE): Obsidian Cavern, Lava Rivers, Chains & Anvils
+      // ======================================================================
       ctx.save();
-      // Vaulted Obsidian Forge Arches & Roaring Furnaces
+      // Distant volcanic cavern pillars
+      ctx.fillStyle = '#2b0c09';
+      for (let px = 120; px < 2600; px += 280) {
+        const x = px - farOffset;
+        ctx.fillRect(x - 30, 0, 60, this.groundY);
+      }
+
+      // Vaulted Obsidian Forge Smelter Arches, Molten Gold Lava Falls & Swaying Chains
       for (const fx of [420, 1080, 1740, 2320]) {
         const x = fx - bgOffset;
-        // Heavy vaulted masonry arch
-        ctx.fillStyle = '#3b1006';
-        ctx.fillRect(x - 75, this.groundY - 240, 150, 240);
-        // Blazing circular smelter hearth inside
-        const fPulse = 0.65 + 0.25 * Math.sin(anim * 3.8 + fx);
-        const fGrad = ctx.createRadialGradient(x, this.groundY - 115, 8, x, this.groundY - 115, 58);
-        fGrad.addColorStop(0, `rgba(254, 249, 195, ${fPulse})`);
-        fGrad.addColorStop(0.5, `rgba(249, 115, 22, ${fPulse * 0.85})`);
-        fGrad.addColorStop(1, 'rgba(124, 45, 18, 0)');
-        ctx.fillStyle = fGrad;
+        if (x < -120 || x > this.canvasWidth + 120) continue;
+        // Heavy vaulted obsidian masonry arch
+        ctx.fillStyle = '#38120c';
+        ctx.strokeStyle = '#0f0504';
+        ctx.lineWidth = 2.4;
+        ctx.fillRect(x - 76, this.groundY - 246, 152, 246);
+        ctx.strokeRect(x - 76, this.groundY - 246, 152, 246);
+        // Stone anvil capital cap
+        ctx.fillStyle = '#572016';
+        ctx.fillRect(x - 86, this.groundY - 258, 172, 16);
+        ctx.strokeRect(x - 86, this.groundY - 258, 172, 16);
+
+        // Blazing circular smelter hearth (zero-alloc flat cel halo)
+        const fPulse = 0.72 + 0.22 * Math.sin(anim * 3.6 + fx);
+        this.drawCelHalo(ctx, x, this.groundY - 118, 62, '#f97316', fPulse * 0.65);
+        ctx.fillStyle = '#fef08a';
         ctx.beginPath();
-        ctx.arc(x, this.groundY - 115, 58, 0, Math.PI * 2);
+        ctx.arc(x, this.groundY - 118, 22, 0, Math.PI * 2);
         ctx.fill();
-        // Vertical pouring molten lava waterfall stream
-        ctx.fillStyle = 'rgba(251, 146, 60, 0.65)';
-        ctx.fillRect(x - 10, 0, 20, this.groundY);
-        ctx.fillStyle = 'rgba(254, 240, 138, 0.75)';
+
+        // Vertical pouring molten-gold lava river cascade
+        ctx.fillStyle = '#ea580c';
+        ctx.fillRect(x - 11, 0, 22, this.groundY);
+        ctx.fillStyle = '#fde047';
         ctx.fillRect(x - 4, 0, 8, this.groundY);
-        // Heavy swaying iron chains beside furnace
+
+        // Heavy swaying iron forge chains beside smelter
         const sway = Math.sin(anim * 1.4 + fx) * 6;
         ctx.strokeStyle = '#1c1917';
         ctx.lineWidth = 4;
-        for (const side of [-52, 52]) {
+        for (const side of [-54, 54]) {
           ctx.beginPath();
           ctx.moveTo(x + side, 0);
-          ctx.quadraticCurveTo(x + side + sway, 135, x + side + sway * 1.3, 240);
+          ctx.quadraticCurveTo(x + side + sway, 135, x + side + sway * 1.3, 245);
           ctx.stroke();
-          // Chain links
-          for (let cy = 18; cy < 235; cy += 22) {
+          for (let cy = 18; cy < 238; cy += 24) {
             ctx.beginPath();
-            ctx.ellipse(x + side + sway * (cy / 240), cy, 4, 7, 0, 0, Math.PI * 2);
+            ctx.ellipse(x + side + sway * (cy / 245), cy, 4.5, 7.5, 0, 0, Math.PI * 2);
             ctx.stroke();
           }
         }
       }
       ctx.restore();
-    } else if (stageIndex === 6) {
-      // Frozen North: Multi-Ribbon Undulating Aurora Borealis & Crystalline Ice Cathedral Spires
+    } else if (effStage === 6) {
+      // ======================================================================
+      // STAGE 6 (THE FROZEN NORTH): Turquoise Aurora, Faceted Glacial Spires & Snowdrifts
+      // ======================================================================
       ctx.save();
-      // Multi-ribbon luminous Aurora curtains
+      // Multi-ribbon luminous Aurora Borealis curtains
       const ribbons = [
-        { y: 78, col: 'rgba(16, 185, 129, 0.30)', phase: 0 },
-        { y: 112, col: 'rgba(56, 189, 248, 0.25)', phase: 1.8 },
-        { y: 54, col: 'rgba(167, 139, 250, 0.20)', phase: 3.4 }
+        { y: 76, col: 'rgba(45, 212, 191, 0.30)', phase: 0 },
+        { y: 112, col: 'rgba(56, 189, 248, 0.24)', phase: 1.8 },
+        { y: 52, col: 'rgba(192, 132, 252, 0.18)', phase: 3.4 }
       ];
-      for (const r of ribbons) {
-        const w1 = Math.sin(anim * 1.1 + r.phase) * 26;
-        const w2 = Math.cos(anim * 0.9 + r.phase) * 24;
+      for (let i = 0; i < ribbons.length; i++) {
+        const r = ribbons[i];
+        const w1 = Math.sin(anim * 1.1 + r.phase) * 24;
+        const w2 = Math.cos(anim * 0.9 + r.phase) * 22;
         ctx.fillStyle = r.col;
         ctx.beginPath();
         ctx.moveTo(0, r.y);
-        ctx.bezierCurveTo(this.canvasWidth * 0.33, r.y - 38 + w1, this.canvasWidth * 0.66, r.y + 42 + w2, this.canvasWidth, r.y - 12);
-        ctx.lineTo(this.canvasWidth, r.y + 72);
-        ctx.bezierCurveTo(this.canvasWidth * 0.66, r.y + 98 + w2, this.canvasWidth * 0.33, r.y + 22 + w1, 0, r.y + 68);
+        ctx.bezierCurveTo(this.canvasWidth * 0.33, r.y - 36 + w1, this.canvasWidth * 0.66, r.y + 40 + w2, this.canvasWidth, r.y - 12);
+        ctx.lineTo(this.canvasWidth, r.y + 68);
+        ctx.bezierCurveTo(this.canvasWidth * 0.66, r.y + 92 + w2, this.canvasWidth * 0.33, r.y + 20 + w1, 0, r.y + 64);
         ctx.closePath();
         ctx.fill();
       }
-      // Far sunlit glacial mountain range
-      ctx.fillStyle = 'rgba(12, 74, 110, 0.50)';
-      for (const px of [240, 680, 1180, 1720, 2280]) {
-        const x = px - farOffset;
-        ctx.beginPath();
-        ctx.moveTo(x - 135, this.groundY);
-        ctx.lineTo(x, this.groundY - 265);
-        ctx.lineTo(x + 135, this.groundY);
-        ctx.closePath();
-        ctx.fill();
-        // Lit ice facet on right slope
-        ctx.fillStyle = 'rgba(186, 230, 253, 0.24)';
-        ctx.beginPath();
-        ctx.moveTo(x, this.groundY - 265);
-        ctx.lineTo(x + 135, this.groundY);
-        ctx.lineTo(x + 18, this.groundY);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = 'rgba(12, 74, 110, 0.50)';
-      }
-      // Closer translucent crystalline Ice Cathedral Spires
-      for (const sx of [380, 960, 1580, 2140]) {
-        const x = sx - bgOffset;
-        ctx.fillStyle = 'rgba(125, 211, 252, 0.24)';
-        ctx.strokeStyle = 'rgba(224, 242, 254, 0.50)';
+
+      // Far 2-tone cel-shaded glacial mountain range
+      const peaks = [220, 660, 1160, 1700, 2240];
+      for (let i = 0; i < peaks.length; i++) {
+        const x = peaks[i] - farOffset;
+        ctx.fillStyle = '#0e4f73';
+        ctx.strokeStyle = '#082f49';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(x - 34, this.groundY);
-        ctx.lineTo(x - 16, this.groundY - 175);
-        ctx.lineTo(x, this.groundY - 215);
-        ctx.lineTo(x + 18, this.groundY - 165);
-        ctx.lineTo(x + 34, this.groundY);
+        ctx.moveTo(x - 140, this.groundY);
+        ctx.lineTo(x, this.groundY - 268);
+        ctx.lineTo(x + 140, this.groundY);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+        // Bright sunlit snow-ice facet on right slope
+        ctx.fillStyle = '#bae6fd';
+        ctx.beginPath();
+        ctx.moveTo(x, this.groundY - 266);
+        ctx.lineTo(x + 138, this.groundY);
+        ctx.lineTo(x + 16, this.groundY);
+        ctx.closePath();
+        ctx.fill();
       }
+
+      // Closer Faceted Frosted Crystal Cathedral Spires
+      const iceXs = [380, 960, 1580, 2140];
+      for (let i = 0; i < iceXs.length; i++) {
+        const x = iceXs[i] - bgOffset;
+        if (x < -70 || x > this.canvasWidth + 70) continue;
+        ctx.fillStyle = '#38bdf8';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(x - 36, this.groundY);
+        ctx.lineTo(x - 18, this.groundY - 180);
+        ctx.lineTo(x, this.groundY - 224);
+        ctx.lineTo(x + 18, this.groundY - 170);
+        ctx.lineTo(x + 36, this.groundY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Crisp white-ice left cel highlight
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath();
+        ctx.moveTo(x - 34, this.groundY);
+        ctx.lineTo(x - 16, this.groundY - 178);
+        ctx.lineTo(x, this.groundY - 220);
+        ctx.lineTo(x - 2, this.groundY);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Rolling cel-shaded snowdrifts along base horizon
+      ctx.fillStyle = '#e0f2fe';
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-20, this.groundY);
+      for (let sx = -20; sx <= this.canvasWidth + 120; sx += 160) {
+        const bx = sx - (bgOffset % 160);
+        ctx.quadraticCurveTo(bx + 80, this.groundY - 38, bx + 160, this.groundY - 8);
+      }
+      ctx.lineTo(this.canvasWidth + 40, this.groundY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
       ctx.restore();
-    } else if (stageIndex === 7) {
-      // Pink Diamond's Zoo: Ringed Rose-Gold Gas Giant Planet, Luminous Bio-Domes with Pink Trees & Orbital Arches
+    } else if (effStage === 7) {
+      // ======================================================================
+      // STAGE 7 (PINK DIAMOND'S ZOO): Ringed Rose Gas Giant, Bio-Domes & Blossom Trees
+      // ======================================================================
       ctx.save();
-      // Giant Ringed Rose-Cosmos Planet
+      // Giant Ringed Rose-Gold Gas Giant Planet (2-tone cel shading)
       const plX = 720 - farOffset * 0.45;
       const plY = 148;
-      const plG = ctx.createRadialGradient(plX - 24, plY - 22, 12, plX, plY, 92);
-      plG.addColorStop(0, '#fbcfe8');
-      plG.addColorStop(0.55, '#db2777');
-      plG.addColorStop(1, '#4c0519');
-      ctx.fillStyle = plG;
+      this.drawCelHalo(ctx, plX, plY, 118, '#f472b6', 0.20);
+      ctx.fillStyle = '#db2777';
+      ctx.strokeStyle = '#4c0519';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(plX, plY, 82, 0, Math.PI * 2);
+      ctx.arc(plX, plY, 80, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(253, 242, 248, 0.52)';
-      ctx.lineWidth = 8;
+      ctx.stroke();
+      // Lit pastel crescent highlight on planet
+      ctx.fillStyle = '#fbcfe8';
       ctx.beginPath();
-      ctx.ellipse(plX, plY + 4, 148, 24, -0.22, 0, Math.PI * 2);
+      ctx.arc(plX - 18, plY - 16, 52, 0, Math.PI * 2);
+      ctx.fill();
+      // Planetary ring
+      ctx.strokeStyle = '#fdf2f8';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.ellipse(plX, plY + 4, 146, 22, -0.22, 0, Math.PI * 2);
       ctx.stroke();
 
       // Gleaming Rose-Quartz Habitat Bio-Domes enclosing Pink Blossom Trees
       for (const zx of [460, 1180, 1920]) {
         const x = zx - bgOffset;
-        const domeG = ctx.createRadialGradient(x - 20, this.groundY - 120, 10, x, this.groundY - 60, 120);
-        domeG.addColorStop(0, 'rgba(253, 242, 248, 0.36)');
-        domeG.addColorStop(0.6, 'rgba(244, 114, 182, 0.22)');
-        domeG.addColorStop(1, 'rgba(131, 24, 67, 0.35)');
-        ctx.fillStyle = domeG;
-        ctx.strokeStyle = 'rgba(251, 207, 232, 0.60)';
-        ctx.lineWidth = 2.8;
+        if (x < -140 || x > this.canvasWidth + 140) continue;
+        // Translucent rose-glass dome shell
+        ctx.fillStyle = 'rgba(244, 114, 182, 0.22)';
+        ctx.strokeStyle = '#fbcfe8';
+        ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(x, this.groundY, 115, Math.PI, 0);
+        ctx.arc(x, this.groundY, 116, Math.PI, 0);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        // Tiny pink sanctuary cherry-blossom trees inside the dome
-        ctx.fillStyle = '#831843';
-        ctx.fillRect(x - 36, this.groundY - 52, 7, 52);
-        ctx.fillRect(x + 22, this.groundY - 64, 8, 64);
-        ctx.fillStyle = 'rgba(249, 168, 212, 0.72)';
+        // Glossy cel arc reflection inside dome
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.arc(x - 32, this.groundY - 62, 24, 0, Math.PI * 2);
-        ctx.arc(x + 26, this.groundY - 76, 30, 0, Math.PI * 2);
+        ctx.arc(x, this.groundY, 102, Math.PI * 1.15, Math.PI * 1.45);
+        ctx.stroke();
+        // Sculpted pink cherry-blossom sanctuary trees inside dome
+        ctx.fillStyle = '#831843';
+        ctx.fillRect(x - 36, this.groundY - 54, 8, 54);
+        ctx.fillRect(x + 22, this.groundY - 68, 9, 68);
+        ctx.fillStyle = '#f9a8d4';
+        ctx.strokeStyle = '#831843';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x - 32, this.groundY - 64, 24, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x + 26, this.groundY - 78, 30, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
       }
       ctx.restore();
-    } else if (stageIndex === 8) {
-      // Homeworld Abduction Shore: Looming Colossal Emerald Hand Warship Descending Through Storm Clouds
+    } else if (effStage === 8) {
+      // ======================================================================
+      // STAGE 8 (HOMEWORLD ABDUCTION SHORE & HAND SHIP): Emerald Hand Warship & Hex Tech
+      // ======================================================================
       ctx.save();
-      const shipX = 820 - bgOffset * 0.75;
-      const shipY = 148 + Math.sin(anim * 1.1) * 6;
-      // Pulsing emerald tractor-beam cone sweeping down onto the shore
-      const beamAlpha = 0.16 + 0.08 * Math.sin(anim * 2.8);
-      const trG = ctx.createLinearGradient(shipX, shipY + 40, shipX, this.groundY);
-      trG.addColorStop(0, `rgba(52, 211, 153, ${beamAlpha * 1.6})`);
-      trG.addColorStop(1, 'rgba(16, 185, 129, 0.02)');
-      ctx.fillStyle = trG;
+      // Subtle hexagonal Homeworld architectural grid panels in far background
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.14)';
+      ctx.lineWidth = 1.5;
+      for (let gx = -60; gx < this.canvasWidth + 120; gx += 120) {
+        const hx = gx - (farOffset % 120);
+        ctx.beginPath();
+        ctx.moveTo(hx, this.groundY - 220);
+        ctx.lineTo(hx + 60, this.groundY - 160);
+        ctx.lineTo(hx + 60, this.groundY - 60);
+        ctx.lineTo(hx, this.groundY);
+        ctx.stroke();
+      }
+
+      // Colossal Emerald Homeworld Hand Warship descending through storm clouds
+      const shipX = 820 - bgOffset * 0.72;
+      const shipY = 152 + Math.sin(anim * 1.1) * 6;
+
+      // Pulsing emerald tractor-beam cone (flat alpha, zero gradient alloc)
+      const beamAlpha = 0.14 + 0.06 * Math.sin(anim * 2.8);
+      ctx.fillStyle = `rgba(52, 211, 153, ${beamAlpha})`;
       ctx.beginPath();
-      ctx.moveTo(shipX - 55, shipY + 35);
-      ctx.lineTo(shipX + 55, shipY + 35);
-      ctx.lineTo(shipX + 210, this.groundY);
-      ctx.lineTo(shipX - 210, this.groundY);
+      ctx.moveTo(shipX - 52, shipY + 36);
+      ctx.lineTo(shipX + 52, shipY + 36);
+      ctx.lineTo(shipX + 205, this.groundY);
+      ctx.lineTo(shipX - 205, this.groundY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = `rgba(167, 243, 208, ${beamAlpha * 0.8})`;
+      ctx.beginPath();
+      ctx.moveTo(shipX - 18, shipY + 36);
+      ctx.lineTo(shipX + 18, shipY + 36);
+      ctx.lineTo(shipX + 75, this.groundY);
+      ctx.lineTo(shipX - 75, this.groundY);
       ctx.closePath();
       ctx.fill();
 
-      // Sculpted Emerald Hand Warship (Palm + 5 Articulated Fingers with Neon Conduit Seams)
-      const hullG = ctx.createLinearGradient(shipX - 180, shipY - 110, shipX + 180, shipY + 80);
-      hullG.addColorStop(0, '#10b981');
-      hullG.addColorStop(0.5, '#047857');
-      hullG.addColorStop(1, '#064e3b');
-      ctx.fillStyle = hullG;
-      ctx.strokeStyle = '#6ee7b7';
-      ctx.lineWidth = 2.5;
-      // Palm & forearm hull
-      ctx.beginPath();
-      ctx.roundRect ? ctx.roundRect(shipX - 135, shipY - 34, 245, 92, 26) : ctx.rect(shipX - 135, shipY - 34, 245, 92);
-      ctx.fill();
-      ctx.stroke();
-      // Five colossal emerald warship fingers jutting forward/upward
+      // Articulated 5 Warship Fingers (2-tone emerald cel-shaded with crisp ink border)
       const fingers = [
         { x: -115, y: -118, w: 32, h: 98 },
         { x: -62, y: -142, w: 34, h: 122 },
@@ -760,64 +1225,122 @@ class EnvironmentRenderer {
         { x: 50, y: -134, w: 32, h: 112 },
         { x: 90, y: -24, w: 58, h: 32 }
       ];
-      for (const fg of fingers) {
-        ctx.fillStyle = hullG;
-        ctx.beginPath();
-        ctx.roundRect ? ctx.roundRect(shipX + fg.x, shipY + fg.y, fg.w, fg.h, 12) : ctx.rect(shipX + fg.x, shipY + fg.y, fg.w, fg.h);
-        ctx.fill();
-        ctx.stroke();
-        // Glowing cyan bridge/conduit line
-        ctx.fillStyle = '#a7f3d0';
-        ctx.fillRect(shipX + fg.x + fg.w * 0.42, shipY + fg.y + 12, 4, Math.max(12, fg.h - 24));
-      }
-      // Central emerald bridge diamond core
-      ctx.fillStyle = '#ecfdf5';
-      this.drawDiamondInsignia(ctx, shipX - 12, shipY + 12, 16);
-      ctx.restore();
-    } else if (stageIndex === 9) {
-      // Homeworld Trial & Courtroom: Monumental Jade Columns, Glowing Yellow & Blue Diamond Stained Crests & Floating Palanquins
-      ctx.save();
-      for (const cx of [460, 1080, 1720, 2320]) {
-        const x = cx - bgOffset;
-        // Towering obsidian-jade fluted pillar
-        ctx.fillStyle = '#064e3b';
-        ctx.fillRect(x - 42, 0, 84, this.groundY);
-        ctx.fillStyle = 'rgba(110, 231, 183, 0.16)';
-        ctx.fillRect(x - 24, 0, 10, this.groundY);
-        ctx.fillRect(x + 14, 0, 10, this.groundY);
-        // Tall stained-glass Diamond Authority crest window between columns
-        const wx = x + 310;
-        ctx.fillStyle = 'rgba(2, 44, 34, 0.72)';
-        ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+      for (let i = 0; i < fingers.length; i++) {
+        const fg = fingers[i];
+        ctx.fillStyle = '#059669';
+        ctx.strokeStyle = '#0f172a';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.moveTo(wx, 42);
-        ctx.lineTo(wx + 72, 185);
-        ctx.lineTo(wx, 330);
-        ctx.lineTo(wx - 72, 185);
-        ctx.closePath();
+        if (ctx.roundRect) ctx.roundRect(shipX + fg.x, shipY + fg.y, fg.w, fg.h, 12);
+        else ctx.rect(shipX + fg.x, shipY + fg.y, fg.w, fg.h);
         ctx.fill();
         ctx.stroke();
-        // Yellow & Blue Diamond luminous inner panes
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.42)';
-        this.drawDiamondInsignia(ctx, wx - 26, 185, 22);
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.42)';
-        this.drawDiamondInsignia(ctx, wx + 26, 185, 22);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-        this.drawDiamondInsignia(ctx, wx, 134, 20);
+        // Lit emerald bevel
+        ctx.fillStyle = '#34d399';
+        ctx.fillRect(shipX + fg.x + 4, shipY + fg.y + 8, Math.max(6, fg.w * 0.32), Math.max(10, fg.h - 18));
+        // Glowing yellow-green Homeworld power conduit
+        ctx.fillStyle = '#d9f99d';
+        ctx.fillRect(shipX + fg.x + fg.w * 0.52, shipY + fg.y + 12, 4, Math.max(12, fg.h - 24));
+      }
+
+      // Main Palm Hull
+      ctx.fillStyle = '#047857';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(shipX - 135, shipY - 34, 245, 92, 24);
+      else ctx.rect(shipX - 135, shipY - 34, 245, 92);
+      ctx.fill();
+      ctx.stroke();
+      // Top highlight band on hull
+      ctx.fillStyle = '#10b981';
+      ctx.fillRect(shipX - 120, shipY - 28, 215, 18);
+      // Central emerald bridge diamond core
+      ctx.fillStyle = '#fef08a';
+      this.drawDiamondInsignia(ctx, shipX - 12, shipY + 14, 18);
+      ctx.fillStyle = '#ffffff';
+      this.drawDiamondInsignia(ctx, shipX - 12, shipY + 14, 10);
+      ctx.restore();
+    } else if (effStage === 9) {
+      // ======================================================================
+      // STAGE 9 (HOMEWORLD TRIAL CHAMBER): Towering Blue & Yellow Fluted Pillars & Spotlights
+      // ======================================================================
+      ctx.save();
+      // Dramatic diagonal judicial spotlight shafts
+      for (let s = 0; s < 3; s++) {
+        const sx = 240 + s * 420 - farOffset * 0.4;
+        ctx.fillStyle = s % 2 === 0 ? 'rgba(250, 204, 21, 0.08)' : 'rgba(56, 189, 248, 0.09)';
+        ctx.beginPath();
+        ctx.moveTo(sx - 38, 0);
+        ctx.lineTo(sx + 38, 0);
+        ctx.lineTo(sx + 195, this.groundY);
+        ctx.lineTo(sx + 35, this.groundY);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Towering Blue & Yellow Fluted Judicial Columns + Diamond Authority Stained Windows
+      for (const cx of [460, 1080, 1720, 2320]) {
+        const x = cx - bgOffset;
+        if (x > -120 && x < this.canvasWidth + 120) {
+          // Fluted jade-indigo pillar with crisp ink edges
+          ctx.fillStyle = '#0f3d4c';
+          ctx.strokeStyle = '#061924';
+          ctx.lineWidth = 2.4;
+          ctx.fillRect(x - 42, 0, 84, this.groundY);
+          ctx.strokeRect(x - 42, 0, 84, this.groundY);
+          // Fluted highlight grooves (Yellow & Blue Diamond motifs)
+          ctx.fillStyle = 'rgba(110, 231, 183, 0.22)';
+          ctx.fillRect(x - 26, 0, 10, this.groundY);
+          ctx.fillRect(x + 16, 0, 10, this.groundY);
+          // Gold judicial collar band
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(x - 46, this.groundY - 58, 92, 12);
+          ctx.strokeRect(x - 46, this.groundY - 58, 92, 12);
+        }
+
+        // Tall Diamond Authority stained-glass crest window between columns
+        const wx = x + 310;
+        if (wx > -100 && wx < this.canvasWidth + 100) {
+          ctx.fillStyle = '#092330';
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(wx, 42);
+          ctx.lineTo(wx + 74, 185);
+          ctx.lineTo(wx, 330);
+          ctx.lineTo(wx - 74, 185);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Luminous Yellow, Blue, White & Pink Diamond Authority panes
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.62)';
+          this.drawDiamondInsignia(ctx, wx - 27, 185, 22);
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.62)';
+          this.drawDiamondInsignia(ctx, wx + 27, 185, 22);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+          this.drawDiamondInsignia(ctx, wx, 132, 20);
+          ctx.fillStyle = 'rgba(244, 114, 182, 0.58)';
+          this.drawDiamondInsignia(ctx, wx, 238, 18);
+        }
       }
       ctx.restore();
-    } else if (stageIndex === 10) {
-      // White Diamond's Citadel: Towering Monochrome-Prismatic Mecha Head Silhouette, Sweeping Blinding God-Rays & Floating Monoliths
+    } else {
+      // ======================================================================
+      // STAGE 10 (WHITE DIAMOND'S CITADEL): Monumental Pearl Spires & Prismatic Starlight
+      // ======================================================================
       ctx.save();
       const mechaX = 760 - bgOffset * 0.55;
       const mechaY = 175;
-      const pulse = 0.28 + 0.12 * Math.sin(anim * 1.9);
+      const pulse = 0.24 + 0.10 * Math.sin(anim * 1.8);
 
-      // Sweeping Cathedral God-Rays radiating from White Diamond's Crown
+      // Ethereal prismatic starlight cathedral beams radiating from White Diamond's crown
       for (let i = -5; i <= 5; i++) {
-        const ang = i * 0.22 + Math.sin(anim * 0.4) * 0.04;
-        ctx.fillStyle = i % 2 === 0 ? `rgba(255, 255, 255, ${pulse * 0.75})` : `rgba(254, 240, 138, ${pulse * 0.48})`;
+        const ang = i * 0.22 + Math.sin(anim * 0.4) * 0.03;
+        ctx.fillStyle = i % 2 === 0
+          ? `rgba(255, 255, 255, ${pulse * 0.80})`
+          : `rgba(254, 240, 138, ${pulse * 0.52})`;
         ctx.beginPath();
         ctx.moveTo(mechaX, mechaY);
         ctx.lineTo(mechaX + Math.sin(ang - 0.05) * 680, mechaY - Math.cos(ang - 0.05) * 480);
@@ -826,13 +1349,25 @@ class EnvironmentRenderer {
         ctx.fill();
       }
 
-      // Towering White Diamond Head-Ship Silhouette (Iconic 5-Spiked Star Hair + Glowing Forehead Diamond)
-      const headG = ctx.createRadialGradient(mechaX, mechaY, 18, mechaX, mechaY, 190);
-      headG.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
-      headG.addColorStop(0.55, 'rgba(226, 232, 240, 0.52)');
-      headG.addColorStop(1, 'rgba(148, 163, 184, 0.08)');
-      ctx.fillStyle = headG;
-      // 5 Iconic towering star-crown hair spikes
+      // Geometric diamond cathedral window tracery in far background
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.30)';
+      ctx.lineWidth = 2;
+      for (let wx = 120; wx < this.canvasWidth + 200; wx += 220) {
+        const tx = wx - (farOffset % 220);
+        ctx.beginPath();
+        ctx.moveTo(tx, 30);
+        ctx.lineTo(tx + 55, 180);
+        ctx.lineTo(tx, 330);
+        ctx.lineTo(tx - 55, 180);
+        ctx.closePath();
+        ctx.stroke();
+      }
+
+      // Towering White Diamond Head-Ship Silhouette (5-pointed star crown + radiant jewel)
+      this.drawCelHalo(ctx, mechaX, mechaY, 175, '#ffffff', 0.34);
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.moveTo(mechaX - 95, mechaY + 80);
       ctx.lineTo(mechaX - 185, mechaY + 12);
@@ -847,12 +1382,10 @@ class EnvironmentRenderer {
       ctx.lineTo(mechaX + 95, mechaY + 80);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
-      ctx.lineWidth = 2.5;
       ctx.stroke();
 
-      // Monumental Mecha Torso & Glowing Forehead Diamond Core
-      ctx.fillStyle = 'rgba(248, 250, 252, 0.55)';
+      // Monumental Pearl-Silver Mecha Torso
+      ctx.fillStyle = '#e2e8f0';
       ctx.beginPath();
       ctx.moveTo(mechaX - 115, this.groundY);
       ctx.lineTo(mechaX - 68, mechaY + 62);
@@ -860,37 +1393,48 @@ class EnvironmentRenderer {
       ctx.lineTo(mechaX + 115, this.groundY);
       ctx.closePath();
       ctx.fill();
-      // Forehead radiant White Diamond jewel
+      ctx.stroke();
+
+      // Radiant Forehead White Diamond Jewel + Halo Ring
       ctx.fillStyle = '#ffffff';
       this.drawDiamondInsignia(ctx, mechaX, mechaY - 22, 24);
-      ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.arc(mechaX, mechaY - 22, 34 + Math.sin(anim * 3) * 4, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Floating Monochrome Citadel Obelisks
+      // Floating Gleaming Pearl-Silver Citadel Obelisks
       for (const ox of [240, 1360, 1880, 2360]) {
         const x = ox - bgOffset;
+        if (x < -60 || x > this.canvasWidth + 60) continue;
         const fy = Math.sin(anim * 1.2 + ox) * 8;
-        ctx.fillStyle = 'rgba(241, 245, 249, 0.35)';
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
-        ctx.lineWidth = 1.8;
+        ctx.fillStyle = '#e2e8f0';
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(x, this.groundY - 235 + fy);
-        ctx.lineTo(x + 28, this.groundY - 125 + fy);
-        ctx.lineTo(x, this.groundY - 35 + fy);
-        ctx.lineTo(x - 28, this.groundY - 125 + fy);
+        ctx.moveTo(x, this.groundY - 238 + fy);
+        ctx.lineTo(x + 28, this.groundY - 126 + fy);
+        ctx.lineTo(x, this.groundY - 34 + fy);
+        ctx.lineTo(x - 28, this.groundY - 126 + fy);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+        // Lit pearl left facet
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(x, this.groundY - 234 + fy);
+        ctx.lineTo(x - 24, this.groundY - 126 + fy);
+        ctx.lineTo(x, this.groundY - 38 + fy);
+        ctx.closePath();
+        ctx.fill();
       }
       ctx.restore();
     }
 
-    // Subtle mid-ground atmospheric separation scrim so combat silhouettes & telegraphs pop cleanly
-    const scrimAlpha = (stageIndex === 4 || stageIndex === 5 || stageIndex === 7 || stageIndex === 10) ? 0.16 : 0.08;
-    ctx.fillStyle = (stageIndex === 10)
+    // Subtle atmospheric separation scrim so combat silhouettes & telegraphs pop cleanly
+    const scrimAlpha = (effStage === 4 || effStage === 5 || effStage === 7 || effStage === 10) ? 0.12 : 0.06;
+    ctx.fillStyle = (effStage === 10)
       ? `rgba(15, 23, 42, ${scrimAlpha})`
       : `rgba(8, 12, 24, ${scrimAlpha})`;
     ctx.fillRect(0, 0, this.width, this.height);
@@ -898,302 +1442,252 @@ class EnvironmentRenderer {
     ctx.restore();
   }
 
-  // Draw World-Space Elements (Ground & Platforms across full 2600px width)
+  // Draw World-Space Elements (Cel-Shaded Ground, Platforms & Hazards across full 2600px width)
   drawForeground(ctx, stageIndex, isPractice = false) {
     ctx.save();
+    const effStage = isPractice ? 0 : stageIndex;
     const anim = this.animTime || 0;
     const bleedL = -500;
     const bleedW = (this.stageWidth || 2600) + 1000;
     const bleedH = (this.height - this.groundY) + 400;
 
-    if (stageIndex === 0 || isPractice) {
-      // Practice Mode: Pearl's Sky Spire Colonnade Arena
+    // Base cached ground gradient fill (zero per-frame gradient allocation!)
+    ctx.fillStyle = this.getGroundGradient(ctx, stageIndex, isPractice);
+    ctx.fillRect(bleedL, this.groundY, bleedW, bleedH);
+
+    if (effStage === 0) {
+      // Practice Sky Arena: Classical Fluted Marble Colonnade + Clean Marble Floor Fascia
       ctx.fillStyle = 'rgba(241, 245, 249, 0.24)';
-      for (let cx = 80; cx < this.stageWidth; cx += 220) {
-        ctx.fillRect(cx, 160, 36, this.groundY - 160);
-        ctx.fillRect(cx - 8, 150, 52, 12);
-        ctx.fillRect(cx - 8, this.groundY - 12, 52, 12);
+      for (let cx = 80; cx < this.stageWidth; cx += 240) {
+        ctx.fillRect(cx, 175, 34, this.groundY - 175);
+        ctx.fillRect(cx - 8, 165, 50, 12);
+        ctx.fillRect(cx - 8, this.groundY - 12, 50, 12);
       }
-      // Pristine Sky Spire Marble Ground
-      const spireGrad = ctx.createLinearGradient(0, this.groundY, 0, this.height + 400);
-      spireGrad.addColorStop(0, '#1e1b4b');
-      spireGrad.addColorStop(0.3, '#312e81');
-      spireGrad.addColorStop(1, '#0f172a');
-      ctx.fillStyle = spireGrad;
-      ctx.fillRect(bleedL, this.groundY, bleedW, bleedH);
-      // Glowing Cyan Trim & Gold Insignia
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(bleedL, this.groundY - 4, bleedW, 5);
-      ctx.fillStyle = '#ffd700';
-      for (let dx = 400; dx < this.stageWidth; dx += 550) {
-        this.drawDiamondInsignia(ctx, dx, this.groundY + 35, 22);
+      // Crisp cel marble floor slab fascia
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(bleedL, this.groundY, bleedW, 18);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(bleedL, this.groundY + 18, bleedW, 10);
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let gx = bleedL; gx < bleedL + bleedW; gx += 140) {
+        ctx.moveTo(gx, this.groundY);
+        ctx.lineTo(gx - 34, this.groundY + 58);
       }
-    } else if (stageIndex === 1) {
-      // Stage 1: Beach City Boardwalk, Sand Shore & Lapping Ocean Waves
-      // 1. Deep Beach Sand Base
-      const sandGrad = ctx.createLinearGradient(0, this.groundY, 0, this.height + 400);
-      sandGrad.addColorStop(0, '#d97706');
-      sandGrad.addColorStop(0.35, '#b45309');
-      sandGrad.addColorStop(1, '#78350f');
-      ctx.fillStyle = sandGrad;
-      ctx.fillRect(bleedL, this.groundY, bleedW, bleedH);
-
-      // 2. Heavy Timber Support Pilings sinking into sand
-      ctx.fillStyle = '#451a03';
+      ctx.stroke();
+      // Gold-trim + 2px #0f172a ink border
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(bleedL, this.groundY + 14, bleedW, 4);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(bleedL, this.groundY - 2, bleedW, 2.5);
+    } else if (effStage === 1) {
+      // Stage 1: Beach City Warm Sandy Boardwalk & Cel-Shaded Ocean Surf
+      // Heavy timber pilings sinking into warm sand
       for (let px = bleedL + 60; px < bleedL + bleedW; px += 160) {
-        ctx.fillRect(px, this.groundY + 12, 18, bleedH - 12);
-        ctx.fillStyle = '#270e02';
-        ctx.fillRect(px, this.groundY + 12, 4, bleedH - 12);
-        ctx.fillStyle = '#451a03';
+        ctx.fillStyle = '#5c280b';
+        ctx.fillRect(px, this.groundY + 20, 18, bleedH - 20);
+        ctx.fillStyle = '#381504';
+        ctx.fillRect(px, this.groundY + 20, 5, bleedH - 20);
       }
-
-      // 3. Weathered Cedar Boardwalk Decking
+      // Weathered cedar boardwalk decking (2-tone cel fill + 2px ink line)
       const deckH = 22;
-      const deckGrad = ctx.createLinearGradient(0, this.groundY - 2, 0, this.groundY + deckH);
-      deckGrad.addColorStop(0, '#fde68a');
-      deckGrad.addColorStop(0.18, '#b45309');
-      deckGrad.addColorStop(1, '#78350f');
-      ctx.fillStyle = deckGrad;
-      ctx.fillRect(bleedL, this.groundY - 2, bleedW, deckH);
+      ctx.fillStyle = '#c47231';
+      ctx.fillRect(bleedL, this.groundY, bleedW, deckH);
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(bleedL, this.groundY + 1, bleedW, 5);
+      ctx.fillStyle = '#854217';
+      ctx.fillRect(bleedL, this.groundY + deckH - 6, bleedW, 6);
+      // Drop-depth shadow lip
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.38)';
+      ctx.fillRect(bleedL, this.groundY + deckH, bleedW, 7);
+      // Crisp 2px #0f172a cartoon ink borders
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(bleedL, this.groundY - 2, bleedW, 2.5);
+      ctx.fillRect(bleedL, this.groundY + deckH - 1, bleedW, 2);
 
-      // Drop shadow beneath the boardwalk overhang
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
-      ctx.fillRect(bleedL, this.groundY + deckH, bleedW, 8);
-
-      // Plank dividers and iron nail bolts
-      ctx.strokeStyle = '#451a03';
+      // Plank seams & carriage bolts
+      ctx.strokeStyle = '#381504';
       ctx.lineWidth = 2;
-      for (let x = bleedL; x < bleedL + bleedW; x += 38) {
+      for (let x = bleedL; x < bleedL + bleedW; x += 40) {
         ctx.beginPath();
-        ctx.moveTo(x, this.groundY - 2);
+        ctx.moveTo(x, this.groundY);
         ctx.lineTo(x, this.groundY + deckH);
         ctx.stroke();
-
         ctx.fillStyle = '#1e293b';
-        ctx.fillRect(x + 12, this.groundY + 3, 3, 3);
-        ctx.fillRect(x + 12, this.groundY + deckH - 5, 3, 3);
+        ctx.fillRect(x + 12, this.groundY + 5, 3, 3);
+        ctx.fillRect(x + 12, this.groundY + deckH - 7, 3, 3);
       }
 
-      // 4. Animated Turquoise Ocean Surf with Gentle Foam Crests at Bottom Shore
-      const waveY = this.height - 30;
-      ctx.fillStyle = 'rgba(14, 165, 233, 0.45)';
+      // Cel-shaded Turquoise Ocean Surf & Crisp White Foam Crest at bottom shore
+      const waveY = this.height - 28;
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
       ctx.beginPath();
       ctx.moveTo(bleedL, this.height + 400);
-      for (let x = bleedL; x <= bleedL + bleedW; x += 30) {
-        const wy = waveY + Math.sin(anim * 1.8 + x * 0.018) * 6;
+      for (let x = bleedL; x <= bleedL + bleedW; x += 36) {
+        const wy = waveY + Math.sin(anim * 1.8 + x * 0.018) * 5;
         ctx.lineTo(x, wy);
       }
       ctx.lineTo(bleedL + bleedW, this.height + 400);
       ctx.closePath();
       ctx.fill();
-
-      // White Foam Crest line
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      for (let x = bleedL; x <= bleedL + bleedW; x += 30) {
-        const wy = waveY + Math.sin(anim * 1.8 + x * 0.018) * 6;
+      for (let x = bleedL; x <= bleedL + bleedW; x += 36) {
+        const wy = waveY + Math.sin(anim * 1.8 + x * 0.018) * 5;
         if (x === bleedL) ctx.moveTo(x, wy);
         else ctx.lineTo(x, wy);
       }
       ctx.stroke();
-    } else if (stageIndex === 2) {
-      // Stage 2: Galaxy Warp & Ancient Gem Spire
-      // Lapis-tinted Celestial Marble Slab
-      const marbleGrad = ctx.createLinearGradient(0, this.groundY, 0, this.height + 400);
-      marbleGrad.addColorStop(0, '#1e1b4b');
-      marbleGrad.addColorStop(0.4, '#0f172a');
-      marbleGrad.addColorStop(1, '#020617');
-      ctx.fillStyle = marbleGrad;
-      ctx.fillRect(bleedL, this.groundY, bleedW, bleedH);
-
-      // Inlaid Glowing Cyan Warp Circuit Veins
-      ctx.strokeStyle = 'rgba(6, 182, 212, 0.75)';
+    } else if (effStage === 2) {
+      // Stage 2: Galaxy Warp Celestial Marble Slab & Active Warp Pad Daises
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.65)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       for (let rx = bleedL + 40; rx < bleedL + bleedW; rx += 240) {
-        ctx.moveTo(rx, this.groundY + 15);
-        ctx.lineTo(rx + 60, this.groundY + 45);
-        ctx.lineTo(rx + 140, this.groundY + 45);
-        ctx.lineTo(rx + 180, this.groundY + 15);
+        ctx.moveTo(rx, this.groundY + 14);
+        ctx.lineTo(rx + 60, this.groundY + 42);
+        ctx.lineTo(rx + 140, this.groundY + 42);
+        ctx.lineTo(rx + 180, this.groundY + 14);
       }
       ctx.stroke();
+      ctx.fillStyle = '#67e8f9';
+      ctx.fillRect(bleedL, this.groundY, bleedW, 6);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(bleedL, this.groundY - 2, bleedW, 2.5);
 
-      ctx.fillStyle = '#06b6d4';
-      ctx.fillRect(bleedL, this.groundY - 4, bleedW, 6);
-
-      // Authentic Galaxy Warp Pad Daises with Inner Pulsing Rings
-      const warpPulse = 0.35 + 0.25 * Math.sin(anim * 2.5);
+      // Authentic Galaxy Warp Pad Daises
+      const warpPulse = 0.38 + 0.24 * Math.sin(anim * 2.5);
       for (const padX of [350, 900, 1450, 2050]) {
-        ctx.save();
-        // Outer dais base
-        ctx.fillStyle = '#0f172a';
-        ctx.beginPath();
-        ctx.ellipse(padX, this.groundY - 2, 58, 15, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#06b6d4';
+        ctx.fillStyle = '#1e293b';
+        ctx.strokeStyle = '#0f172a';
         ctx.lineWidth = 2.5;
-        ctx.stroke();
-
-        // Pulsing inner warp rune
-        ctx.fillStyle = `rgba(34, 211, 238, ${warpPulse})`;
         ctx.beginPath();
-        ctx.ellipse(padX, this.groundY - 2, 42, 9, 0, 0, Math.PI * 2);
+        ctx.ellipse(padX, this.groundY - 2, 58, 14, 0, 0, Math.PI * 2);
         ctx.fill();
-
-        // Translucent rising warp-stream beam above active warp dais
-        const beamG = ctx.createLinearGradient(padX, this.groundY - 190, padX, this.groundY - 2);
-        beamG.addColorStop(0, 'rgba(56, 189, 248, 0)');
-        beamG.addColorStop(1, `rgba(103, 232, 249, ${warpPulse * 0.42})`);
-        ctx.fillStyle = beamG;
-        ctx.fillRect(padX - 28, this.groundY - 190, 56, 188);
-
-        // Central Warp Gem Insignia
+        ctx.stroke();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(padX, this.groundY - 2, 48, 10, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = `rgba(103, 232, 249, ${warpPulse})`;
+        ctx.beginPath();
+        ctx.ellipse(padX, this.groundY - 2, 38, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Flat-alpha rising warp beam (zero gradient alloc)
+        ctx.fillStyle = `rgba(103, 232, 249, ${warpPulse * 0.22})`;
+        ctx.fillRect(padX - 24, this.groundY - 170, 48, 168);
         ctx.fillStyle = '#ffffff';
         this.drawDiamondInsignia(ctx, padX, this.groundY - 2, 6);
-        ctx.restore();
       }
-    } else if (stageIndex === 3) {
-      // Stage 3: The Prime Kindergarten — Hexagonal Basalt Columns & Amethyst Geodes
-      const basaltGrad = ctx.createLinearGradient(0, this.groundY, 0, this.height + 400);
-      basaltGrad.addColorStop(0, '#2e1065');
-      basaltGrad.addColorStop(0.3, '#1e1136');
-      basaltGrad.addColorStop(1, '#090514');
-      ctx.fillStyle = basaltGrad;
-      ctx.fillRect(bleedL, this.groundY, bleedW, bleedH);
-
-      // Hexagonal Basalt Column Facets
-      ctx.fillStyle = '#170b28';
-      for (let bx = bleedL; bx < bleedL + bleedW; bx += 45) {
-        const colH = 25 + Math.sin(bx * 0.12) * 15;
-        ctx.fillRect(bx, this.groundY - 4, 40, colH);
-        ctx.strokeStyle = '#3b0764';
-        ctx.lineWidth = 1.8;
-        ctx.strokeRect(bx, this.groundY - 4, 40, colH);
+    } else if (effStage === 3) {
+      // Stage 3: Prime Kindergarten Red-Violet Rock Shelf & Amethyst Geodes
+      ctx.fillStyle = '#5c2638';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      for (let bx = bleedL; bx < bleedL + bleedW; bx += 48) {
+        const colH = 24 + Math.sin(bx * 0.12) * 12;
+        ctx.fillRect(bx, this.groundY, 42, colH);
+        ctx.strokeRect(bx, this.groundY, 42, colH);
       }
+      ctx.fillStyle = '#d97757';
+      ctx.fillRect(bleedL, this.groundY, bleedW, 6);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(bleedL, this.groundY - 2, bleedW, 2.5);
 
-      ctx.fillStyle = '#a855f7';
-      ctx.fillRect(bleedL, this.groundY - 4, bleedW, 6);
-
-      // Raw Amethyst Geodes growing from the rock crevices
+      // Raw Amethyst Crystal Clusters sprouting along rock edge
       for (let gx = 180; gx < this.stageWidth; gx += 280) {
-        ctx.save();
-        ctx.translate(gx, this.groundY - 6);
         ctx.fillStyle = '#c084fc';
-        ctx.strokeStyle = '#f3e8ff';
-        ctx.lineWidth = 1.2;
-        // 3 Crystal Points
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.moveTo(-10, 0); ctx.lineTo(-6, -18); ctx.lineTo(-2, 0);
-        ctx.moveTo(-2, 0); ctx.lineTo(3, -24); ctx.lineTo(8, 0);
-        ctx.moveTo(8, 0); ctx.lineTo(12, -14); ctx.lineTo(16, 0);
+        ctx.moveTo(gx - 10, this.groundY - 2); ctx.lineTo(gx - 6, this.groundY - 20); ctx.lineTo(gx - 1, this.groundY - 2);
+        ctx.moveTo(gx - 1, this.groundY - 2); ctx.lineTo(gx + 4, this.groundY - 26); ctx.lineTo(gx + 9, this.groundY - 2);
+        ctx.moveTo(gx + 9, this.groundY - 2); ctx.lineTo(gx + 13, this.groundY - 16); ctx.lineTo(gx + 17, this.groundY - 2);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        ctx.restore();
       }
-    } else if (stageIndex === 4) {
-      // Stage 4: Subterranean Mantle Core — Molten Magma Veins & Heat Pulse
+    } else if (effStage === 4) {
+      // Stage 4: Subterranean Mantle Core — Volcanic Basalt & Molten Magma Veins
       const lavaPulse = 0.65 + 0.35 * Math.sin(anim * 3);
-      const mantleGrad = ctx.createLinearGradient(0, this.groundY, 0, this.height + 400);
-      mantleGrad.addColorStop(0, '#262626');
-      mantleGrad.addColorStop(0.4, '#1c1917');
-      mantleGrad.addColorStop(1, '#0c0a09');
-      ctx.fillStyle = mantleGrad;
-      ctx.fillRect(bleedL, this.groundY, bleedW, bleedH);
-
-      // Pulsing Magma Fissures
-      ctx.strokeStyle = `rgba(234, 88, 12, ${lavaPulse})`;
+      ctx.strokeStyle = `rgba(249, 115, 22, ${lavaPulse})`;
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(bleedL, this.groundY + 25);
+      ctx.moveTo(bleedL, this.groundY + 26);
       for (let mx = bleedL + 120; mx <= bleedL + bleedW; mx += 140) {
-        ctx.lineTo(mx, this.groundY + 18 + Math.sin(mx + anim) * 16);
+        ctx.lineTo(mx, this.groundY + 18 + Math.sin(mx + anim) * 14);
       }
       ctx.stroke();
-
-      // Lava Crust Highlight
       ctx.fillStyle = '#f97316';
-      ctx.fillRect(bleedL, this.groundY - 4, bleedW, 6);
-    } else if (stageIndex === 5) {
-      // Stage 5: Bismuth's Burning Forge & Heavy Anvils
-      const forgeGrad = ctx.createLinearGradient(0, this.groundY, 0, this.height + 400);
-      forgeGrad.addColorStop(0, '#7c2d12');
-      forgeGrad.addColorStop(0.35, '#431407');
-      forgeGrad.addColorStop(1, '#1c0702');
-      ctx.fillStyle = forgeGrad;
-      ctx.fillRect(bleedL, this.groundY, bleedW, bleedH);
+      ctx.fillRect(bleedL, this.groundY, bleedW, 6);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(bleedL, this.groundY - 2, bleedW, 2.5);
+    } else if (effStage === 5) {
+      // Stage 5: Bismuth's Forge — Forged Basalt Floor, Molten Channel & Heavy Anvils
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(bleedL, this.groundY + 34, bleedW, 14);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(bleedL, this.groundY + 38, bleedW, 5);
+      ctx.fillStyle = '#fb923c';
+      ctx.fillRect(bleedL, this.groundY, bleedW, 6);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(bleedL, this.groundY - 2, bleedW, 2.5);
 
-      // Molten Metal Channel
-      ctx.fillStyle = 'rgba(234, 88, 12, 0.85)';
-      ctx.fillRect(bleedL, this.groundY + 35, bleedW, 14);
-      ctx.fillStyle = '#ea580c';
-      ctx.fillRect(bleedL, this.groundY - 5, bleedW, 7);
-
-      // Heavy Iron Blacksmith Anvils
+      // Heavy Iron Blacksmith Anvils with crisp cel outlines
       for (const ax of [300, 850, 1400, 1950, 2350]) {
         ctx.fillStyle = '#292524';
-        ctx.fillRect(ax - 35, this.groundY - 45, 70, 45);
-        ctx.fillStyle = '#44403c';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.2;
+        ctx.fillRect(ax - 34, this.groundY - 44, 68, 44);
+        ctx.strokeRect(ax - 34, this.groundY - 44, 68, 44);
+        ctx.fillStyle = '#57534e';
         ctx.fillRect(ax - 48, this.groundY - 58, 96, 16);
-        // Red-hot forging metal on anvil
+        ctx.strokeRect(ax - 48, this.groundY - 58, 96, 16);
+        // Red-hot forging billet
         ctx.fillStyle = '#f97316';
-        ctx.fillRect(ax - 12, this.groundY - 63, 24, 6);
+        ctx.fillRect(ax - 12, this.groundY - 64, 24, 6);
       }
-    } else if (stageIndex === 6) {
-      // Stage 6: The Frozen North — Multi-Layered Glacial Ice Shelf
-      const iceGrad = ctx.createLinearGradient(0, this.groundY, 0, this.height + 400);
-      iceGrad.addColorStop(0, '#0284c7');
-      iceGrad.addColorStop(0.3, '#0369a1');
-      iceGrad.addColorStop(1, '#0c4a6e');
-      ctx.fillStyle = iceGrad;
-      ctx.fillRect(bleedL, this.groundY, bleedW, bleedH);
-
-      // Frost-White Top Ice Rim
-      ctx.fillStyle = '#e0f2fe';
-      ctx.fillRect(bleedL, this.groundY - 5, bleedW, 7);
-
-      // Crystalline Ice Stalagmites
+    } else if (effStage === 6) {
+      // Stage 6: The Frozen North — Cel-Shaded Glacial Ice Shelf
+      ctx.fillStyle = '#f0f9ff';
+      ctx.fillRect(bleedL, this.groundY, bleedW, 9);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillRect(bleedL, this.groundY + 9, bleedW, 6);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(bleedL, this.groundY - 2, bleedW, 2.5);
       for (let ix = bleedL + 80; ix < bleedL + bleedW; ix += 210) {
-        ctx.fillStyle = 'rgba(186, 230, 253, 0.65)';
+        ctx.fillStyle = '#bae6fd';
+        ctx.strokeStyle = '#0369a1';
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.moveTo(ix - 14, this.groundY);
-        ctx.lineTo(ix, this.groundY - 26);
+        ctx.lineTo(ix, this.groundY - 24);
         ctx.lineTo(ix + 14, this.groundY);
         ctx.closePath();
         ctx.fill();
-      }
-    } else if (stageIndex === 7) {
-      // Stage 7: Pink Diamond's Deep Space Zoo — Rose-Gold Marble & Stasis Pods
-      const zooGrad = ctx.createLinearGradient(0, this.groundY, 0, this.height + 400);
-      zooGrad.addColorStop(0, '#831843');
-      zooGrad.addColorStop(0.35, '#4c0519');
-      zooGrad.addColorStop(1, '#1f020a');
-      ctx.fillStyle = zooGrad;
-      ctx.fillRect(bleedL, this.groundY, bleedW, bleedH);
-
-      ctx.fillStyle = '#f43f5e';
-      ctx.fillRect(bleedL, this.groundY - 4, bleedW, 6);
-
-      // Stasis Dome Arches
-      ctx.strokeStyle = 'rgba(244, 63, 94, 0.50)';
-      ctx.lineWidth = 3.5;
-      for (const domeX of [350, 950, 1550, 2150]) {
-        ctx.beginPath();
-        ctx.arc(domeX, this.groundY, 110, Math.PI, 0);
         ctx.stroke();
       }
-    } else if (stageIndex === 8) {
-      // Stage 8: Homeworld Abduction Shore — Deep Space Tech-Dock
-      const dockGrad = ctx.createLinearGradient(0, this.groundY, 0, this.height + 400);
-      dockGrad.addColorStop(0, '#0f172a');
-      dockGrad.addColorStop(0.35, '#020617');
-      dockGrad.addColorStop(1, '#000000');
-      ctx.fillStyle = dockGrad;
-      ctx.fillRect(bleedL, this.groundY, bleedW, bleedH);
-
-      // Cyan Vector Circuit Guidance Lines
-      ctx.strokeStyle = '#06b6d4';
+    } else if (effStage === 7) {
+      // Stage 7: Pink Diamond's Zoo — Rose-Gold Marble Deck & Stasis Arches
+      ctx.fillStyle = '#f9a8d4';
+      ctx.fillRect(bleedL, this.groundY, bleedW, 7);
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(bleedL, this.groundY + 14, bleedW, 3);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(bleedL, this.groundY - 2, bleedW, 2.5);
+      ctx.strokeStyle = 'rgba(251, 207, 232, 0.45)';
+      ctx.lineWidth = 3;
+      for (const domeX of [350, 950, 1550, 2150]) {
+        ctx.beginPath();
+        ctx.arc(domeX, this.groundY, 108, Math.PI, 0);
+        ctx.stroke();
+      }
+    } else if (effStage === 8) {
+      // Stage 8: Homeworld Hand Ship / Abduction Shore — Emerald Alloy Tech-Deck
+      ctx.strokeStyle = '#34d399';
       ctx.lineWidth = 2;
       ctx.beginPath();
       for (let tx = bleedL + 80; tx < bleedL + bleedW; tx += 200) {
@@ -1202,76 +1696,71 @@ class EnvironmentRenderer {
         ctx.lineTo(tx + 120, this.groundY + 45);
       }
       ctx.stroke();
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(bleedL, this.groundY - 4, bleedW, 6);
-    } else if (stageIndex === 9) {
-      // Stage 9: Homeworld Courtroom & Trial Chamber — Jade & Emerald Marble
-      const courtGrad = ctx.createLinearGradient(0, this.groundY, 0, this.height + 400);
-      courtGrad.addColorStop(0, '#064e3b');
-      courtGrad.addColorStop(0.35, '#022c22');
-      courtGrad.addColorStop(1, '#011711');
-      ctx.fillStyle = courtGrad;
-      ctx.fillRect(bleedL, this.groundY, bleedW, bleedH);
-
-      // Polished Gold Diamond Authority Trim
-      ctx.fillStyle = '#ffd700';
-      ctx.fillRect(bleedL, this.groundY - 5, bleedW, 6);
-      for (let qx = 250; qx < this.stageWidth; qx += 420) {
-        this.drawDiamondInsignia(ctx, qx, this.groundY + 28, 16);
+      ctx.fillStyle = '#34d399';
+      ctx.fillRect(bleedL, this.groundY, bleedW, 6);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(bleedL, this.groundY - 2, bleedW, 2.5);
+    } else if (effStage === 9) {
+      // Stage 9: Homeworld Trial Chamber — Polished Jade & Gold Judicial Fascia
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(bleedL, this.groundY, bleedW, 7);
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.26)';
+      ctx.fillRect(bleedL, this.groundY + 18, bleedW, 4);
+      ctx.strokeStyle = 'rgba(110, 231, 183, 0.26)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let qx = bleedL; qx < bleedL + bleedW; qx += 160) {
+        ctx.moveTo(qx, this.groundY + 7);
+        ctx.lineTo(qx - 32, this.groundY + 66);
       }
+      ctx.stroke();
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(bleedL, this.groundY - 2, bleedW, 2.5);
     } else {
-      // Stage 10: Change Your Mind — White Diamond Citadel Dais
-      const citadelGrad = ctx.createLinearGradient(0, this.groundY, 0, this.height + 400);
-      citadelGrad.addColorStop(0, '#f8fafc');
-      citadelGrad.addColorStop(0.3, '#e2e8f0');
-      citadelGrad.addColorStop(1, '#94a3b8');
-      ctx.fillStyle = citadelGrad;
-      ctx.fillRect(bleedL, this.groundY, bleedW, bleedH);
-
-      // Prismatic Rainbow Shimmer & Diamond Floor Facet Seams along the grand platform
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-      ctx.lineWidth = 1.5;
+      // Stage 10: White Diamond's Citadel — Gleaming Pearl Marble Floor
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.42)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
       for (let gx = bleedL; gx < bleedL + bleedW; gx += 120) {
-        ctx.beginPath();
         ctx.moveTo(gx, this.groundY);
-        ctx.lineTo(gx - 42, this.groundY + 75);
-        ctx.stroke();
+        ctx.lineTo(gx - 40, this.groundY + 74);
       }
+      ctx.stroke();
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(bleedL, this.groundY - 6, bleedW, 8);
-      for (let dx = 350; dx < this.stageWidth; dx += 500) {
-        ctx.fillStyle = '#fde047';
-        this.drawDiamondInsignia(ctx, dx, this.groundY + 30, 22);
-      }
+      ctx.fillRect(bleedL, this.groundY, bleedW, 8);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(bleedL, this.groundY + 14, bleedW, 4);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(bleedL, this.groundY - 2, bleedW, 2.5);
     }
 
-    // Sample-map & pixelfx inspired atmospheric light shafts, swaying props & drifting fireflies
+    // Atmospheric god-rays, stage beacons & drifting motes
     this.drawSampleMapAtmosphere(ctx, stageIndex, isPractice || stageIndex === 0);
 
-    // Render multi-tiered platforms across the wide 2600px stage
+    // Render multi-tiered cel-shaded cartoon platforms across the stage
     const platforms = this.getPlatformsForStage(stageIndex, isPractice || stageIndex === 0);
-    for (const p of platforms) {
-      this.drawPlatform(ctx, p);
+    for (let i = 0; i < platforms.length; i++) {
+      this.drawPlatform(ctx, platforms[i], effStage);
     }
 
     // Render interactive stage hazards & environmental gimmicks
     const hazards = this.getHazardsForStage(stageIndex, isPractice || stageIndex === 0);
-    for (const h of hazards) {
-      this.drawHazard(ctx, h);
+    for (let i = 0; i < hazards.length; i++) {
+      this.drawHazard(ctx, hazards[i]);
     }
 
     ctx.restore();
   }
 
-  // Pixel-FX God-Rays & Fireflies (Effects/pixelfx-main weather/ + Fighting Style/samplemap.mp4)
+  // Atmospheric Light Shafts, Stage Beacons & Drifting Motes (flat-alpha cel passes, zero gradient alloc)
   drawSampleMapAtmosphere(ctx, stageIndex, isPractice = false) {
-    // Graphics Quality gate: Low skips heavy atmosphere passes; Medium uses lightweight motes; High draws full god-rays + halos
     if (this.quality === 'low') return;
     const isMedium = (this.quality === 'medium');
     const anim = this.animTime || 0;
-    const wSpan = (stageIndex === 0 || isPractice) ? 1320 : (this.stageWidth || 2600);
+    const effStage = isPractice ? 0 : stageIndex;
+    const wSpan = (effStage === 0) ? 1320 : (this.stageWidth || 2600);
     const palettes = {
-      0: { ray: 'rgba(255, 240, 196, 0.085)', core: 'rgba(255, 250, 224, 0.14)', mote: '#fde68a', glow: '#f59e0b' },
+      0: { ray: 'rgba(255, 240, 196, 0.085)', core: 'rgba(255, 250, 224, 0.14)', mote: '#fde68a', glow: '#f472b6' },
       1: { ray: 'rgba(253, 224, 71, 0.075)', core: 'rgba(255, 247, 200, 0.13)', mote: '#fef08a', glow: '#fb923c' },
       2: { ray: 'rgba(56, 189, 248, 0.08)', core: 'rgba(186, 230, 253, 0.14)', mote: '#67e8f9', glow: '#06b6d4' },
       3: { ray: 'rgba(192, 132, 252, 0.075)', core: 'rgba(243, 232, 255, 0.12)', mote: '#d8b4fe', glow: '#a855f7' },
@@ -1279,11 +1768,11 @@ class EnvironmentRenderer {
       5: { ray: 'rgba(251, 146, 60, 0.08)', core: 'rgba(254, 240, 138, 0.12)', mote: '#fbbf24', glow: '#ea580c' },
       6: { ray: 'rgba(186, 230, 253, 0.085)', core: 'rgba(240, 249, 255, 0.15)', mote: '#e0f2fe', glow: '#38bdf8' },
       7: { ray: 'rgba(244, 114, 182, 0.08)', core: 'rgba(253, 242, 248, 0.13)', mote: '#fbcfe8', glow: '#f43f5e' },
-      8: { ray: 'rgba(34, 211, 238, 0.075)', core: 'rgba(207, 250, 254, 0.12)', mote: '#67e8f9', glow: '#0ea5e9' },
+      8: { ray: 'rgba(52, 211, 153, 0.075)', core: 'rgba(209, 250, 229, 0.12)', mote: '#6ee7b7', glow: '#10b981' },
       9: { ray: 'rgba(52, 211, 153, 0.08)', core: 'rgba(254, 240, 138, 0.13)', mote: '#fde047', glow: '#10b981' },
       10: { ray: 'rgba(255, 255, 255, 0.10)', core: 'rgba(254, 249, 195, 0.17)', mote: '#ffffff', glow: '#ffd700' }
     };
-    const pal = palettes[isPractice ? 0 : stageIndex] || palettes[1];
+    const pal = palettes[effStage] || palettes[1];
 
     // 1. Slanted Breathing God-Ray Shafts (High quality only)
     if (!isMedium) {
@@ -1304,7 +1793,6 @@ class EnvironmentRenderer {
         ctx.closePath();
         ctx.fill();
 
-        // Inner bright core strand (god-rays.js technique)
         ctx.fillStyle = pal.core;
         ctx.beginPath();
         ctx.moveTo(baseX - topW * 0.16, 0);
@@ -1318,16 +1806,17 @@ class EnvironmentRenderer {
     }
 
     // 2. Glowing Stage Lantern Posts / Crystal Beacons along the ground
-    const spacing = (stageIndex === 0 || isPractice) ? 380 : 480;
+    const spacing = (effStage === 0) ? 380 : 480;
     for (let px = 190; px < wSpan - 120; px += spacing) {
       const flicker = 0.75 + 0.25 * Math.sin(anim * 5.2 + px);
       ctx.save();
       ctx.translate(px, this.groundY);
-      // Ornamental post
-      ctx.fillStyle = (stageIndex === 1 || stageIndex === 0 || isPractice) ? '#451a03' : '#1e293b';
+      ctx.fillStyle = (effStage === 1 || effStage === 0) ? '#451a03' : '#1e293b';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.5;
       ctx.fillRect(-3, -52, 6, 52);
+      ctx.strokeRect(-3, -52, 6, 52);
       ctx.fillRect(-10, -52, 20, 4);
-      // Warm glowing lantern crystal (zero-alloc flat-alpha cel halo)
       if (!isMedium) {
         const rad = 26 * flicker;
         ctx.globalAlpha = 0.28 * flicker;
@@ -1353,12 +1842,12 @@ class EnvironmentRenderer {
       ctx.restore();
     }
 
-    // 3. Drifting Fireflies / Atmospheric Dust Motes (fireflies.js technique)
-    const baseCount = (stageIndex === 0 || isPractice) ? 14 : 24;
+    // 3. Drifting Fireflies / Atmospheric Dust Motes
+    const baseCount = (effStage === 0) ? 14 : 24;
     const count = isMedium ? Math.round(baseCount * 0.45) : baseCount;
     ctx.save();
     for (let i = 0; i < count; i++) {
-      const seed = (i * 197 + stageIndex * 53) % wSpan;
+      const seed = (i * 197 + effStage * 53) % wSpan;
       const fx = seed + Math.sin(anim * (0.9 + (i % 3) * 0.35) + i * 2.1) * 28;
       const fy = (this.groundY - 45) - ((i * 73) % 340) + Math.sin(anim * 1.4 + i) * 16;
       const glowPulse = Math.max(0.15, 0.55 + 0.45 * Math.sin(anim * 2.6 + i * 1.7));
@@ -1389,61 +1878,51 @@ class EnvironmentRenderer {
         { id: 'bounce_spire', type: 'bounce_pad', x: 600, y: this.groundY - 14, width: 80, height: 16, color: '#f472b6' }
       ];
     } else if (stageIndex === 1) {
-      // Stage 1 (Beach): Pink Bounce Dunes & Breakable Ancient Pillar
       list = [
         { id: 'bounce_beach', type: 'bounce_pad', x: 740, y: this.groundY - 14, width: 85, height: 16, color: '#f472b6' },
         { id: 'pillar_beach', type: 'pillar', x: 1440, y: this.groundY - 110, width: 44, height: 110, hp: 60, maxHp: 60, color: '#cbd5e1' }
       ];
     } else if (stageIndex === 2) {
-      // Stage 2 (Galaxy Warp / Ancient Spire): Zero-Gravity Warp Beam
       list = [
         { id: 'antigrav_spire', type: 'low_gravity', x: 1180, y: 160, width: 140, height: 440, color: 'rgba(56, 189, 248, 0.28)' }
       ];
     } else if (stageIndex === 3) {
-      // Stage 3 (Prime Kindergarten): Destabilizer Energy Barrier
       list = [
         { id: 'destabilizer_kinder', type: 'destabilizer', x: 1020, y: this.groundY - 140, width: 34, height: 140, cycleTimer: 0, active: true, color: '#facc15' }
       ];
     } else if (stageIndex === 4) {
-      // Stage 4 (Subterranean Mantle): Molten Core Geysers
       list = [
         { id: 'geyser_mantle1', type: 'geyser', x: 700, y: this.groundY - 14, width: 75, height: 140, cycleTimer: 0, active: false, color: '#f97316' },
         { id: 'geyser_mantle2', type: 'geyser', x: 1950, y: this.groundY - 14, width: 75, height: 140, cycleTimer: 1.8, active: false, color: '#f97316' }
       ];
     } else if (stageIndex === 5) {
-      // Stage 5 (Bismuth's Forge): Molten Forge Geyser & Breakable Iron-Crystal Pillar
       list = [
         { id: 'pillar_forge', type: 'pillar', x: 960, y: this.groundY - 110, width: 44, height: 110, hp: 70, maxHp: 70, color: '#fb923c' },
         { id: 'geyser_forge', type: 'geyser', x: 1640, y: this.groundY - 14, width: 78, height: 145, cycleTimer: 0.6, active: false, color: '#f97316' }
       ];
     } else if (stageIndex === 6) {
-      // Stage 6 (The Frozen North): Glacial Thermal Updraft & Ice Monolith Pillar
       list = [
         { id: 'updraft_ice', type: 'low_gravity', x: 1120, y: 160, width: 150, height: 440, color: 'rgba(186, 230, 253, 0.25)' },
         { id: 'pillar_ice', type: 'pillar', x: 1850, y: this.groundY - 110, width: 44, height: 110, hp: 70, maxHp: 70, color: '#bae6fd' }
       ];
     } else if (stageIndex === 7) {
-      // Stage 7 (Pink Diamond's Zoo): Rose Gravity Bounce Pads & Zero-G Stasis Column
       list = [
         { id: 'bounce_zoo1', type: 'bounce_pad', x: 680, y: this.groundY - 14, width: 85, height: 16, color: '#fb7185' },
         { id: 'stasis_zoo', type: 'low_gravity', x: 1200, y: 170, width: 145, height: 430, color: 'rgba(244, 114, 182, 0.24)' },
         { id: 'bounce_zoo2', type: 'bounce_pad', x: 1840, y: this.groundY - 14, width: 85, height: 16, color: '#fb7185' }
       ];
     } else if (stageIndex === 8) {
-      // Stage 8 (Homeworld Abduction Shore): Destabilizer Gate & Ship Tractor Lift Beam
       list = [
         { id: 'destabilizer_shore', type: 'destabilizer', x: 860, y: this.groundY - 140, width: 34, height: 140, cycleTimer: 0.4, active: true, color: '#facc15' },
         { id: 'tractor_shore', type: 'low_gravity', x: 1660, y: 160, width: 145, height: 440, color: 'rgba(56, 189, 248, 0.28)' }
       ];
     } else if (stageIndex === 9) {
-      // Stage 9 (The Homeworld Trial): Jade Courtroom Pillars & Security Destabilizer
       list = [
         { id: 'pillar_trial1', type: 'pillar', x: 820, y: this.groundY - 110, width: 44, height: 110, hp: 75, maxHp: 75, color: '#6ee7b7' },
         { id: 'destabilizer_trial', type: 'destabilizer', x: 1280, y: this.groundY - 140, width: 34, height: 140, cycleTimer: 1.1, active: true, color: '#facc15' },
         { id: 'pillar_trial2', type: 'pillar', x: 1760, y: this.groundY - 110, width: 44, height: 110, hp: 75, maxHp: 75, color: '#6ee7b7' }
       ];
     } else {
-      // Stage 10 (White Diamond Citadel): Starlight Bounce Dais, Prismatic Anti-Grav & Obelisk Pillar
       list = [
         { id: 'bounce_citadel', type: 'bounce_pad', x: 640, y: this.groundY - 14, width: 90, height: 16, color: '#fde047' },
         { id: 'prism_citadel', type: 'low_gravity', x: 1200, y: 150, width: 155, height: 450, color: 'rgba(255, 255, 255, 0.24)' },
@@ -1458,36 +1937,43 @@ class EnvironmentRenderer {
     ctx.save();
     const anim = this.animTime || 0;
     if (h.type === 'bounce_pad') {
-      const pulse = Math.sin(anim * 6) * 3;
+      const pulse = Math.sin(anim * 6) * 2.5;
       ctx.fillStyle = '#be185d';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
       ctx.beginPath();
       if (ctx.roundRect) ctx.roundRect(h.x, h.y, h.width, h.height, 8);
       else ctx.rect(h.x, h.y, h.width, h.height);
       ctx.fill();
+      ctx.stroke();
 
       ctx.fillStyle = h.color || '#f472b6';
       ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(h.x + 4, h.y + 2, h.width - 8, h.height - 4, 6);
-      else ctx.rect(h.x + 4, h.y + 2, h.width - 8, h.height - 4);
+      if (ctx.roundRect) ctx.roundRect(h.x + 4, h.y + 2, h.width - 8, h.height - 5, 5);
+      else ctx.rect(h.x + 4, h.y + 2, h.width - 8, h.height - 5);
       ctx.fill();
 
       ctx.fillStyle = '#ffffff';
-      this.drawDiamondInsignia(ctx, h.x + h.width / 2, h.y + h.height / 2, 8 + pulse);
+      this.drawDiamondInsignia(ctx, h.x + h.width / 2, h.y + h.height / 2, 7 + pulse);
     } else if (h.type === 'pillar') {
       if (h.hp > 0) {
-        const grad = ctx.createLinearGradient(h.x, h.y, h.x + h.width, h.y);
-        grad.addColorStop(0, '#94a3b8');
-        grad.addColorStop(0.5, '#f1f5f9');
-        grad.addColorStop(1, '#64748b');
-        ctx.fillStyle = grad;
-        ctx.fillRect(h.x, h.y, h.width, h.height);
-        ctx.strokeStyle = '#475569';
+        // 2-tone cel pillar with crisp 2px #0f172a ink outline (zero gradient alloc)
+        ctx.fillStyle = h.color || '#cbd5e1';
+        ctx.strokeStyle = '#0f172a';
         ctx.lineWidth = 2;
+        ctx.fillRect(h.x, h.y, h.width, h.height);
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 0.42;
+        ctx.fillRect(h.x + 3, h.y + 2, h.width * 0.30, h.height - 4);
+        ctx.globalAlpha = 0.25;
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(h.x + h.width * 0.72, h.y + 2, h.width * 0.25, h.height - 4);
+        ctx.globalAlpha = 1;
         ctx.strokeRect(h.x, h.y, h.width, h.height);
 
         if (h.hp < h.maxHp) {
           ctx.strokeStyle = '#ef4444';
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 2.2;
           ctx.beginPath();
           ctx.moveTo(h.x + 10, h.y + 20);
           ctx.lineTo(h.x + 24, h.y + 45);
@@ -1498,12 +1984,12 @@ class EnvironmentRenderer {
     } else if (h.type === 'low_gravity') {
       ctx.fillStyle = h.color;
       ctx.fillRect(h.x, h.y, h.width, h.height);
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.6)';
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.65)';
       ctx.lineWidth = 2;
       ctx.strokeRect(h.x, h.y, h.width, h.height);
       for (let i = 0; i < 4; i++) {
         const arrowY = h.y + h.height - (((anim * 80 + i * 90) % h.height));
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(h.x + h.width * 0.25, arrowY + 12);
@@ -1512,10 +1998,13 @@ class EnvironmentRenderer {
         ctx.stroke();
       }
     } else if (h.type === 'destabilizer') {
-      // cycleTimer, warning, and active are advanced strictly in updateHazards(dt)
       ctx.fillStyle = '#475569';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
       ctx.fillRect(h.x, h.y, 8, h.height);
+      ctx.strokeRect(h.x, h.y, 8, h.height);
       ctx.fillRect(h.x + h.width - 8, h.y, 8, h.height);
+      ctx.strokeRect(h.x + h.width - 8, h.y, 8, h.height);
       if (h.warning && !h.active) {
         const pulse = 0.35 + Math.abs(Math.sin(anim * 22)) * 0.5;
         ctx.fillStyle = `rgba(250, 204, 21, ${pulse * 0.45})`;
@@ -1529,25 +2018,27 @@ class EnvironmentRenderer {
         ctx.stroke();
         ctx.setLineDash([]);
       } else if (h.active) {
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.16)';
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.18)';
         ctx.fillRect(h.x + 8, h.y, h.width - 16, h.height);
         ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 3 + Math.sin(anim * 35) * 1.5;
+        ctx.lineWidth = 3 + Math.sin(anim * 35) * 1.4;
         ctx.beginPath();
         ctx.moveTo(h.x + 4, h.y + 10);
         for (let py = h.y + 20; py < h.y + h.height - 10; py += 15) {
-          const jitter = (Math.random() - 0.5) * (h.width - 12);
+          const jitter = Math.sin(anim * 42 + py * 0.4) * (h.width - 14) * 0.45;
           ctx.lineTo(h.x + h.width / 2 + jitter, py);
         }
         ctx.lineTo(h.x + h.width - 4, h.y + h.height - 10);
         ctx.stroke();
       }
     } else if (h.type === 'geyser') {
-      // cycleTimer, warning, and active are advanced strictly in updateHazards(dt)
       ctx.fillStyle = '#450a0a';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.ellipse(h.x + h.width / 2, h.y + 8, h.width / 2, 8, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
       if (h.warning && !h.active) {
         const pulse = 0.4 + Math.abs(Math.sin(anim * 24)) * 0.55;
         ctx.fillStyle = `rgba(249, 115, 22, ${pulse})`;
@@ -1555,12 +2046,13 @@ class EnvironmentRenderer {
         ctx.ellipse(h.x + h.width / 2, h.y + 6, h.width * 0.42, 6, 0, 0, Math.PI * 2);
         ctx.fill();
       } else if (h.active) {
-        const flameGrad = ctx.createLinearGradient(h.x, h.y, h.x, h.y - h.height);
-        flameGrad.addColorStop(0, '#f97316');
-        flameGrad.addColorStop(0.6, '#ef4444');
-        flameGrad.addColorStop(1, 'transparent');
-        ctx.fillStyle = flameGrad;
+        // Flat 2-tone cel flame jet (zero gradient alloc)
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.82)';
         ctx.fillRect(h.x + 8, h.y - h.height, h.width - 16, h.height);
+        ctx.fillStyle = 'rgba(251, 146, 60, 0.90)';
+        ctx.fillRect(h.x + 16, h.y - h.height * 0.85, h.width - 32, h.height * 0.85);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(h.x + 24, h.y - h.height * 0.55, h.width - 48, h.height * 0.55);
       }
     }
     ctx.restore();
@@ -1572,8 +2064,6 @@ class EnvironmentRenderer {
     this.drawForeground(ctx, stageIndex, isPractice);
   }
 
-
-
   drawDiamondInsignia(ctx, cx, cy, radius) {
     ctx.beginPath();
     ctx.moveTo(cx, cy - radius);
@@ -1584,44 +2074,107 @@ class EnvironmentRenderer {
     ctx.fill();
   }
 
+  // Sculpted 2-Tone Steven Universe Painterly-Cel Clouds
   drawCloud(ctx, cx, cy, scale, stage) {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.scale(scale, scale);
-    ctx.fillStyle = stage === 1 ? 'rgba(255, 230, 240, 0.32)' : 'rgba(240, 244, 255, 0.22)';
+
+    // Stage-harmonized cel cloud top & shadow belly palette
+    let topCol = 'rgba(255, 241, 242, 0.72)';
+    let botCol = 'rgba(216, 180, 254, 0.48)';
+    if (stage === 0) {
+      topCol = 'rgba(255, 237, 245, 0.76)';
+      botCol = 'rgba(216, 180, 254, 0.46)';
+    } else if (stage === 1) {
+      topCol = 'rgba(255, 243, 214, 0.82)';
+      botCol = 'rgba(244, 114, 182, 0.45)';
+    } else if (stage === 2) {
+      topCol = 'rgba(186, 230, 253, 0.36)';
+      botCol = 'rgba(49, 46, 129, 0.40)';
+    } else if (stage === 3) {
+      topCol = 'rgba(253, 186, 116, 0.34)';
+      botCol = 'rgba(107, 33, 168, 0.36)';
+    } else if (stage === 6) {
+      topCol = 'rgba(224, 242, 254, 0.58)';
+      botCol = 'rgba(56, 189, 248, 0.32)';
+    } else if (stage === 7) {
+      topCol = 'rgba(253, 242, 248, 0.42)';
+      botCol = 'rgba(190, 24, 93, 0.34)';
+    } else if (stage === 8) {
+      topCol = 'rgba(167, 243, 208, 0.32)';
+      botCol = 'rgba(6, 78, 59, 0.44)';
+    } else if (stage === 9) {
+      topCol = 'rgba(209, 250, 229, 0.34)';
+      botCol = 'rgba(15, 118, 110, 0.38)';
+    } else if (stage === 10) {
+      topCol = 'rgba(255, 255, 255, 0.75)';
+      botCol = 'rgba(203, 213, 225, 0.52)';
+    }
+
+    // Lit sculpted cloud puffs
+    ctx.fillStyle = topCol;
     ctx.beginPath();
     if (typeof ctx.roundRect === 'function') {
-      ctx.roundRect(-45, -6, 90, 18, 9);
+      ctx.roundRect(-48, -4, 96, 18, 9);
     } else {
-      ctx.rect(-45, -6, 90, 18);
+      ctx.rect(-48, -4, 96, 18);
     }
-    ctx.arc(-20, -10, 20, 0, Math.PI * 2);
-    ctx.arc(12, -14, 24, 0, Math.PI * 2);
-    ctx.arc(32, -8, 16, 0, Math.PI * 2);
+    ctx.arc(-22, -8, 21, 0, Math.PI * 2);
+    ctx.arc(10, -14, 26, 0, Math.PI * 2);
+    ctx.arc(34, -6, 17, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Flat cel-shaded cloud underside belly
+    ctx.fillStyle = botCol;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(-46, 3, 92, 11, 6);
+    } else {
+      ctx.rect(-46, 3, 92, 11);
+    }
     ctx.fill();
     ctx.restore();
   }
 
   getPlatformsForStage(stageIndex, isPractice = false) {
-    const pType = (stageIndex === 1) ? 'wood' :
-                  (stageIndex === 3 || stageIndex === 5 || stageIndex === 8 || stageIndex === 9) ? 'metal' :
-                  (stageIndex === 4) ? 'obsidian' : 'stone';
+    if (!this._platformsByStage) this._platformsByStage = {};
+    const effStage = (stageIndex === 0 || isPractice) ? 0 : stageIndex;
+    const key = effStage === 0 ? 'practice_0' : `stage_${effStage}`;
+    if (this._platformsByStage[key]) return this._platformsByStage[key];
 
-    if (stageIndex === 0 || isPractice) {
+    const stageMaterials = {
+      0: 'sky_marble',
+      1: 'boardwalk_wood',
+      2: 'warp_marble',
+      3: 'kindergarten_rock',
+      4: 'mantle_obsidian',
+      5: 'forge_iron',
+      6: 'glacier_ice',
+      7: 'zoo_rose',
+      8: 'homeworld_alloy',
+      9: 'trial_jade',
+      10: 'citadel_pearl'
+    };
+    const mat = stageMaterials[effStage] || 'sky_marble';
+
+    if (effStage === 0) {
       // Balanced Sky Spire Colonnade Arena (1280px single-screen combat ring)
-      return [
-        { x: 120, y: 460, width: 220, height: 24, type: pType },
-        { x: 220, y: 260, width: 190, height: 22, type: pType },
-        { x: 480, y: 360, width: 320, height: 24, type: pType },
-        { x: 540, y: 190, width: 200, height: 22, type: pType },
-        { x: 870, y: 260, width: 190, height: 22, type: pType },
-        { x: 940, y: 460, width: 220, height: 24, type: pType }
+      const practicePlats = [
+        { x: 120, y: 460, width: 220, height: 24, type: 'stone', material: mat },
+        { x: 220, y: 260, width: 190, height: 22, type: 'stone', material: mat },
+        { x: 480, y: 360, width: 320, height: 24, type: 'stone', material: mat },
+        { x: 540, y: 190, width: 200, height: 22, type: 'stone', material: mat },
+        { x: 870, y: 260, width: 190, height: 22, type: 'stone', material: mat },
+        { x: 940, y: 460, width: 220, height: 24, type: 'stone', material: mat }
       ];
+      this._platformsByStage[key] = practicePlats;
+      return practicePlats;
     }
 
-    // 10 Bespoke Per-Stage Arena Geometries (distinct spatial tactics & verticality per world)
+    // 10 Bespoke Per-Stage Arena Geometries (exact coordinates preserved!)
     const layouts = {
-      1: [ // Beach City Boardwalk: long boardwalk pier decks, Big Donut awning & temple overlook
+      1: [
         { x: 110, y: 480, width: 320, height: 24, type: 'wood' },
         { x: 520, y: 390, width: 240, height: 24, type: 'wood' },
         { x: 900, y: 470, width: 340, height: 26, type: 'wood' },
@@ -1630,7 +2183,7 @@ class EnvironmentRenderer {
         { x: 1890, y: 485, width: 320, height: 24, type: 'wood' },
         { x: 2140, y: 325, width: 240, height: 24, type: 'wood' }
       ],
-      2: [ // Ancient Sky Spire / Galaxy Warp: staggered aerial stepping pillars & high central skybridge
+      2: [
         { x: 140, y: 455, width: 190, height: 22, type: 'stone' },
         { x: 390, y: 330, width: 200, height: 22, type: 'stone' },
         { x: 670, y: 220, width: 210, height: 22, type: 'stone' },
@@ -1640,7 +2193,7 @@ class EnvironmentRenderer {
         { x: 1820, y: 365, width: 210, height: 22, type: 'stone' },
         { x: 2160, y: 460, width: 230, height: 22, type: 'stone' }
       ],
-      3: [ // Prime Kindergarten: narrow vertical injector gantries & canyon ledges
+      3: [
         { x: 130, y: 485, width: 210, height: 24, type: 'metal' },
         { x: 190, y: 330, width: 170, height: 22, type: 'metal' },
         { x: 540, y: 430, width: 220, height: 24, type: 'metal' },
@@ -1650,7 +2203,7 @@ class EnvironmentRenderer {
         { x: 1900, y: 440, width: 220, height: 24, type: 'metal' },
         { x: 2210, y: 295, width: 210, height: 22, type: 'metal' }
       ],
-      4: [ // Cluster Magma Core: obsidian cavern ledges straddling thermal geyser fissures
+      4: [
         { x: 120, y: 450, width: 240, height: 26, type: 'obsidian' },
         { x: 470, y: 345, width: 230, height: 24, type: 'obsidian' },
         { x: 850, y: 465, width: 230, height: 26, type: 'obsidian' },
@@ -1659,7 +2212,7 @@ class EnvironmentRenderer {
         { x: 1880, y: 340, width: 240, height: 24, type: 'obsidian' },
         { x: 2200, y: 450, width: 260, height: 26, type: 'obsidian' }
       ],
-      5: [ // Bismuth's Lava Forge: symmetric anvil work-tiers & high crucible catwalk
+      5: [
         { x: 150, y: 470, width: 260, height: 24, type: 'metal' },
         { x: 480, y: 340, width: 260, height: 24, type: 'metal' },
         { x: 920, y: 475, width: 280, height: 26, type: 'metal' },
@@ -1668,7 +2221,7 @@ class EnvironmentRenderer {
         { x: 1860, y: 340, width: 260, height: 24, type: 'metal' },
         { x: 2190, y: 470, width: 260, height: 24, type: 'metal' }
       ],
-      6: [ // Frozen North Tundra: asymmetric glacier arches + high icy summit over updraft
+      6: [
         { x: 130, y: 475, width: 250, height: 24, type: 'stone' },
         { x: 430, y: 365, width: 200, height: 24, type: 'stone' },
         { x: 750, y: 260, width: 240, height: 22, type: 'stone' },
@@ -1678,7 +2231,7 @@ class EnvironmentRenderer {
         { x: 1940, y: 465, width: 260, height: 24, type: 'stone' },
         { x: 2240, y: 285, width: 210, height: 22, type: 'stone' }
       ],
-      7: [ // Human Space Zoo: curved observation decks feeding aerial bounce-pad loops
+      7: [
         { x: 160, y: 450, width: 220, height: 24, type: 'stone' },
         { x: 460, y: 270, width: 230, height: 22, type: 'stone' },
         { x: 840, y: 410, width: 280, height: 26, type: 'stone' },
@@ -1687,7 +2240,7 @@ class EnvironmentRenderer {
         { x: 1910, y: 270, width: 230, height: 22, type: 'stone' },
         { x: 2210, y: 450, width: 230, height: 24, type: 'stone' }
       ],
-      8: [ // Homeworld Warship / Shore: military boarding catwalks flanking destabilizer choke
+      8: [
         { x: 120, y: 475, width: 260, height: 24, type: 'metal' },
         { x: 440, y: 350, width: 280, height: 24, type: 'metal' },
         { x: 880, y: 255, width: 280, height: 22, type: 'metal' },
@@ -1696,7 +2249,7 @@ class EnvironmentRenderer {
         { x: 1940, y: 370, width: 260, height: 24, type: 'metal' },
         { x: 2230, y: 480, width: 240, height: 24, type: 'metal' }
       ],
-      9: [ // Diamond Trial Chamber: elevated tribunal dais & high escape ventilation bridges
+      9: [
         { x: 140, y: 465, width: 240, height: 24, type: 'metal' },
         { x: 470, y: 330, width: 220, height: 22, type: 'metal' },
         { x: 820, y: 475, width: 320, height: 26, type: 'metal' },
@@ -1706,7 +2259,7 @@ class EnvironmentRenderer {
         { x: 1930, y: 330, width: 220, height: 22, type: 'metal' },
         { x: 2220, y: 465, width: 240, height: 24, type: 'metal' }
       ],
-      10: [ // White Diamond Citadel: grand stepped throne staircase & luminous light-bridges
+      10: [
         { x: 120, y: 485, width: 260, height: 24, type: 'stone' },
         { x: 430, y: 380, width: 240, height: 24, type: 'stone' },
         { x: 740, y: 275, width: 240, height: 24, type: 'stone' },
@@ -1718,283 +2271,658 @@ class EnvironmentRenderer {
       ]
     };
 
-    const chosen = layouts[stageIndex];
-    if (chosen) return chosen.map(p => ({ ...p }));
+    const chosen = layouts[effStage];
+    const result = (chosen || [
+      { x: 120, y: 475, width: 240, height: 24, type: 'stone' },
+      { x: 400, y: 360, width: 230, height: 24, type: 'stone' },
+      { x: 860, y: 460, width: 300, height: 26, type: 'stone' },
+      { x: 1200, y: 320, width: 280, height: 26, type: 'stone' },
+      { x: 1520, y: 460, width: 280, height: 26, type: 'stone' },
+      { x: 1880, y: 360, width: 250, height: 24, type: 'stone' },
+      { x: 2160, y: 475, width: 270, height: 24, type: 'stone' }
+    ]).map(p => ({ ...p, material: mat }));
 
-    return [
-      { x: 120, y: 475, width: 240, height: 24, type: pType },
-      { x: 400, y: 360, width: 230, height: 24, type: pType },
-      { x: 860, y: 460, width: 300, height: 26, type: pType },
-      { x: 1200, y: 320, width: 280, height: 26, type: pType },
-      { x: 1520, y: 460, width: 280, height: 26, type: pType },
-      { x: 1880, y: 360, width: 250, height: 24, type: pType },
-      { x: 2160, y: 475, width: 270, height: 24, type: pType }
-    ];
+    this._platformsByStage[key] = result;
+    return result;
   }
 
-  drawPlatform(ctx, plat) {
-    ctx.save();
+  // Biome-Matched Hand-Crafted World Platforms (Offscreen-Cached, Crisp #0f172a Ink, ZERO shadowBlur!)
+  drawPlatform(ctx, plat, stageIndex = null) {
     const x = plat.x;
     const y = plat.y;
     const w = plat.width;
     const h = plat.height;
     const anim = this.animTime || 0;
+    const mat = plat.material || (
+      plat.type === 'wood' ? 'boardwalk_wood' :
+      plat.type === 'obsidian' ? 'mantle_obsidian' :
+      plat.type === 'metal' ? 'forge_iron' : 'warp_marble'
+    );
 
-    if (plat.type === 'wood') {
-      // Weathered Boardwalk Timber Slabs with Heavy Pilings & Brass Hardware
-      ctx.fillStyle = '#451a03';
-      ctx.fillRect(x + 22, y + h, 14, 130);
-      ctx.fillRect(x + w - 36, y + h, 14, 130);
-      ctx.fillStyle = '#270e02';
-      ctx.fillRect(x + 22, y + h, 4, 130);
-      ctx.fillRect(x + w - 36, y + h, 4, 130);
-
-      // Angled Timber Struts
-      ctx.strokeStyle = '#381604';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(x + 28, y + h + 24); ctx.lineTo(x + 8, y + h + 4);
-      ctx.moveTo(x + w - 28, y + h + 24); ctx.lineTo(x + w - 8, y + h + 4);
-      ctx.stroke();
-
-      // Main Timber Decking
-      const woodGrad = ctx.createLinearGradient(x, y, x, y + h);
-      woodGrad.addColorStop(0, '#f59e0b');
-      woodGrad.addColorStop(0.28, '#b45309');
-      woodGrad.addColorStop(1, '#5c2306');
-      ctx.fillStyle = woodGrad;
-      ctx.strokeStyle = '#2d1406';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(x, y, w, h, 6);
-      else ctx.rect(x, y, w, h);
-      ctx.fill();
-      ctx.stroke();
-
-      // Chamfered Golden Wood Top Edge Highlight
-      ctx.fillStyle = '#fde68a';
-      ctx.fillRect(x + 4, y + 2, w - 8, 3.5);
-
-      // Plank Grooves & Brass Carriage Bolts
-      ctx.strokeStyle = '#451a03';
-      ctx.lineWidth = 2;
-      for (let px = x + 38; px < x + w - 10; px += 42) {
-        ctx.beginPath();
-        ctx.moveTo(px, y + 3);
-        ctx.lineTo(px, y + h - 2);
-        ctx.stroke();
-
-        ctx.fillStyle = '#d97706';
-        ctx.beginPath();
-        ctx.arc(px - 10, y + 7, 2.5, 0, Math.PI * 2);
-        ctx.arc(px - 10, y + h - 7, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#1e293b';
-        ctx.beginPath();
-        ctx.arc(px - 10, y + 7, 1.2, 0, Math.PI * 2);
-        ctx.arc(px - 10, y + h - 7, 1.2, 0, Math.PI * 2);
-        ctx.fill();
+    // Offscreen-cache static platform geometry per (stage, style, width, height) -> 1 drawImage/frame!
+    if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+      if (!this._platCache) this._platCache = new Map();
+      const key = `${stageIndex ?? 's'}_${mat}_${Math.round(w)}_${Math.round(h)}`;
+      let cached = this._platCache.get(key);
+      if (!cached) {
+        const padX = 16;
+        const padTop = 18;
+        const padBottom = (mat === 'boardwalk_wood') ? 132 : 54;
+        const off = document.createElement('canvas');
+        off.width = Math.ceil(w) + padX * 2;
+        off.height = Math.ceil(h) + padTop + padBottom;
+        const offCtx = typeof off.getContext === 'function' ? off.getContext('2d') : null;
+        if (offCtx) {
+          this._renderPlatformArt(offCtx, padX, padTop, w, h, mat, false);
+          cached = { canvas: off, padX, padTop };
+          this._platCache.set(key, cached);
+        }
       }
-
-      // Hanging Coastal Rope / Kelp Fronds
-      ctx.strokeStyle = '#78350f';
-      ctx.lineWidth = 1.8;
-      for (let rx = x + 60; rx < x + w - 50; rx += 70) {
-        const sway = Math.sin(anim * 2.5 + rx * 0.05) * 4;
-        ctx.beginPath();
-        ctx.moveTo(rx, y + h);
-        ctx.quadraticCurveTo(rx + sway, y + h + 14, rx + sway * 0.5, y + h + 26);
-        ctx.stroke();
+      if (cached) {
+        ctx.drawImage(cached.canvas, x - cached.padX, y - cached.padTop);
+        if (mat === 'boardwalk_wood') {
+          this._drawBoardwalkRope(ctx, x, y, w, h, anim);
+        }
+        return;
       }
-    } else if (plat.type === 'stone') {
-      // Ancient Gem Sky Spire Runic Marble Slab with Crystalline Inlays
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
-      ctx.fillRect(x + 4, y + h, w - 8, 7);
+    }
 
-      // Carved Marble Support Corbels Underneath
-      ctx.fillStyle = '#cbd5e1';
+    ctx.save();
+    this._renderPlatformArt(ctx, x, y, w, h, mat, true);
+    ctx.restore();
+  }
+
+  _drawBoardwalkRope(ctx, x, y, w, h, anim) {
+    // Gently swaying coastal mooring rope (animated live over cached boardwalk slab)
+    ctx.strokeStyle = '#92400e';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    for (let rx = x + 68; rx < x + w - 54; rx += 84) {
+      const sway = Math.sin(anim * 2.2 + rx * 0.05) * 3.5;
+      ctx.moveTo(rx, y + h + 7);
+      ctx.quadraticCurveTo(rx + sway, y + h + 17, rx + sway * 0.5, y + h + 26);
+    }
+    ctx.stroke();
+  }
+
+  _renderPlatformArt(ctx, x, y, w, h, mat, includeAnimated = true) {
+    const anim = this.animTime || 0;
+
+    // Helper: chamfered architectural slab path (sharper, more hand-crafted than generic rounded UI pills)
+    const traceChamferedSlab = (sx, sy, sw, sh, c = 5) => {
+      const ch = Math.min(c, sh * 0.4, sw * 0.15);
       ctx.beginPath();
-      ctx.moveTo(x + 18, y + h); ctx.lineTo(x + 28, y + h + 14); ctx.lineTo(x + 12, y + h + 14); ctx.closePath();
-      ctx.moveTo(x + w - 18, y + h); ctx.lineTo(x + w - 12, y + h + 14); ctx.lineTo(x + w - 28, y + h + 14); ctx.closePath();
+      ctx.moveTo(sx + ch, sy);
+      ctx.lineTo(sx + sw - ch, sy);
+      ctx.lineTo(sx + sw, sy + ch);
+      ctx.lineTo(sx + sw, sy + sh - ch);
+      ctx.lineTo(sx + sw - ch, sy + sh);
+      ctx.lineTo(sx + ch, sy + sh);
+      ctx.lineTo(sx, sy + sh - ch);
+      ctx.lineTo(sx, sy + ch);
+      ctx.closePath();
+    };
+
+    // Helper: draw beveled architectural slab with crisp 2.2px #0f172a ink outline (zero shadowBlur)
+    const drawBevelSlab = (baseCol, hiCol, midShadeCol, deepShadeCol, chamfer = 5) => {
+      // Soft flat drop-shadow lip beneath platform
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.34)';
+      ctx.fillRect(x + 6, y + h, w - 12, 5);
+
+      // Main slab fill
+      ctx.fillStyle = baseCol;
+      traceChamferedSlab(x, y, w, h, chamfer);
       ctx.fill();
 
-      const stoneGrad = ctx.createLinearGradient(x, y, x, y + h);
-      stoneGrad.addColorStop(0, '#ffffff');
-      stoneGrad.addColorStop(0.3, '#e2e8f0');
-      stoneGrad.addColorStop(0.7, '#94a3b8');
-      stoneGrad.addColorStop(1, '#475569');
-      ctx.fillStyle = stoneGrad;
+      // Clipped interior cel-bevel bands
+      ctx.save();
+      traceChamferedSlab(x, y, w, h, chamfer);
+      ctx.clip();
+
+      // Crisp top key-light bevel
+      ctx.fillStyle = hiCol;
+      ctx.fillRect(x, y, w, Math.max(4, Math.round(h * 0.24)));
+
+      // Mid-lower form shadow band
+      ctx.fillStyle = midShadeCol;
+      ctx.fillRect(x, y + Math.round(h * 0.60), w, Math.round(h * 0.40));
+
+      // Deep underside rim shadow
+      ctx.fillStyle = deepShadeCol;
+      ctx.fillRect(x, y + h - 5, w, 5);
+
+      // Subtle right-edge directional ambient shadow
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+      ctx.fillRect(x + w - 12, y, 12, h);
+      ctx.restore();
+
+      // Crisp #0f172a cartoon ink outline
       ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(x, y, w, h, 6);
-      else ctx.rect(x, y, w, h);
-      ctx.fill();
+      ctx.lineWidth = 2.2;
+      ctx.lineJoin = 'round';
+      traceChamferedSlab(x, y, w, h, chamfer);
       ctx.stroke();
+    };
 
-      // Luminous Cyan Crystalline Rim Cap
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(x + 4, y + 2, w - 8, 3.5);
+    if (mat === 'sky_marble' || mat === 'zoo_rose') {
+      // Stages 0 & 7 (Ancient Sky Arena): Weathered Warm Ivory/Sandstone Marble Temple Slabs
+      const isStage7 = (mat === 'zoo_rose');
 
-      // Glowing Cyan Gem Runic Line
-      ctx.strokeStyle = '#0ea5e9';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(x + 18, y + h / 2);
-      ctx.lineTo(x + w - 18, y + h / 2);
-      ctx.stroke();
-
-      // Golden Gem Filigree Corner Brackets
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(x + 2, y + 2, 8, 8);
-      ctx.fillRect(x + w - 10, y + 2, 8, 8);
-      ctx.fillRect(x + 2, y + h - 10, 8, 8);
-      ctx.fillRect(x + w - 10, y + h - 10, 8, 8);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(x + 4, y + 4, 4, 4);
-      ctx.fillRect(x + w - 8, y + 4, 4, 4);
-
-      // Hanging Crystalline Stalactites / Prisms Underneath
-      for (let sx = x + 44; sx < x + w - 40; sx += 54) {
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.75)';
+      // Shaded carved stone corbel brackets underneath
+      const drawBracket = (bx, dir) => {
+        ctx.fillStyle = '#c4b49a';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(sx - 5, y + h);
-        ctx.lineTo(sx + 5, y + h);
-        ctx.lineTo(sx, y + h + 13);
+        ctx.moveTo(bx, y + h);
+        ctx.lineTo(bx + dir * 24, y + h);
+        ctx.lineTo(bx + dir * 16, y + h + 14);
+        ctx.lineTo(bx + dir * 4, y + h + 14);
         ctx.closePath();
         ctx.fill();
+        // Bracket shadow facet
+        ctx.fillStyle = '#8c7a62';
+        ctx.beginPath();
+        ctx.moveTo(bx + dir * 12, y + h);
+        ctx.lineTo(bx + dir * 24, y + h);
+        ctx.lineTo(bx + dir * 16, y + h + 14);
+        ctx.lineTo(bx + dir * 10, y + h + 14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(bx, y + h);
+        ctx.lineTo(bx + dir * 24, y + h);
+        ctx.lineTo(bx + dir * 16, y + h + 14);
+        ctx.lineTo(bx + dir * 4, y + h + 14);
+        ctx.closePath();
+        ctx.stroke();
+      };
+      drawBracket(x + 14, 1);
+      drawBracket(x + w - 14, -1);
+
+      // Recessed sandstone sub-cornice
+      ctx.fillStyle = '#a8967c';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(x + 28, y + h, w - 56, 6);
+      ctx.strokeRect(x + 28, y + h, w - 56, 6);
+
+      // Main weathered warm ivory/sandstone marble slab
+      drawBevelSlab(
+        isStage7 ? '#f5e8de' : '#f2e8d5',
+        '#fffdf7',
+        isStage7 ? '#dfc6b8' : '#dbcaa9',
+        '#9c886c',
+        4
+      );
+
+      // Stone ashlar block seams & subtle weathered cracks
+      ctx.strokeStyle = '#786752';
+      ctx.lineWidth = 1.5;
+      let blockIdx = 0;
+      for (let sx = x + 46; sx < x + w - 26; sx += 52) {
+        ctx.beginPath();
+        ctx.moveTo(sx, y + 2);
+        ctx.lineTo(sx, y + h - 2);
+        ctx.stroke();
+        // Delicate sunlit seam highlight
+        ctx.strokeStyle = 'rgba(255, 253, 245, 0.7)';
+        ctx.beginPath();
+        ctx.moveTo(sx + 1.5, y + 3);
+        ctx.lineTo(sx + 1.5, y + h - 4);
+        ctx.stroke();
+        ctx.strokeStyle = '#786752';
+        // Subtle weathered crack on alternating blocks
+        if (blockIdx % 2 === 0) {
+          ctx.beginPath();
+          ctx.moveTo(sx - 18, y + 2);
+          ctx.lineTo(sx - 13, y + 8);
+          ctx.lineTo(sx - 16, y + 13);
+          ctx.stroke();
+        }
+        blockIdx++;
       }
 
-      // Small Ambient Fern Sprouts on Platform Top (Sample Map Detail!)
-      ctx.fillStyle = '#4ade80';
-      for (let fx = x + 30; fx < x + w - 25; fx += 80) {
-        const sw = Math.sin(anim * 3.0 + fx * 0.08) * 2;
-        ctx.beginPath();
-        ctx.moveTo(fx, y);
-        ctx.quadraticCurveTo(fx + sw - 6, y - 8, fx + sw - 8, y - 13);
-        ctx.quadraticCurveTo(fx + sw - 3, y - 6, fx, y);
-        ctx.quadraticCurveTo(fx + sw + 5, y - 9, fx + sw + 7, y - 14);
-        ctx.quadraticCurveTo(fx + sw + 2, y - 6, fx, y);
-        ctx.fill();
-      }
-    } else if (plat.type === 'metal') {
-      // Prime Kindergarten / Forge Industrial Metal Slab with Heavy Brackets
-      ctx.strokeStyle = '#1e293b';
-      ctx.lineWidth = 4;
+      // Carved gold trim line with recessed shadow groove
+      const trimY = y + Math.round(h * 0.5) - 1;
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(x + 12, trimY + 2, w - 24, 1.5);
+      ctx.fillStyle = isStage7 ? '#f59e0b' : '#eab308';
+      ctx.fillRect(x + 12, trimY - 1, w - 24, 3);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(x + 14, trimY - 1, w - 28, 1.2);
+
+      // Temple corner gold filigree & center diamond relief
+      ctx.fillStyle = isStage7 ? '#f472b6' : '#facc15';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.4;
+      this.drawDiamondInsignia(ctx, x + w * 0.5, y + h * 0.5, 5.5);
+      ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(x + 5, y + 4, 5, 5);
+      ctx.fillRect(x + w - 10, y + 4, 5, 5);
+
+    } else if (mat === 'boardwalk_wood') {
+      // Stage 1 (Beach City): Warm Weathered Boardwalk Timber Planks & Support Beams
+      // Vertical wooden support pilings with sunlit & shadow faces
+      const drawBeam = (bx) => {
+        ctx.fillStyle = '#5c280b';
+        ctx.fillRect(bx, y + h, 16, 124);
+        ctx.fillStyle = '#85421a';
+        ctx.fillRect(bx + 2, y + h, 5, 124);
+        ctx.fillStyle = '#361405';
+        ctx.fillRect(bx + 11, y + h, 5, 124);
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx, y + h, 16, 124);
+      };
+      drawBeam(x + 22);
+      drawBeam(x + w - 38);
+
+      // Diagonal timber knee-brace struts
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(x + 18, y + h); ctx.lineTo(x + 6, y + h + 22);
-      ctx.moveTo(x + w - 18, y + h); ctx.lineTo(x + w - 6, y + h + 22);
+      ctx.moveTo(x + 30, y + h + 26); ctx.lineTo(x + 8, y + h + 3);
+      ctx.moveTo(x + w - 30, y + h + 26); ctx.lineTo(x + w - 8, y + h + 3);
+      ctx.stroke();
+      ctx.strokeStyle = '#7c3610';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(x + 30, y + h + 26); ctx.lineTo(x + 8, y + h + 3);
+      ctx.moveTo(x + w - 30, y + h + 26); ctx.lineTo(x + w - 8, y + h + 3);
       ctx.stroke();
 
-      const metalGrad = ctx.createLinearGradient(x, y, x, y + h);
-      metalGrad.addColorStop(0, '#64748b');
-      metalGrad.addColorStop(0.35, '#334155');
-      metalGrad.addColorStop(1, '#0f172a');
-      ctx.fillStyle = metalGrad;
-      ctx.strokeStyle = '#020617';
-      ctx.lineWidth = 3;
+      // Dark cedar underside cross-beam shadow
+      ctx.fillStyle = '#451a07';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.fillRect(x + 8, y + h, w - 16, 7);
+      ctx.strokeRect(x + 8, y + h, w - 16, 7);
+
+      // Main weathered boardwalk timber slab
+      drawBevelSlab('#c67b38', '#f6cf8a', '#9c541f', '#5e2b0d', 3);
+
+      // Individual plank seams, alternating plank warmth, wood grain & nail heads
+      let pIdx = 0;
+      for (let px = x + 36; px < x + w - 10; px += 38) {
+        if (pIdx % 2 === 0) {
+          ctx.fillStyle = 'rgba(69, 26, 3, 0.13)';
+          ctx.fillRect(px - 36, y + 3, 35, h - 6);
+        }
+        // Subtle horizontal wood grain streaks
+        ctx.strokeStyle = 'rgba(92, 40, 11, 0.32)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(px - 30, y + Math.round(h * 0.42));
+        ctx.lineTo(px - 8, y + Math.round(h * 0.42));
+        ctx.moveTo(px - 24, y + Math.round(h * 0.68));
+        ctx.lineTo(px - 4, y + Math.round(h * 0.68));
+        ctx.stroke();
+
+        // Crisp vertical plank seam
+        ctx.strokeStyle = '#3b1706';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(px, y + 1.5);
+        ctx.lineTo(px, y + h - 1.5);
+        ctx.stroke();
+
+        // Nail heads (2 per plank)
+        for (const ny of [y + 6, y + h - 8]) {
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(px - 9, ny, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fde68a';
+          ctx.fillRect(px - 10, ny - 1, 1.4, 1.4);
+        }
+        pIdx++;
+      }
+
+      if (includeAnimated) {
+        this._drawBoardwalkRope(ctx, x, y, w, h, anim);
+      }
+
+    } else if (mat === 'warp_marble') {
+      // Stage 2 (Galaxy Warp): Ancient Sea-Spire Cyan-Teal & White Marble Crystal Slabs
+      // Faceted crystal underside spire teeth
+      for (let sx = x + 34; sx < x + w - 26; sx += 52) {
+        const drop = 11 + ((sx * 5) % 8);
+        ctx.fillStyle = '#0e7490';
+        ctx.beginPath();
+        ctx.moveTo(sx - 9, y + h);
+        ctx.lineTo(sx + 9, y + h);
+        ctx.lineTo(sx, y + h + drop);
+        ctx.closePath();
+        ctx.fill();
+        // Lit pale-aqua left crystal facet
+        ctx.fillStyle = '#67e8f9';
+        ctx.beginPath();
+        ctx.moveTo(sx - 9, y + h);
+        ctx.lineTo(sx, y + h);
+        ctx.lineTo(sx, y + h + drop);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(sx - 9, y + h);
+        ctx.lineTo(sx + 9, y + h);
+        ctx.lineTo(sx, y + h + drop);
+        ctx.closePath();
+        ctx.stroke();
+      }
+
+      // Main cyan-teal & white marble crystal slab
+      drawBevelSlab('#c8eef5', '#f2feff', '#67cfe3', '#155e75', 6);
+
+      // Faceted diamond-cut geometric grooves along front face
+      ctx.strokeStyle = '#0e7490';
+      ctx.lineWidth = 1.6;
+      const midY = y + h * 0.5;
       ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(x, y, w, h, 6);
-      else ctx.rect(x, y, w, h);
+      ctx.moveTo(x + 12, midY);
+      ctx.lineTo(x + w - 12, midY);
+      ctx.stroke();
+      for (let gx = x + 36; gx < x + w - 24; gx += 46) {
+        ctx.beginPath();
+        ctx.moveTo(gx - 10, midY);
+        ctx.lineTo(gx, y + 4);
+        ctx.lineTo(gx + 10, midY);
+        ctx.lineTo(gx, y + h - 4);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(236, 254, 255, 0.55)';
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Crisp pale-aqua top specular highlight streak & center crystal insignia
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x + 10, y + 2, w - 20, 2.5);
+      ctx.fillStyle = '#22d3ee';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.6;
+      this.drawDiamondInsignia(ctx, x + w * 0.5, midY, 6);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      this.drawDiamondInsignia(ctx, x + w * 0.5 - 1, midY - 1, 2.5);
+
+    } else if (mat === 'kindergarten_rock') {
+      // Stage 3 (Kindergarten): Cracked Dusky Burgundy-Slate Canyon Rock Ledges
+      // Jagged layered rock underside silhouette
+      ctx.fillStyle = '#3b172c';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x + 6, y + h);
+      const segs = Math.max(4, Math.floor(w / 42));
+      for (let i = 1; i < segs; i++) {
+        const rx = x + (w * i) / segs;
+        const jag = 9 + ((Math.round(rx) * 13) % 10);
+        ctx.lineTo(rx, y + h + jag);
+      }
+      ctx.lineTo(x + w - 6, y + h);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Top Steel Grip Lip
-      ctx.fillStyle = '#94a3b8';
-      ctx.fillRect(x + 4, y + 2, w - 8, 3.5);
+      // Main dusky burgundy-slate canyon rock body
+      drawBevelSlab('#7a3b4b', '#b86d78', '#542438', '#2e1121', 4);
 
-      // Yellow & Black Diagonal Hazard Caution Stripes
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(x + 4, y + h - 8, w - 8, 6);
-      ctx.clip();
-      ctx.fillStyle = '#eab308';
-      ctx.fillRect(x + 4, y + h - 8, w - 8, 6);
-      ctx.fillStyle = '#0f172a';
-      for (let sx = x - 20; sx < x + w + 20; sx += 14) {
+      // Layered geological strata bands
+      ctx.fillStyle = 'rgba(46, 17, 33, 0.35)';
+      ctx.fillRect(x + 4, y + Math.round(h * 0.34), w - 8, 3);
+      ctx.fillStyle = 'rgba(184, 109, 120, 0.32)';
+      ctx.fillRect(x + 6, y + Math.round(h * 0.54), w - 12, 2.5);
+
+      // Jagged canyon rock cracks
+      ctx.strokeStyle = '#240b18';
+      ctx.lineWidth = 1.6;
+      for (let rx = x + 32; rx < x + w - 24; rx += 48) {
         ctx.beginPath();
-        ctx.moveTo(sx, y + h - 8);
-        ctx.lineTo(sx + 7, y + h - 8);
-        ctx.lineTo(sx, y + h);
-        ctx.lineTo(sx - 7, y + h);
+        ctx.moveTo(rx, y + 3);
+        ctx.lineTo(rx + 6, y + Math.round(h * 0.48));
+        ctx.lineTo(rx - 2, y + h - 4);
+        ctx.stroke();
+      }
+
+      // Faint rose-quartz crystal flecks embedded in the canyon rock
+      for (let fx = x + 22; fx < x + w - 18; fx += 34) {
+        const fy = y + 6 + ((Math.round(fx) * 7) % Math.max(4, h - 12));
+        ctx.fillStyle = (Math.round(fx) % 2 === 0) ? '#f9a8d4' : '#e879f9';
+        this.drawDiamondInsignia(ctx, fx, fy, 3.2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(fx - 1, fy - 1.5, 1.5, 1.5);
+      }
+
+      // Emerging amethyst/rose-quartz crystal tooth on left edge
+      ctx.fillStyle = '#f472b6';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(x + 16, y); ctx.lineTo(x + 22, y - 10); ctx.lineTo(x + 28, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+    } else if (mat === 'mantle_obsidian' || mat === 'forge_iron') {
+      // Stages 4–5 (Bismuth's Forge): Dark Forged Obsidian-Ironstone Slabs with Bolted Plates & Lava Veins
+      // Heavy ironstone underside brackets / basalt teeth
+      for (let bx = x + 34; bx < x + w - 24; bx += 64) {
+        ctx.fillStyle = '#1b1424';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(bx - 10, y + h);
+        ctx.lineTo(bx + 10, y + h);
+        ctx.lineTo(bx + 5, y + h + 11);
+        ctx.lineTo(bx - 5, y + h + 11);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Warm amber lava reflection dot on underside tooth
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(bx - 3, y + h + 7, 6, 2);
+      }
+
+      // Main dark forged obsidian-ironstone slab
+      drawBevelSlab('#2d2438', '#615375', '#1c1526', '#0d0914', 4);
+
+      // Bolted bevel armor plates & rivets
+      for (let rx = x + 44; rx < x + w - 16; rx += 46) {
+        // Plate seam + lit bevel edge
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(rx, y + 2);
+        ctx.lineTo(rx, y + h - 2);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(148, 134, 173, 0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(rx + 2, y + 3);
+        ctx.lineTo(rx + 2, y + h - 4);
+        ctx.stroke();
+
+        // Corner bolts
+        for (const by of [y + 6, y + h - 7]) {
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(rx - 9, by, 2.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#94a3b8';
+          ctx.beginPath();
+          ctx.arc(rx - 9.4, by - 0.4, 1.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Glowing warm amber lava-vein seam accents (crisp 2-layer flat cel stroke, ZERO shadowBlur!)
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x + 10, y + Math.round(h * 0.56));
+      for (let lx = x + 38; lx < x + w - 16; lx += 44) {
+        const zig = ((Math.round(lx) % 88) < 44) ? -3 : 3;
+        ctx.lineTo(lx, y + Math.round(h * 0.56) + zig);
+      }
+      ctx.lineTo(x + w - 10, y + Math.round(h * 0.56));
+      ctx.strokeStyle = '#ea580c';
+      ctx.lineWidth = 3.8;
+      ctx.stroke();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+    } else if (mat === 'glacier_ice') {
+      // Stage 6 (Frozen North): Faceted Glacial Ice-Crystal Shelves with Snow Cap & Icicle Teeth
+      // Subtle translucent icicle teeth underneath
+      for (let ix = x + 22; ix < x + w - 18; ix += 34) {
+        const len = 9 + ((Math.round(ix) * 7) % 13);
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.78)';
+        ctx.beginPath();
+        ctx.moveTo(ix - 5, y + h);
+        ctx.lineTo(ix + 5, y + h);
+        ctx.lineTo(ix, y + h + len);
+        ctx.closePath();
+        ctx.fill();
+        // Bright left icicle highlight
+        ctx.fillStyle = 'rgba(240, 249, 255, 0.85)';
+        ctx.beginPath();
+        ctx.moveTo(ix - 4, y + h);
+        ctx.lineTo(ix, y + h);
+        ctx.lineTo(ix, y + h + len * 0.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(ix - 5, y + h);
+        ctx.lineTo(ix + 5, y + h);
+        ctx.lineTo(ix, y + h + len);
+        ctx.closePath();
+        ctx.stroke();
+      }
+
+      // Main faceted glacial ice-crystal shelf
+      drawBevelSlab('#38bdf8', '#e0f2fe', '#0284c7', '#075985', 6);
+
+      // Diagonal crystal facet refraction planes
+      ctx.save();
+      traceChamferedSlab(x, y, w, h, 6);
+      ctx.clip();
+      for (let rx = x + 18; rx < x + w - 20; rx += 46) {
+        ctx.fillStyle = 'rgba(240, 249, 255, 0.48)';
+        ctx.beginPath();
+        ctx.moveTo(rx, y + 4);
+        ctx.lineTo(rx + 15, y + 4);
+        ctx.lineTo(rx + 5, y + h - 2);
+        ctx.lineTo(rx - 10, y + h - 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(12, 74, 110, 0.22)';
+        ctx.beginPath();
+        ctx.moveTo(rx + 15, y + 4);
+        ctx.lineTo(rx + 24, y + 4);
+        ctx.lineTo(rx + 14, y + h - 2);
+        ctx.lineTo(rx + 5, y + h - 2);
         ctx.closePath();
         ctx.fill();
       }
       ctx.restore();
 
-      // Steel Plate Rivets
-      ctx.fillStyle = '#cbd5e1';
-      for (let rx = x + 16; rx < x + w; rx += 36) {
-        ctx.beginPath();
-        ctx.arc(rx, y + 8, 2.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Hanging Power Conduit Wires Underneath
-      ctx.strokeStyle = '#0284c7';
+      // Crisp white snow-cap drift along top edge with scalloped overhangs
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 1.8;
-      for (let wx = x + 50; wx < x + w - 40; wx += 65) {
-        ctx.beginPath();
-        ctx.moveTo(wx, y + h);
-        ctx.quadraticCurveTo(wx + 12, y + h + 15, wx + 24, y + h);
-        ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x + 3, y + 6);
+      ctx.lineTo(x + 3, y + 1);
+      ctx.quadraticCurveTo(x + w * 0.25, y - 3, x + w * 0.5, y);
+      ctx.quadraticCurveTo(x + w * 0.75, y - 3, x + w - 3, y + 1);
+      ctx.lineTo(x + w - 3, y + 6);
+      // Scalloped snow drift underside
+      for (let sx = x + w - 16; sx >= x + 10; sx -= 28) {
+        const dip = 6 + ((Math.round(sx) * 3) % 5);
+        ctx.quadraticCurveTo(sx + 8, y + dip + 3, sx, y + 6);
       }
-    } else if (plat.type === 'obsidian') {
-      // Subterranean Mantle Core Volcanic Obsidian Slabs
-      ctx.fillStyle = '#0f051d';
-      ctx.strokeStyle = '#2e1065';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(x, y, w, h, 6);
-      else ctx.rect(x, y, w, h);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Glowing Magma Cap Lip
-      const lavaPulse = Math.sin(anim * 4) * 0.2 + 0.8;
-      ctx.fillStyle = `rgba(249, 115, 22, ${lavaPulse})`;
-      ctx.fillRect(x + 4, y + 2, w - 8, 3.5);
+    } else {
+      // Stages 8–10 (Homeworld Palace & White Diamond Citadel):
+      // Sleek Faceted Pearl-White & Pale-Lavender Diamond-Authority Architectural Ledges
+      const isCitadel = (mat === 'citadel_pearl');
 
-      // Molten Vein Fissure
-      ctx.strokeStyle = '#f97316';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(x + 8, y + 6);
-      ctx.lineTo(x + 40, y + h - 5);
-      ctx.lineTo(x + 95, y + 4);
-      ctx.lineTo(x + 130, y + h - 6);
-      ctx.stroke();
-
-      ctx.fillStyle = '#fbbf24';
-      ctx.beginPath();
-      ctx.arc(x + 40, y + h - 5, 2.5, 0, Math.PI * 2);
-      ctx.arc(x + 95, y + 4, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Hanging Basalt Stalactites with Dripping Ember Sparks
-      for (let bx = x + 40; bx < x + w - 30; bx += 55) {
-        ctx.fillStyle = '#1e1b4b';
+      // Geometric diamond-cut underside notches
+      const notchXs = [x + 32, x + w * 0.5, x + w - 32];
+      for (let i = 0; i < notchXs.length; i++) {
+        const nx = notchXs[i];
+        const halfW = (i === 1) ? 20 : 12;
+        const drop = (i === 1) ? 14 : 9;
+        ctx.fillStyle = isCitadel ? '#ddd6fe' : '#c4b5fd';
         ctx.beginPath();
-        ctx.moveTo(bx - 6, y + h);
-        ctx.lineTo(bx + 6, y + h);
-        ctx.lineTo(bx, y + h + 14);
+        ctx.moveTo(nx - halfW, y + h);
+        ctx.lineTo(nx + halfW, y + h);
+        ctx.lineTo(nx, y + h + drop);
         ctx.closePath();
         ctx.fill();
-        // Ember tip
-        ctx.fillStyle = '#f97316';
+        // Right shadow facet on diamond notch
+        ctx.fillStyle = '#94a3b8';
         ctx.beginPath();
-        ctx.arc(bx, y + h + 14, 1.8, 0, Math.PI * 2);
+        ctx.moveTo(nx, y + h);
+        ctx.lineTo(nx + halfW, y + h);
+        ctx.lineTo(nx, y + h + drop);
+        ctx.closePath();
         ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(nx - halfW, y + h);
+        ctx.lineTo(nx + halfW, y + h);
+        ctx.lineTo(nx, y + h + drop);
+        ctx.closePath();
+        ctx.stroke();
       }
-    }
 
-    // Sample-map Ambient Edge Sconce Sparkle on Platforms
-    const sconcePulse = 0.7 + 0.3 * Math.sin(anim * 4.5 + x);
-    ctx.fillStyle = '#fef08a';
-    ctx.globalAlpha = sconcePulse;
-    this.drawDiamondInsignia(ctx, x + 8, y - 4, 4);
-    this.drawDiamondInsignia(ctx, x + w - 8, y - 4, 4);
-    ctx.restore();
+      // Main sleek pearl-white & pale-lavender faceted slab
+      drawBevelSlab(
+        isCitadel ? '#f8fafc' : '#ede9fe',
+        '#ffffff',
+        isCitadel ? '#e2e8f0' : '#c4b5fd',
+        isCitadel ? '#94a3b8' : '#7c6fa8',
+        6
+      );
+
+      // Angular Diamond-authority architectural facet lines
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.55)';
+      ctx.lineWidth = 1.5;
+      for (let fx = x + 42; fx < x + w - 28; fx += 56) {
+        ctx.beginPath();
+        ctx.moveTo(fx, y + 2);
+        ctx.lineTo(fx - 9, y + h - 2);
+        ctx.stroke();
+      }
+
+      // Subtle gold & cyan Diamond-authority horizontal trim
+      const midY = y + Math.round(h * 0.5);
+      ctx.fillStyle = isCitadel ? '#fde047' : '#22d3ee';
+      ctx.fillRect(x + 14, midY - 1.5, w - 28, 3);
+      ctx.fillStyle = isCitadel ? '#a5f3fc' : '#fde047';
+      ctx.fillRect(x + 24, midY - 0.5, w - 48, 1);
+
+      // Centerpiece faceted Diamond-authority emblem
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.6;
+      this.drawDiamondInsignia(ctx, x + w * 0.5, midY, 7);
+      ctx.stroke();
+      ctx.fillStyle = isCitadel ? '#fde047' : '#67e8f9';
+      this.drawDiamondInsignia(ctx, x + w * 0.5, midY, 3.2);
+    }
   }
 }
 
