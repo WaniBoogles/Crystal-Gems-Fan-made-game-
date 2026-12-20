@@ -2,6 +2,10 @@ class StevenUniverseGame {
   constructor() {
     this.canvas = document.getElementById('gameCanvas');
     this.ctx = this.canvas ? this.canvas.getContext('2d', { alpha: false }) : null;
+    if (this.ctx) {
+      this.ctx.imageSmoothingEnabled = true;
+      this.ctx.imageSmoothingQuality = 'high';
+    }
     this.audio = new GemAudioEngine();
     this.particles = new ParticleSystem();
     const cw = (this.canvas && typeof this.canvas.width === 'number' && !isNaN(this.canvas.width) && this.canvas.width > 0) ? this.canvas.width : 1280;
@@ -21,6 +25,10 @@ class StevenUniverseGame {
     this.combatBadgeText = '';
     this.combatBadgeColor = '#fde047';
     this.combatBadgeTimer = 0;
+    this.ultCutin = null;
+    this.surgeCutin = null;
+    this.practiceTrials = null;
+    this._ultCutinPortraitCache = {};
     this.environment = new EnvironmentRenderer(cw, ch, this.stageWidth);
 
     this.playerMode = SafeStorage.getItem('su_playerMode') || '1p';
@@ -88,6 +96,11 @@ class StevenUniverseGame {
     this.versusRoundNum = 1;
     this.versusTimer = 99;
     this.versusRoundOver = false;
+    this.countdownActive = false;
+    this.countdownTimer = 0;
+    this._countdownLastInt = 0;
+    this._countdownOnComplete = null;
+    this._countdownBoomFlash = 0;
 
     this.starPowerMeter = 0;
     this.isOverdriveActive = false;
@@ -153,11 +166,18 @@ class StevenUniverseGame {
     this.creditsSpeed = 1;
     this.resolutionPreset = SafeStorage.getItem('su_resolutionPreset') || 'auto';
     const savedDMode = SafeStorage.getItem('su_displayMode');
-    this.displayMode = ['windowed', 'borderless', 'fullscreen'].includes(savedDMode) ? savedDMode : 'borderless';
+    this.displayMode = ['windowed', 'borderless', 'fullscreen'].includes(savedDMode) ? savedDMode : 'fullscreen';
+    this._pendingFullscreenRestore = false;
     this.logicalWidth = 1280;
     this.logicalHeight = 720;
     this.renderScale = 1.0;
     this.currentFps = 60;
+    this.showPerfHud = false;
+    this._perfUpdateMs = 0;
+    this._perfRenderMs = 0;
+    this._perfFps = 60;
+    this._perfParticleCount = 0;
+    this._perfEnemyCount = 0;
     const savedGfx = SafeStorage.getItem('su_graphicsQuality');
     this.graphicsQuality = ['low', 'medium', 'high'].includes(savedGfx) ? savedGfx : 'high';
     const savedFps = parseInt(SafeStorage.getItem('su_targetFps') || '0', 10);
@@ -165,6 +185,21 @@ class StevenUniverseGame {
     this.fastPerfMode = this.graphicsQuality === 'low';
     this.gfxShadowMult = this.graphicsQuality === 'low' ? 0 : (this.graphicsQuality === 'medium' ? 0.5 : 1.0);
     this._lastRenderedFrameTime = 0;
+    this.showDamageNumbers = SafeStorage.getItem('su_showDamageNumbers') !== '0';
+    this.isWaitingForStageExit = false;
+    this.stageExitTimer = 0;
+    this.stageExitPulse = 0;
+
+    if (this.particles && typeof this.particles.addDamageText === 'function' && !this.particles._suDmgWrapped) {
+      const origAddDamageText = this.particles.addDamageText.bind(this.particles);
+      this.particles._suDmgWrapped = true;
+      this.particles.addDamageText = (x, y, text, isCrit = false, color = '#ffffff') => {
+        const str = String(text ?? '').trim();
+        const isNum = /^[-+]?\d+[!]?(\s*(HP|DMG|HEARTS?))?$/i.test(str);
+        if (isNum && this.showDamageNumbers === false) return;
+        return origAddDamageText(x, y, text, isCrit, color);
+      };
+    }
 
     this.keysP1 = {
       left: false, right: false, up: false, jump: false,
@@ -183,8 +218,8 @@ class StevenUniverseGame {
     this.initInteractiveHoverPhysics();
     this.applyGraphicsPreset(this.graphicsQuality, { persist: false });
     this.setTargetFps(this.targetFps, { persist: false });
-    this.applyDisplayMode(this.displayMode, { persist: false, skipFullscreenRequest: true });
-    this.applyResolution(this.resolutionPreset, { persist: false });
+    this.applyDisplayMode(this.displayMode, { persist: false, skipFullscreenRequest: true, skipWindowResize: true });
+    this.applyResolution(this.resolutionPreset, { persist: false, skipWindowResize: true });
     this.updateLobbyGuardian();
     this.updateLobbyDifficulty();
     this.updateHUD();
@@ -816,6 +851,83 @@ class StevenUniverseGame {
     if (kLbl) kLbl.textContent = `[K] ${data.k.name}${passive && passive.kTag ? ` (${passive.kTag})` : ''}:`;
     if (lLbl) lLbl.textContent = `[L] ${data.l.name}:`;
 
+    // Populate [U] Surge / Overdrive & Solo-Only [V] Ultimate rows inside .char-pane-powers
+    const powersBox = document.querySelector('#charPreviewPane .char-pane-powers');
+    if (powersBox) {
+      let surgeRow = document.getElementById('previewSurgeRow');
+      if (!surgeRow) {
+        surgeRow = document.createElement('div');
+        surgeRow.id = 'previewSurgeRow';
+        surgeRow.className = 'power-tag';
+        surgeRow.innerHTML = `<b id="paneULabel" style="color:#fde047;">[U] Surge:</b> <span id="paneU"></span>`;
+        powersBox.appendChild(surgeRow);
+      }
+      let ultRow = document.getElementById('previewUltRow');
+      if (!ultRow) {
+        ultRow = document.createElement('div');
+        ultRow.id = 'previewUltRow';
+        ultRow.className = 'power-tag';
+        ultRow.innerHTML = `<b id="paneVLabel" style="color:#f472b6;">[V] Solo Ultimate:</b> <span id="paneV"></span>`;
+        powersBox.appendChild(ultRow);
+      }
+
+      const surgeMap = {
+        steven:   '+85% Speed, 2× Attack Power, 3× Faster Cooldowns & Pink Diamond Aura',
+        garnet:   '+85% Speed, 2× Gauntlet Impact, 3× Faster Cooldowns & Electric Future Vision',
+        amethyst: '+85% Speed, 2× Whip/Spin Power, 3× Faster Cooldowns & Quartz Overdrive',
+        pearl:    '+85% Speed, 2× Precision Crit Power, 3× Faster Cooldowns & Prism Surge',
+        bismuth:  '+85% Speed, 2× Molten Forge Power, 3× Faster Cooldowns & Superheated Armor',
+        peridot:  '+85% Speed, 2× Ferrokinesis Power, 3× Faster Cooldowns & Orbital Lock-On',
+        lapis:    '+85% Speed, 2× Hydro-Beam Power, 3× Faster Cooldowns & Tidal Surge',
+        rose:     '+85% Speed, 2× Sword & Petal Power, 3× Faster Cooldowns & Radiant Aura',
+        connie:   '+85% Speed, 2× Blade Combo Power, 3× Faster Cooldowns & Fencer Flow',
+        jasper:   '+85% Speed, 2× Comet Charge Power, 3× Faster Cooldowns & Unstoppable Quartz'
+      };
+      const uLbl = document.getElementById('paneULabel');
+      const uSpan = document.getElementById('paneU');
+      if (uLbl) uLbl.textContent = '[U] Gem Surge:';
+      if (uSpan) uSpan.textContent = surgeMap[charId] || '+85% Speed, 2× Attack Power, 3× Faster Cooldowns & Gem Aura';
+
+      const is2PCoop = (this.playerMode === '2p' && this.selectedEntryMode !== 'versus');
+      const hasPartner = !is2PCoop && this.selectedEntryMode !== 'versus' && !!(this.partnerChar1P && this.partnerChar1P !== this.selectedCharP1);
+      const isSolo = !hasPartner && !is2PCoop;
+
+      if (isSolo) {
+        const ult = (typeof SOLO_ULTIMATES !== 'undefined' && SOLO_ULTIMATES[charId]) ? SOLO_ULTIMATES[charId] : null;
+        const ultStyleDesc = {
+          dome:    'Pink Diamond dome shockwave & ally heal',
+          rockets: 'Twin Rocket Gauntlet meteor barrage',
+          cyclone: 'High-speed Quartz spin-dash tornado',
+          spears:  'Multi-lane holographic Prism Spear volley',
+          forge:   'Seismic molten anvil shockwave slam',
+          metal:   'Magnetic storm of flying metal shards',
+          tsunami: 'Massive ocean wave sweep across the arena',
+          petals:  'Sanctuary rose-petal burst & major heal',
+          slashes: 'Rapid crescent sword-beam tempest',
+          comet:   'Full-stage armored Quartz comet crash'
+        };
+        const vLbl = document.getElementById('paneVLabel');
+        const vSpan = document.getElementById('paneV');
+        if (ult) {
+          const healBit = ult.heal > 0 ? ` · +${ult.heal} Heart Heal` : '';
+          if (vLbl) {
+            vLbl.textContent = `[V] ${ult.name} (Solo):`;
+            vLbl.style.color = ult.color || '#f472b6';
+          }
+          if (vSpan) {
+            vSpan.textContent = `${ult.dmg} DMG — ${ultStyleDesc[ult.style] || 'Ultimate Gem Burst'}${healBit}`;
+          }
+        } else {
+          if (vLbl) vLbl.textContent = '[V] Solo Ultimate:';
+          if (vSpan) vSpan.textContent = 'Unleash a devastating solo Gem Ultimate when Sync hits 100%';
+        }
+        ultRow.style.display = '';
+      } else {
+        // Tag Partner or 2P Co-Op active: [V] triggers Tag Fusion / Sync instead of Solo Ultimate
+        ultRow.style.display = 'none';
+      }
+    }
+
     if (passive) {
       if (roleEl) roleEl.textContent = passive.role || 'Guardian';
       if (healEl) healEl.style.display = 'none';
@@ -846,18 +958,46 @@ class StevenUniverseGame {
     }
 
     const fList = document.getElementById('fusionPreviewList');
+    const fBadge = document.querySelector('#charFusionPreview .fusion-preview-badge');
     if (fList) {
       fList.innerHTML = '';
+      const is2PCoop = (this.playerMode === '2p' && this.selectedEntryMode !== 'versus');
+      const hasPartner = !is2PCoop && this.selectedEntryMode !== 'versus' && !!(this.partnerChar1P && this.partnerChar1P !== this.selectedCharP1);
+      const activePairPartner = is2PCoop
+        ? (charId === this.selectedCharP1 ? this.selectedCharP2 : this.selectedCharP1)
+        : (hasPartner ? (charId === this.selectedCharP1 ? this.partnerChar1P : this.selectedCharP1) : null);
+
+      if (fBadge) {
+        fBadge.textContent = (hasPartner || is2PCoop) ? 'TAG SYNC [V]' : 'FUSIONS';
+      }
+      if (hasPartner || is2PCoop) {
+        const pairFusion = (typeof getFusionForPair === 'function' && activePairPartner)
+          ? getFusionForPair(charId, activePairPartner)
+          : null;
+        const pName = GUARDIAN_DATA[activePairPartner]?.name || activePairPartner || 'Partner';
+        const tagChip = document.createElement('span');
+        tagChip.className = 'fusion-chip';
+        tagChip.style.borderColor = '#f472b6';
+        tagChip.style.background = 'rgba(244, 114, 182, 0.18)';
+        if (pairFusion) {
+          tagChip.innerHTML = `<b>[V] ${pairFusion.name}</b> (+${pName}) · ${pairFusion.weapon}`;
+        } else {
+          tagChip.innerHTML = `<b>[V] Gem Harmony Tag Sync</b> (+${pName}) · +25% Speed &amp; Attack`;
+        }
+        fList.appendChild(tagChip);
+      }
+
       const partners = getCompatibleFusionPartners(charId);
       if (partners.length > 0) {
         for (const p of partners) {
+          if ((hasPartner || is2PCoop) && p.partnerId === activePairPartner) continue;
           const chip = document.createElement('span');
           chip.className = 'fusion-chip';
           const partnerName = GUARDIAN_DATA[p.partnerId]?.name || p.partnerId;
           chip.innerHTML = `<b>${p.fusion.name}</b> (+${partnerName}) • ${p.fusion.weapon}`;
           fList.appendChild(chip);
         }
-      } else {
+      } else if (!hasPartner && !is2PCoop) {
         const chip = document.createElement('span');
         chip.className = 'fusion-chip none';
         chip.textContent = 'Independent Gem — No canon show fusion';
@@ -983,13 +1123,13 @@ class StevenUniverseGame {
     }
   }
 
-  triggerHitstop(duration = 0.045, shake = 3.5, dirX = 0, dirY = 0) {
-    // Allow heavier finishers/crits to upgrade a shorter active hitstop without chain-locking or excessive shake
-    const clampedDur = Math.min(0.082, Math.max(0.012, duration));
-    if (clampedDur > this.hitstopTimer) {
-      this.hitstopTimer = clampedDur;
+  triggerHitstop(durationSec = 0.04, shake = 3.5, dirX = 0, dirY = 0) {
+    // Allow heavier finishers/crits to override light hits without accumulating infinitely (clamped 0..0.09s)
+    const clampedDur = Math.max(0, Math.min(0.09, Number(durationSec) || 0));
+    this.hitstopTimer = Math.max(this.hitstopTimer || 0, clampedDur);
+    if (shake > 0) {
+      this.hitShake = Math.max(this.hitShake || 0, Math.min(5.0, shake));
     }
-    this.hitShake = Math.max(this.hitShake, Math.min(5.0, shake));
     if (dirX || dirY) {
       this.shakeDirX = Math.max(-8, Math.min(8, (this.shakeDirX || 0) * 0.35 + dirX * 0.72));
       this.shakeDirY = Math.max(-5, Math.min(5, (this.shakeDirY || 0) * 0.35 + dirY * 0.72));
@@ -997,12 +1137,148 @@ class StevenUniverseGame {
   }
 
   triggerCameraZoom(delta = 0.06, duration = 0.26, focusX = null, focusY = null) {
-    const clamped = Math.max(-0.08, Math.min(0.14, delta));
+    const clamped = Math.max(-0.08, Math.min(0.25, delta));
     if (Math.abs(clamped) >= Math.abs(this.zoomImpulse || 0) || (this.zoomImpulseTimer || 0) <= 0.05) {
       this.zoomImpulse = clamped;
       this.zoomImpulseTimer = Math.max(this.zoomImpulseTimer || 0, Math.min(0.85, duration));
       if (typeof focusX === 'number' && !isNaN(focusX)) this.zoomFocusX = focusX;
       if (typeof focusY === 'number' && !isNaN(focusY)) this.zoomFocusY = focusY;
+    }
+  }
+
+  triggerUltimateCutin(hero, title, primaryColor, accentColor) {
+    if (!hero) return;
+    this.surgeCutin = null;
+    const charId = hero.isFusion
+      ? (hero.fusionType || hero.fusionKey || (hero.fusionData && hero.fusionData.id) || hero.activeChar || 'steven')
+      : (hero.activeChar || 'steven');
+    this.triggerCameraZoom(0.22, 0.44, hero.x, hero.y - 50);
+    this.ultCutin = {
+      timer: 0.42,
+      duration: 0.42,
+      charId,
+      title: String(title || 'CRYSTAL ULTIMATE!').toUpperCase(),
+      primaryColor: primaryColor || '#f472b6',
+      accentColor: accentColor || '#fde047',
+      heroX: hero.x,
+      heroY: hero.y
+    };
+    this.triggerHitstop(0.065);
+  }
+
+  triggerSurgeCutin(hero, primaryColor, accentColor) {
+    if (!hero) return;
+    this.ultCutin = null;
+    const charId = hero.isFusion
+      ? (hero.fusionKey || hero.fusionType || (hero.fusionData && hero.fusionData.id) || hero.activeChar || 'steven')
+      : (hero.activeChar || 'steven');
+    const heroName = (hero.isFusion && hero.fusionData && hero.fusionData.name)
+      ? String(hero.fusionData.name).toUpperCase()
+      : ((typeof GUARDIAN_DATA !== 'undefined' && GUARDIAN_DATA[charId] && GUARDIAN_DATA[charId].name)
+        ? String(GUARDIAN_DATA[charId].name).toUpperCase()
+        : String(charId).toUpperCase());
+    const surgeTitle = `DIAMOND SURGE AWAKENED! · ${heroName}`;
+
+    this.triggerCameraZoom(0.16, 0.36, hero.x, hero.y - 52);
+    this.triggerHitstop(0.055, 5.0, 0, -2);
+    if (this.audio && typeof this.audio.playSfx === 'function') {
+      this.audio.playSfx('crystalSpark');
+    }
+    this.surgeCutin = {
+      timer: 0.44,
+      duration: 0.44,
+      charId,
+      heroName,
+      surgeTitle,
+      primaryColor: primaryColor || '#f472b6',
+      accentColor: accentColor || '#fde047'
+    };
+  }
+
+  resetPracticeTrials() {
+    this.practiceTrials = {
+      cancel: { done: false, flash: 0, label: 'Land J → K / L Cancel' },
+      parry: { done: false, flash: 0, label: 'Guard / Parry an Attack' },
+      wallBounce: { done: false, flash: 0, label: 'Launch Holo-Jasper' },
+      surgeUlt: { done: false, flash: 0, label: 'Trigger [U] Surge → [V] Ult' },
+      _jHitWindow: 0,
+      _guardHoldTimer: 0,
+      allCompleteFlash: 0
+    };
+  }
+
+  completePracticeTrial(key) {
+    if (this.gameMode !== 'practice' || !this.practiceTrials) return;
+    const item = this.practiceTrials[key];
+    if (!item || item.done) return;
+    item.done = true;
+    item.flash = 2.0;
+    if (this.audio && typeof this.audio.playSfx === 'function') {
+      this.audio.playSfx('crystalSpark');
+    }
+    const tr = this.practiceTrials;
+    if (tr.cancel.done && tr.parry.done && tr.wallBounce.done && tr.surgeUlt.done) {
+      tr.allCompleteFlash = 3.0;
+    }
+  }
+
+  updatePracticeTrials(dt) {
+    if (this.gameMode !== 'practice' || !this.practiceTrials || !this.player) return;
+    const tr = this.practiceTrials;
+    const p = this.player;
+
+    // Tick golden completion flashes
+    if (tr.cancel.flash > 0) tr.cancel.flash = Math.max(0, tr.cancel.flash - dt);
+    if (tr.parry.flash > 0) tr.parry.flash = Math.max(0, tr.parry.flash - dt);
+    if (tr.wallBounce.flash > 0) tr.wallBounce.flash = Math.max(0, tr.wallBounce.flash - dt);
+    if (tr.surgeUlt.flash > 0) tr.surgeUlt.flash = Math.max(0, tr.surgeUlt.flash - dt);
+    if (tr.allCompleteFlash > 0) tr.allCompleteFlash = Math.max(0, tr.allCompleteFlash - dt);
+
+    // 1. Land J -> K / L Cancel
+    if (!tr.cancel.done) {
+      if ((p.hitConfirmTimer || 0) > 0 && p.attackType === 'J') {
+        tr._jHitWindow = 0.65;
+      } else if (tr._jHitWindow > 0) {
+        tr._jHitWindow = Math.max(0, tr._jHitWindow - dt);
+      }
+      if (tr._jHitWindow > 0 && p.isAttacking && (p.attackType === 'K' || p.attackType === 'L')) {
+        this.completePracticeTrial('cancel');
+      } else if ((p.lastCancelTimer || 0) > 0 && p.isAttacking && (p.attackType === 'K' || p.attackType === 'L')) {
+        this.completePracticeTrial('cancel');
+      }
+    }
+
+    // 2. Guard / Parry an Attack (or hold Guard [Shift/C] for 0.25s when dummy is passive)
+    if (!tr.parry.done) {
+      if ((p.parryCounterTimer || 0) > 0 || (p.isShielding && (p.guardMeter ?? 100) < 99.5)) {
+        this.completePracticeTrial('parry');
+      } else if (p.isShielding) {
+        tr._guardHoldTimer = (tr._guardHoldTimer || 0) + dt;
+        if (tr._guardHoldTimer >= 0.25) {
+          this.completePracticeTrial('parry');
+        }
+      } else {
+        tr._guardHoldTimer = 0;
+      }
+    }
+
+    // 3. Launch Holo-Jasper (high knockback |vx| > 240 or vy < -240 or wall impact)
+    if (!tr.wallBounce.done && this.enemyManager && Array.isArray(this.enemyManager.enemies)) {
+      const enemies = this.enemyManager.enemies;
+      const maxX = (this.stageWidth || 2600) - 55;
+      for (let i = 0; i < enemies.length; i++) {
+        const en = enemies[i];
+        if (!en || en.isPoofed) continue;
+        if (Math.abs(en.vx || 0) > 240 || (en.vy || 0) < -240 || en.x <= 55 || en.x >= maxX) {
+          this.completePracticeTrial('wallBounce');
+          break;
+        }
+      }
+    }
+
+    // 4. Trigger [U] Surge -> [V] Ult (backup check alongside 08c-fusion-ultimates.js hook)
+    if (!tr.surgeUlt.done && this.ultCutin && this.isOverdriveActive) {
+      this.completePracticeTrial('surgeUlt');
     }
   }
 
@@ -1026,6 +1302,11 @@ class StevenUniverseGame {
 
   startNewGame(mode = 'story', opts = {}) {
     this.stopLobbySlideshow();
+    this.hitstopTimer = 0;
+    this.hitShake = 0;
+    this.ultCutin = null;
+    this.surgeCutin = null;
+    this.practiceTrials = null;
     this.gameMode = mode;
     this.score = 0;
     this.bubbledGemsCount = 0;
@@ -1069,6 +1350,11 @@ class StevenUniverseGame {
 
     this.isTransitioning = false;
     this.transitionTimer = 0;
+    this.isWaitingForStageExit = false;
+    this.stageExitTimer = 0;
+    this.stageExitPulse = 0;
+    const clearBannerNew = document.getElementById('stageClearBanner');
+    if (clearBannerNew) clearBannerNew.style.display = 'none';
     this.lastStoryBeat = null;
     this.arcadeWave = 1;
     this.arcadeWavePending = false;
@@ -1083,6 +1369,11 @@ class StevenUniverseGame {
     this.versusRoundNum = 1;
     this.versusTimer = 99;
     this.versusRoundOver = false;
+    this.countdownActive = false;
+    this.countdownTimer = 0;
+    this._countdownLastInt = 0;
+    this._countdownOnComplete = null;
+    this._countdownBoomFlash = 0;
     if (mode === 'versus') {
       if (!this._preVersusPlayerMode) this._preVersusPlayerMode = this.playerMode;
       this.playerMode = '2p';
@@ -1153,12 +1444,17 @@ class StevenUniverseGame {
     this.player.isPinkRevived = false;
     this.initPlayerHeartPools();
     // Initialize 1P Tag-Team Reserve Partner pool
-    if (this.playerMode !== '2p' && this.partnerChar1P) {
+    if (this.hasValidTagPartner()) {
       const dummyPartner = { activeChar: this.partnerChar1P, isFusion: false, isPinkRevived: false };
       const pSpec = this.getHeartPoolSpec(dummyPartner);
       this.reserveMaxHeartHp1P = pSpec.maxHp;
       this.reserveHeartHp1P = pSpec.maxHp;
       this.reserveHearts1P = this.maxHearts;
+      this.reserveOverdrive1P = 0;
+    } else {
+      this.reserveMaxHeartHp1P = 0;
+      this.reserveHeartHp1P = 0;
+      this.reserveHearts1P = 0;
       this.reserveOverdrive1P = 0;
     }
     this.updateFusionHUD();
@@ -1195,13 +1491,11 @@ class StevenUniverseGame {
       this.stageIndex = Math.max(1, Math.min(10, parseInt(opts.stage || this.arcadeMapStage || 1, 10) || 1));
       this.arcadeMapStage = this.stageIndex;
       this.audio.lastStageIndex = this.stageIndex;
-      this.audio.playStageMusic(this.stageIndex, true);
       this.startVersusRound(1);
     } else if (mode === 'arcade') {
       this.stageIndex = Math.max(1, Math.min(10, parseInt(opts.stage || this.arcadeMapStage || 1, 10) || 1));
       this.arcadeMapStage = this.stageIndex;
       this.audio.lastStageIndex = this.stageIndex;
-      this.audio.playStageMusic(this.stageIndex, false);
       this.startArcadeWave(1);
     } else {
       this.stageIndex = Math.max(1, Math.min(10, parseInt(opts.stage || 1, 10) || 1));
@@ -1223,8 +1517,12 @@ class StevenUniverseGame {
     // Remove "Practice" on top so health bar of enemy is clean and unobstructed
     const badge = document.getElementById('hudStageBadge');
     if (badge) badge.style.display = 'none';
+    const epSep = document.getElementById('hudEpSep');
+    if (epSep) epSep.style.display = 'none';
     const objText = document.getElementById('hudObjectiveText');
     if (objText) objText.style.display = 'none';
+    const centerPanel = document.getElementById('hudCenterPanel');
+    if (centerPanel) centerPanel.classList.add('has-boss');
 
     const bossHud = document.getElementById('bossHud');
     if (bossHud) {
@@ -1240,6 +1538,7 @@ class StevenUniverseGame {
 
     this.enemyManager.reset(0, DIFFICULTY_CONFIG[this.difficulty], this.pickups);
     this.enemyManager.spawnDummy(760);
+    this.resetPracticeTrials();
   }
 
   // --- CLEAN FLAT-GEM WAVE PROGRESSION ---
@@ -1332,10 +1631,15 @@ class StevenUniverseGame {
         if (this.gameMode === 'arcade') {
           d.labelEl.textContent = isBoss ? `WAVE ${this.arcadeWave} · BOSS` : `WAVE ${this.arcadeWave}`;
         } else {
-          d.labelEl.textContent = isBoss ? 'BOSS' : `WAVE ${curWave} / ${maxW}`;
+          d.labelEl.textContent = isBoss ? 'BOSS' : `WAVE ${curWave}/${maxW}`;
         }
         d.labelEl.style.color = isBoss ? '#fda4af' : '#e2e8f0';
       }
+    }
+    const centerPanel = document.getElementById('hudCenterPanel');
+    const bossHud = document.getElementById('bossHud');
+    if (centerPanel && bossHud) {
+      centerPanel.classList.toggle('has-boss', bossHud.style.display !== 'none');
     }
   }
 
@@ -1638,7 +1942,6 @@ class StevenUniverseGame {
     if (root) root.style.display = 'flex';
 
     setTimeout(() => { if (flash) flash.classList.add('flash'); }, 260);
-    this.audio.playSfx('overdrive');
   }
 
   endCutin() {
@@ -1792,12 +2095,192 @@ class StevenUniverseGame {
   }
 
   beginStageExit() {
-    if (this.screenTransition) return;
+    if (this.screenTransition || this.isWaitingForStageExit) return;
     this.isTransitioning = false;
-    this.screenTransition = { kind: 'stage', phase: 'walk', timer: 0 };
+    this.isWaitingForStageExit = true;
+    this.stageExitTimer = 0;
+    this.stageExitPulse = 0;
+  }
+
+  enterNextStageWarp() {
+    if (!this.isWaitingForStageExit || this.screenTransition) return;
+    this.isWaitingForStageExit = false;
+    this.stageExitTimer = 0;
+    const banner = document.getElementById('stageClearBanner');
+    if (banner) banner.style.display = 'none';
+    this.audio.playSfx('warpPad');
+    this.setVeil(true);
+    this.screenTransition = { kind: 'stage', phase: 'veil', timer: 0.34 };
+  }
+
+  drawStageWarpPad(ctx) {
+    const wx = this.stageWidth - 150;
+    const wy = this.groundY;
+    const now = Date.now();
+    const t = now * 0.001;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 3.4);
+    const canKeySkip = (this.stageExitTimer || 0) >= 1.2;
+
+    ctx.save();
+
+    // 1. Three gentle rising translucent cyan-white Crystal Warp-Stream ribbons (zero clunky neon rectangle!)
+    for (let r = -1; r <= 1; r++) {
+      const baseOff = r * 20;
+      const sway = Math.sin(t * 2.1 + r * 1.9) * 9;
+      const topH = 195 + (r === 0 ? 30 : 0) + Math.sin(t * 1.7 + r) * 10;
+      const wHalf = r === 0 ? 13 : 8;
+      ctx.save();
+      ctx.globalAlpha = r === 0 ? (0.24 + 0.08 * pulse) : (0.16 + 0.06 * pulse);
+      ctx.fillStyle = r === 0 ? '#e0f2fe' : '#7dd3fc';
+      ctx.beginPath();
+      ctx.moveTo(wx + baseOff - wHalf, wy - 4);
+      ctx.quadraticCurveTo(wx + baseOff + sway - wHalf * 0.65, wy - topH * 0.52, wx + baseOff * 0.55 - sway * 0.5, wy - topH);
+      ctx.quadraticCurveTo(wx + baseOff + sway + wHalf * 0.65, wy - topH * 0.52, wx + baseOff + wHalf, wy - 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 2. Floating diamond crystal motes drifting upward
+    for (let i = 0; i < 7; i++) {
+      const prog = ((t * 0.68 + i * 0.143) % 1);
+      const mx = wx + Math.sin(i * 2.2 + t * 1.8) * 34;
+      const my = wy - 14 - prog * 210;
+      const sz = (1 - prog * 0.45) * (i % 2 === 0 ? 4.8 : 3.4);
+      ctx.globalAlpha = Math.sin(prog * Math.PI) * 0.88;
+      ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#bae6fd';
+      ctx.beginPath();
+      ctx.moveTo(mx, my - sz * 1.35);
+      ctx.lineTo(mx + sz, my);
+      ctx.lineTo(mx, my + sz * 1.35);
+      ctx.lineTo(mx - sz, my);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // 3. Authentic Steven Universe Crystal Warp Pad Dais (faceted cyan-teal & white octagon/oval)
+    // Soft ground cast shadow
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(wx, wy + 7, 74, 15, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Helper for flattened perspective crystal octagon path
+    const traceOctagon = (cx, cy, rx, ry) => {
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const ang = (i * Math.PI) / 4 + Math.PI / 8;
+        const px = cx + Math.cos(ang) * rx;
+        const py = cy + Math.sin(ang) * ry;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    };
+
+    // Lower beveled stone-teal dais base with crisp #0f172a ink outline
+    ctx.fillStyle = '#0e7490';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.6;
+    traceOctagon(wx, wy + 3, 68, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    // Upper stepped crystalline cyan tier
+    ctx.fillStyle = '#22d3ee';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.2;
+    traceOctagon(wx, wy - 2, 60, 13.5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Subtle facet ridge lines connecting outer rim to top tier
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < 8; i++) {
+      const ang = (i * Math.PI) / 4 + Math.PI / 8;
+      ctx.beginPath();
+      ctx.moveTo(wx + Math.cos(ang) * 60, wy - 2 + Math.sin(ang) * 13.5);
+      ctx.lineTo(wx + Math.cos(ang) * 68, wy + 3 + Math.sin(ang) * 16);
+      ctx.stroke();
+    }
+
+    // Luminous ice-white crystal pad top surface
+    ctx.fillStyle = '#e0f2fe';
+    ctx.strokeStyle = '#7dd3fc';
+    ctx.lineWidth = 1.6;
+    traceOctagon(wx, wy - 3, 46, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // Pulsing inner crystal core sheen
+    ctx.fillStyle = `rgba(255, 255, 255, ${(0.55 + 0.35 * pulse).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.ellipse(wx, wy - 3.5, 28 + 4 * pulse, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Engraved 5-point Crystal Gem Star emblem on pad surface (perspective-flattened)
+    ctx.save();
+    ctx.translate(wx, wy - 3);
+    ctx.scale(1, 0.27);
+    ctx.fillStyle = '#38bdf8';
+    ctx.strokeStyle = '#0369a1';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+      const rad = (i % 2 === 0) ? 24 : 10;
+      const sx = Math.cos(ang) * rad;
+      const sy = Math.sin(ang) * rad;
+      if (i === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // 4. Sleek, compact floating matte dark-slate pill with cyan accent
+    const label = canKeySkip ? 'WARP TO NEXT EPISODE → [ENTER]' : 'WARP TO NEXT EPISODE →';
+    ctx.font = "800 12px 'Fredoka One', 'Nunito', sans-serif";
+    const textW = ctx.measureText(label).width;
+    const pillW = Math.round(textW + 34);
+    const pillH = 26;
+    const floatY = Math.sin(t * 2.8) * 3;
+    const bx = Math.round(wx - pillW / 2);
+    const by = Math.round(wy - 110 + floatY);
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.90)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(bx, by, pillW, pillH, 13);
+    else ctx.rect(bx, by, pillW, pillH);
+    ctx.fill();
+    ctx.stroke();
+
+    // Small cyan diamond accent dot on left of pill
+    ctx.fillStyle = '#38bdf8';
+    const dotX = bx + 13;
+    const dotY = by + pillH / 2;
+    ctx.beginPath();
+    ctx.moveTo(dotX, dotY - 4);
+    ctx.lineTo(dotX + 3.5, dotY);
+    ctx.lineTo(dotX, dotY + 4);
+    ctx.lineTo(dotX - 3.5, dotY);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f0f9ff';
+    ctx.fillText(label, bx + pillW / 2 + 5, by + 17.5);
+    ctx.restore();
   }
 
   performStageAdvance() {
+    this.isWaitingForStageExit = false;
+    this.stageExitTimer = 0;
     const banner = document.getElementById('stageClearBanner');
     if (banner) banner.style.display = 'none';
     this.stageIndex++;
@@ -1831,6 +2314,8 @@ class StevenUniverseGame {
       for (const p of players) {
         p.facing = 1;
         p.vx = 460;
+        p.vy = 0;
+        p.y = this.groundY;
         p.x += 460 * dt;
         p.walkAnim = (p.walkAnim || 0) + dt * 15;
         p.isAttacking = false;
@@ -1846,7 +2331,7 @@ class StevenUniverseGame {
     } else if (t.phase === 'veil') {
       t.timer -= dt;
       if (t.timer <= 0) {
-        for (const p of players) { p.x = -40; p.vx = 0; p.vy = 0; p.walkAnim = 0; }
+        for (const p of players) { p.x = -40; p.y = this.groundY; p.vx = 0; p.vy = 0; p.walkAnim = 0; }
         this.cameraX = 0;
         this.setVeil(false);
         t.phase = 'enter';
@@ -1854,6 +2339,8 @@ class StevenUniverseGame {
     } else if (t.phase === 'enter') {
       let settled = true;
       for (const p of players) {
+        p.y = this.groundY;
+        p.vy = 0;
         if (p.x < 220) {
           p.x += 360 * dt;
           p.walkAnim += dt * 13;
@@ -1879,6 +2366,8 @@ class StevenUniverseGame {
 
   startStageWave() {
     this.isWaitingForBoss = false;
+    this.isWaitingForStageExit = false;
+    this.stageExitTimer = 0;
     const gateHint = document.getElementById('bossGateHint');
     if (gateHint) gateHint.style.display = 'none';
     const titles = [
@@ -1911,13 +2400,15 @@ class StevenUniverseGame {
 
     const badge = document.getElementById('hudStageBadge');
     if (badge) {
-      badge.textContent = stageTitle;
+      badge.textContent = `EP ${this.stageIndex}`;
       badge.style.display = 'block';
     }
+    const epSep = document.getElementById('hudEpSep');
+    if (epSep) epSep.style.display = 'inline';
     const objText = document.getElementById('hudObjectiveText');
     if (objText) {
-      objText.textContent = stageObj;
-      objText.style.display = 'block';
+      objText.textContent = '';
+      objText.style.display = 'none';
     }
 
     const bossHud = document.getElementById('bossHud');
@@ -2237,7 +2728,9 @@ class StevenUniverseGame {
       const rawDt = (currentTime - this.lastTime) / 1000;
       this.lastTime = currentTime;
       if (rawDt > 0.001 && rawDt < 0.5) {
-        this.currentFps = Math.round((this.currentFps || 60) * 0.88 + (1 / rawDt) * 0.12);
+        const instFps = 1 / rawDt;
+        this.currentFps = Math.round((this.currentFps || 60) * 0.88 + instFps * 0.12);
+        this._perfFps = (this._perfFps || 60) * 0.85 + instFps * 0.15;
       }
       const dt = Math.min(Math.max(rawDt, 0.001), 0.04);
 
@@ -2256,15 +2749,6 @@ class StevenUniverseGame {
         if (isNaN(this.player2.vy)) this.player2.vy = 0;
       }
 
-      if (this.hitstopTimer > 0) {
-        this.hitstopTimer -= dt;
-        if (this.hitShake > 0) this.hitShake = Math.max(0, this.hitShake - dt * 26);
-        this.shakeDirX *= Math.pow(0.001, dt);
-        this.shakeDirY *= Math.pow(0.001, dt);
-        this.render();
-        requestAnimationFrame((t) => this.gameLoop(t));
-        return;
-      }
       if (this.hitShake > 0) {
         this.hitShake = Math.max(0, this.hitShake - dt * 26);
       }
@@ -2280,11 +2764,20 @@ class StevenUniverseGame {
       }
 
       if (this.state === 'playing') {
+        const tUpd = performance.now();
         this.update(dt);
+        const updMs = performance.now() - tUpd;
+        this._perfUpdateMs = (this._perfUpdateMs || 0) * 0.85 + updMs * 0.15;
       }
 
+      this._perfParticleCount = (this.particles && this.particles.particles) ? this.particles.particles.length : 0;
+      this._perfEnemyCount = (this.enemyManager && this.enemyManager.enemies) ? this.enemyManager.enemies.length : 0;
+
       if (this.state !== 'title' && this.state !== 'credits') {
+        const tRen = performance.now();
         this.render();
+        const renMs = performance.now() - tRen;
+        this._perfRenderMs = (this._perfRenderMs || 0) * 0.85 + renMs * 0.15;
       }
     } catch (err) {
       console.error("Game loop error caught:", err);
@@ -2295,6 +2788,30 @@ class StevenUniverseGame {
   }
 
   update(dt) {
+    // Ultimate & Surge Cut-Ins tick even during hitstop freeze-frames for crisp animation
+    if (this.ultCutin) {
+      this.ultCutin.timer -= dt;
+      if (this.ultCutin.timer <= 0) {
+        this.ultCutin = null;
+      }
+    }
+    if (this.surgeCutin) {
+      this.surgeCutin.timer -= dt;
+      if (this.surgeCutin.timer <= 0) {
+        this.surgeCutin = null;
+      }
+    }
+
+    // Crisp Hitstop Freeze-Frame: freeze hero/enemy/projectile motion while keeping sparks & micro-shake alive
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      if (this.screenShakeTimer > 0) this.screenShakeTimer = Math.max(0, this.screenShakeTimer - dt);
+      if (this.particles && typeof this.particles.update === 'function') {
+        this.particles.update(dt * 0.25);
+      }
+      return;
+    }
+
     // Portrait cut-in: the world keeps flowing, just in slow motion, so the run
     // never stalls. The timer itself runs on real time.
     if (this.cutinActive) {
@@ -2308,6 +2825,45 @@ class StevenUniverseGame {
 
     this.environment.update(dt);
     this.particles.update(dt);
+
+    if (this._countdownBoomFlash > 0) {
+      this._countdownBoomFlash = Math.max(0, this._countdownBoomFlash - dt);
+    }
+
+    if (this.countdownActive) {
+      this.countdownTimer = Math.max(0, (this.countdownTimer || 0) - dt);
+      const curInt = Math.ceil(this.countdownTimer);
+      if (curInt >= 1 && curInt <= 3 && curInt < (this._countdownLastInt || 4)) {
+        this._countdownLastInt = curInt;
+        if (this.audio) this.audio.playSfx('countdownTick');
+      }
+      if (this.countdownTimer <= 0) {
+        this.countdownActive = false;
+        this._countdownBoomFlash = 0.75;
+        if (this.audio) this.audio.playSfx('countdownBoom');
+        const cb = this._countdownOnComplete;
+        this._countdownOnComplete = null;
+        if (typeof cb === 'function') cb();
+      } else {
+        this._updateCamera(dt);
+        const idleKeys = {
+          left: false, right: false, up: false, jump: false,
+          down: false, shield: false,
+          attack: false, special: false, skill: false, dodge: false, bubble: false
+        };
+        const cdPlatforms = this.environment.getPlatformsForStage(this.stageIndex, this.gameMode === 'practice');
+        if (this.player) {
+          this.player.inputBuffer = null;
+          this.player.update(dt, idleKeys, this.audio, this.particles, this.projectiles, this.pickups, cdPlatforms);
+        }
+        if (this.playerMode === '2p' && this.player2) {
+          this.player2.inputBuffer = null;
+          this.player2.update(dt, idleKeys, this.audio, this.particles, this.projectiles, this.pickups, cdPlatforms);
+        }
+        return;
+      }
+    }
+
     this.pollGamepads();
     this.updateHazards(dt);
 
@@ -2366,6 +2922,17 @@ class StevenUniverseGame {
       }
     }
 
+    // Episode Clear Warp Pad: player keeps full manual control; walk right to Warp Pad or press Enter/Space after 1.2s
+    if (this.isWaitingForStageExit) {
+      this.stageExitTimer = (this.stageExitTimer || 0) + dt;
+      this.stageExitPulse = (this.stageExitPulse || 0) + dt;
+      const p1AtWarp = !!(this.player && this.player.x >= this.stageWidth - 220);
+      const p2AtWarp = !!(this.playerMode === '2p' && this.player2 && this.player2.x >= this.stageWidth - 220);
+      if (p1AtWarp || p2AtWarp) {
+        this.enterNextStageWarp();
+      }
+    }
+
     if (this.isTransitioning) {
       // Delta-time driven stage transition: Immune to browser background throttling & inactivity!
       if (this.transitionTimer > 0) {
@@ -2420,71 +2987,10 @@ class StevenUniverseGame {
       if (!this.isFused && !this.isHyperAttack) {
         this.fusionEnergy = Math.min(100, (this.fusionEnergy || 0) + dt * 50);
       }
+      this.updatePracticeTrials(dt);
     }
 
-    // Update Smooth Dynamic Camera tracking player & dynamic zoom (Reference: samplemap.mp4)
-    const viewW = this.logicalWidth || 1280;
-    const targetCamX = (this.playerMode === '2p' && this.player2)
-      ? ((this.player.x + this.player2.x) / 2) - (viewW / 2)
-      : this.player.x - (viewW / 2);
-
-    this.cameraX += (targetCamX - this.cameraX) * Math.min(1, dt * 6.5);
-    this.cameraX = Math.max(0, Math.min(this.stageWidth - viewW, this.cameraX));
-
-    // Dynamic Camera Zooming (impact zoom-in & smooth zoom-out)
-    if (this.zoomImpulseTimer > 0) {
-      this.zoomImpulseTimer = Math.max(0, this.zoomImpulseTimer - dt);
-      if (this.zoomImpulseTimer <= 0) {
-        this.zoomImpulse = 0;
-        this.zoomFocusX = null;
-        this.zoomFocusY = null;
-      }
-    }
-
-    let targetZoom = 1.0;
-    const anyOverdrive = !!(this.isOverdriveActive || this.isOverdriveActiveP2 || (this.player && this.player.isPinkOverdrive));
-    if (this.playerMode === '2p' && this.player2) {
-      const pDist = Math.abs(this.player.x - this.player2.x);
-      if (pDist > 450) {
-        targetZoom = Math.max(0.85, 1.0 - (pDist - 450) * 0.00035);
-      } else if (anyOverdrive || this.isFused) {
-        targetZoom = 1.07;
-      }
-    } else {
-      if (!this.player.isGrounded && this.player.y < 340) {
-        targetZoom = 0.93; // Leaping / high aerial view
-      } else if (anyOverdrive || this.isFused || (this.player.isAttacking && this.player.actionType === 'skill')) {
-        targetZoom = 1.11; // Visceral close-up during intense combat & ultimate skills!
-      } else {
-        const boss = this.enemyManager.enemies.find(e => e.isBoss && !e.isPoofed && !e.isImmortalDummy);
-        if (boss && Math.hypot(boss.x - this.player.x, boss.y - this.player.y) < 250) {
-          targetZoom = 1.07; // Boss close quarters duel
-        } else if ((this.comboHits || 0) >= 6) {
-          targetZoom = 1.04; // Subtle focus pulse during high combo flow
-        }
-      }
-    }
-    const desiredZoom = targetZoom + (this.zoomImpulseTimer > 0 ? (this.zoomImpulse || 0) : 0);
-    const minZoom = (this.playerMode === '2p' && this.player2) ? 0.85 : 0.92;
-    const zoomRate = desiredZoom > (this.cameraZoom || 1.0) ? 7.8 : 4.4;
-    this.cameraZoom = (this.cameraZoom || 1.0) + (desiredZoom - (this.cameraZoom || 1.0)) * Math.min(1, dt * zoomRate);
-    this.cameraZoom = Math.max(minZoom, Math.min(1.18, this.cameraZoom));
-
-    // Smooth camera focus point (shifts toward impact/boss/hero during zoom-in)
-    const defaultFocusX = (this.playerMode === '2p' && this.player2)
-      ? ((this.player.x + this.player2.x) / 2)
-      : this.player.x;
-    const defaultFocusY = (this.playerMode === '2p' && this.player2)
-      ? ((this.player.y + this.player2.y) / 2) - 65
-      : this.player.y - 68;
-    const targetFocusX = (this.zoomImpulseTimer > 0 && typeof this.zoomFocusX === 'number')
-      ? (defaultFocusX * 0.45 + this.zoomFocusX * 0.55)
-      : defaultFocusX;
-    const targetFocusY = (this.zoomImpulseTimer > 0 && typeof this.zoomFocusY === 'number')
-      ? (defaultFocusY * 0.45 + this.zoomFocusY * 0.55)
-      : defaultFocusY;
-    this.camFocusX += (targetFocusX - this.camFocusX) * Math.min(1, dt * 7.5);
-    this.camFocusY += (targetFocusY - this.camFocusY) * Math.min(1, dt * 6.5);
+    this._updateCamera(dt);
 
     // Update Plants vs Zombies style wave progression bar
     this.updateWaveLine();
@@ -2862,6 +3368,7 @@ class StevenUniverseGame {
         }
       }
       p.life -= dt;
+      if (p._vfxTickCooldown > 0) p._vfxTickCooldown = Math.max(0, p._vfxTickCooldown - dt);
 
       if (p.type === 'holoPearl') {
         p.sparkleTimer = (p.sparkleTimer || 0) + dt;
@@ -2898,6 +3405,11 @@ class StevenUniverseGame {
             };
             const damaged = pl.takeDamage(p.damage || 1, this.particles, this.audio, hitOpts);
             if (damaged) {
+              if (hitOpts.guardBreak) {
+                this.triggerHitstop(0.075, 4.8);
+              } else if (hitOpts.heavy) {
+                this.triggerHitstop(0.052, 3.2);
+              }
               const heartsLeft = this.damagePlayerHearts(pl, p.damage || 1, pl._lastMitigatedHpLoss);
               if (heartsLeft <= 0) {
                 this.knockoutOrPoofPlayer(pl);
@@ -2968,6 +3480,80 @@ class StevenUniverseGame {
         this.handleFinalVictory();
       }
     }
+  }
+
+  startMatchCountdown(onComplete) {
+    this.countdownActive = true;
+    this.countdownTimer = 3.0;
+    this._countdownLastInt = 4;
+    this._countdownOnComplete = typeof onComplete === 'function' ? onComplete : null;
+    this._countdownBoomFlash = 0;
+    if (this.audio) {
+      this.audio.stopMusic();
+    }
+  }
+
+  _updateCamera(dt) {
+    const viewW = this.logicalWidth || 1280;
+    const targetCamX = (this.playerMode === '2p' && this.player2)
+      ? ((this.player.x + this.player2.x) / 2) - (viewW / 2)
+      : this.player.x - (viewW / 2);
+
+    this.cameraX += (targetCamX - this.cameraX) * Math.min(1, dt * 6.5);
+    this.cameraX = Math.max(0, Math.min(this.stageWidth - viewW, this.cameraX));
+
+    if (this.zoomImpulseTimer > 0) {
+      this.zoomImpulseTimer = Math.max(0, this.zoomImpulseTimer - dt);
+      if (this.zoomImpulseTimer <= 0) {
+        this.zoomImpulse = 0;
+        this.zoomFocusX = null;
+        this.zoomFocusY = null;
+      }
+    }
+
+    let targetZoom = 1.0;
+    const anyOverdrive = !!(this.isOverdriveActive || this.isOverdriveActiveP2 || (this.player && this.player.isPinkOverdrive));
+    if (this.playerMode === '2p' && this.player2) {
+      const pDist = Math.abs(this.player.x - this.player2.x);
+      if (pDist > 450) {
+        targetZoom = Math.max(0.85, 1.0 - (pDist - 450) * 0.00035);
+      } else if (anyOverdrive || this.isFused) {
+        targetZoom = 1.07;
+      }
+    } else {
+      if (!this.player.isGrounded && this.player.y < 340) {
+        targetZoom = 0.93;
+      } else if (anyOverdrive || this.isFused || (this.player.isAttacking && this.player.actionType === 'skill')) {
+        targetZoom = 1.11;
+      } else {
+        const boss = this.enemyManager.enemies.find(e => e.isBoss && !e.isPoofed && !e.isImmortalDummy);
+        if (boss && Math.hypot(boss.x - this.player.x, boss.y - this.player.y) < 250) {
+          targetZoom = 1.07;
+        } else if ((this.comboHits || 0) >= 6) {
+          targetZoom = 1.04;
+        }
+      }
+    }
+    const desiredZoom = targetZoom + (this.zoomImpulseTimer > 0 ? (this.zoomImpulse || 0) : 0);
+    const minZoom = (this.playerMode === '2p' && this.player2) ? 0.85 : 0.92;
+    const zoomRate = desiredZoom > (this.cameraZoom || 1.0) ? ((this.ultCutin || this.surgeCutin) ? 13.5 : 7.8) : 4.6;
+    this.cameraZoom = (this.cameraZoom || 1.0) + (desiredZoom - (this.cameraZoom || 1.0)) * Math.min(1, dt * zoomRate);
+    this.cameraZoom = Math.max(minZoom, Math.min(1.25, this.cameraZoom));
+
+    const defaultFocusX = (this.playerMode === '2p' && this.player2)
+      ? ((this.player.x + this.player2.x) / 2)
+      : this.player.x;
+    const defaultFocusY = (this.playerMode === '2p' && this.player2)
+      ? ((this.player.y + this.player2.y) / 2) - 65
+      : this.player.y - 88;
+    const targetFocusX = (this.zoomImpulseTimer > 0 && typeof this.zoomFocusX === 'number')
+      ? (defaultFocusX * 0.45 + this.zoomFocusX * 0.55)
+      : defaultFocusX;
+    const targetFocusY = (this.zoomImpulseTimer > 0 && typeof this.zoomFocusY === 'number')
+      ? (defaultFocusY * 0.45 + this.zoomFocusY * 0.55)
+      : defaultFocusY;
+    this.camFocusX += (targetFocusX - this.camFocusX) * Math.min(1, dt * 7.5);
+    this.camFocusY += (targetFocusY - this.camFocusY) * Math.min(1, dt * 6.5);
   }
 
   // Native HTML5 Gamepad API Support (Edge-Tracked 1P & 2P Controller Navigation — Zero Stuck Inputs!)
@@ -3224,7 +3810,7 @@ class StevenUniverseGame {
   triggerBossCinematicFinisher(boss) {
     if (this.cinematicFinisherActive) return;
     this.cinematicFinisherActive = true;
-    this.triggerHitstop(0.08, 4.5);
+    this.triggerHitstop(0.075, 4.5);
     if (this.audio) {
       this.audio.playSfx('subBass');
       this.audio.playSfx('victory');
@@ -3255,44 +3841,9 @@ class StevenUniverseGame {
       return;
     }
 
-    const isFusedOd = !!(this.isFused && this.player && this.player.isFusion && this.player.fusionData);
-    const otherActive = playerId === 'p2' ? this.isOverdriveActive : this.isOverdriveActiveP2;
-    const theme = OVERDRIVE_THEMES[hero.activeChar] || OVERDRIVE_THEMES.steven;
-
-    // Zero-lag optimization: apply Gem Surge stat buff immediately while the portrait flash plays
+    // Zero-lag optimization: apply Gem Surge stat buff + crisp 60 FPS canvas Awakening Cut-In immediately
+    // (skip sluggish HTML startCutin overlay on Overdrive to avoid double-dim / DOM lag)
     this.applyOverdrive(playerId);
-
-    if (isFusedOd) {
-      const f = this.player.fusionData;
-      this.startCutin({
-        kicker: otherActive ? 'DUAL FUSION GEM SURGE' : 'FUSION GEM SURGE',
-        kickerColor: f.color || theme.color,
-        charId: hero.activeChar,
-        centerPortraitId: f.id,
-        portraitId: (f.gems && f.gems[0]) || hero.activeChar,
-        secondPortraitId: (f.gems && f.gems[1]) || null,
-        useOverdriveArt: true,
-        name: `${(f.name || theme.name).toUpperCase()} SURGE`,
-        quote: otherActive ? 'DUAL GEM SURGE · 2.5× POWER · OVERCLOCKED FUSION' : 'FUSION GEM SURGE · 2× POWER · 12 SECONDS',
-        side: playerId === 'p2' ? 'right' : 'left',
-        duration: 0.72,
-        freeze: 0,
-        onDone: () => {}
-      });
-    } else {
-      this.startCutin({
-        kicker: 'GEM SURGE',
-        kickerColor: theme.color,
-        charId: hero.activeChar,
-        useOverdriveArt: true,
-        name: theme.name,
-        quote: 'GEM SURGE · 2× POWER · +85% SPEED · 12 SECONDS',
-        side: playerId === 'p2' ? 'right' : 'left',
-        duration: 0.75,
-        freeze: 0,
-        onDone: () => {}
-      });
-    }
   }
 
   // Apply the Gem Surge power-up immediately upon activation.
@@ -3310,7 +3861,6 @@ class StevenUniverseGame {
       this.player.activatePinkOverdrive(this.overdriveDuration);
 
       this.audio.playSfx('overdrive');
-      this.triggerCameraZoom(0.10, 0.50, this.player.x, this.player.y - 64);
       const theme = OVERDRIVE_THEMES[this.player.activeChar] || OVERDRIVE_THEMES.steven;
       const dualNow = isFusedBody && this.isOverdriveActiveP2;
       if (isFusedBody) {
@@ -3323,6 +3873,11 @@ class StevenUniverseGame {
         }
       }
       const fCol = (isFusedBody && this.player.fusionData?.color) || theme.color;
+      this.triggerSurgeCutin(this.player, fCol, '#fde047');
+      const surgeCharId = (isFusedBody && (this.player.fusionKey || this.player.fusionData?.id)) || this.player.activeChar || 'steven';
+      if (this.particles && this.particles.addSurgeTransformation) {
+        this.particles.addSurgeTransformation(this.player.x, this.player.y, surgeCharId);
+      }
       this.particles.addPoof(this.player.x, this.player.y - 30, fCol);
       this.particles.addSparkle(this.player.x, this.player.y - 30, '#ffffff', isFusedBody ? 36 : 26, 8);
       const label = dualNow
@@ -3339,8 +3894,6 @@ class StevenUniverseGame {
       this.player2.activatePinkOverdrive(this.overdriveDuration);
 
       this.audio.playSfx('overdrive');
-      const odTarget = isFusedBody ? this.player : this.player2;
-      if (odTarget) this.triggerCameraZoom(0.10, 0.50, odTarget.x, odTarget.y - 64);
       const theme = OVERDRIVE_THEMES[this.player2.activeChar] || OVERDRIVE_THEMES.garnet;
       const dualNow = isFusedBody && this.isOverdriveActive;
       if (isFusedBody && this.player) {
@@ -3356,6 +3909,11 @@ class StevenUniverseGame {
       }
       const targetPl = isFusedBody ? this.player : this.player2;
       const fCol = (isFusedBody && this.player.fusionData?.color) || theme.color;
+      if (targetPl) this.triggerSurgeCutin(targetPl, fCol, '#fde047');
+      const surgeCharIdP2 = (isFusedBody && (this.player.fusionKey || this.player.fusionData?.id)) || targetPl.activeChar || 'garnet';
+      if (this.particles && this.particles.addSurgeTransformation) {
+        this.particles.addSurgeTransformation(targetPl.x, targetPl.y, surgeCharIdP2);
+      }
       this.particles.addPoof(targetPl.x, targetPl.y - 30, fCol);
       this.particles.addSparkle(targetPl.x, targetPl.y - 30, '#ffffff', isFusedBody ? 36 : 26, 8);
       const label = dualNow
@@ -3444,9 +4002,11 @@ class StevenUniverseGame {
   }
 
   advanceToNextStage() {
-    if (this.isTransitioning || this.screenTransition) return;
+    if (this.isTransitioning || this.screenTransition || this.isWaitingForStageExit) return;
     this.isTransitioning = false;
-    this.beginStageExit();
+    this.isWaitingForStageExit = true;
+    this.stageExitTimer = 0;
+    this.stageExitPulse = 0;
     this.isBossSpawning = false;
     this.bossSpawnTimer = 0;
     this.waveSpawnQueue = [];
@@ -3480,23 +4040,32 @@ class StevenUniverseGame {
 
     this.audio.playSfx('victory');
     if (this.particles && this.player) {
-      this.particles.addVictoryLightRays(this.player.x, this.player.y - 45, '#ffd700', 14);
       this.particles.addCollectBurst(this.player.x, this.player.y - 45, '#fde047');
     }
     if (banner && titleEl && descEl) {
       titleEl.textContent = `EPISODE ${this.stageIndex} CLEAR`;
-      descEl.textContent = `NEXT: ${nextNames[this.stageIndex - 1] || 'Next Stage'}`;
+      descEl.textContent = `NEXT: ${nextNames[this.stageIndex - 1] || 'Next Stage'} · Walk right to Warp Pad or press [ENTER]`;
       banner.style.display = 'block';
     }
   }
 
   handleFinalVictory() {
+    this.isWaitingForStageExit = false;
+    this.stageExitTimer = 0;
     this.screenTransition = null;
+    this.hitstopTimer = 0;
+    this.hitShake = 0;
+    this.ultCutin = null;
+    this.surgeCutin = null;
+    this.isWaitingForStageExit = false;
+    this.stageExitTimer = 0;
+    this.stageExitPulse = 0;
+    const clearBannerTitle = document.getElementById('stageClearBanner');
+    if (clearBannerTitle) clearBannerTitle.style.display = 'none';
     this.setVeil(false);
     this.state = 'victory';
     this.audio.playSfx('victory');
     if (this.particles && this.player) {
-      this.particles.addVictoryLightRays(this.player.x, this.player.y - 45, '#ffd700', 14);
       this.particles.addCollectBurst(this.player.x, this.player.y - 45, '#fde047');
     }
     this.audio.stopMusic();
@@ -3536,7 +4105,18 @@ class StevenUniverseGame {
   }
 
   handleGameOver() {
+    this.isWaitingForStageExit = false;
+    this.stageExitTimer = 0;
     this.screenTransition = null;
+    this.hitstopTimer = 0;
+    this.hitShake = 0;
+    this.ultCutin = null;
+    this.surgeCutin = null;
+    this.isWaitingForStageExit = false;
+    this.stageExitTimer = 0;
+    this.stageExitPulse = 0;
+    const clearBannerTitle = document.getElementById('stageClearBanner');
+    if (clearBannerTitle) clearBannerTitle.style.display = 'none';
     this.setVeil(false);
     this.state = 'gameover';
     this.audio.stopMusic();
@@ -3637,11 +4217,11 @@ class StevenUniverseGame {
 
     // 2. World Space Elements (Safe Clamped Zoom-In / Zoom-Out without edge bleed or ground drift)
     this.ctx.save();
-    const z = Math.max(0.84, Math.min(1.18, this.cameraZoom || 1.0));
+    const z = Math.max(0.84, Math.min(1.25, this.cameraZoom || 1.0));
     const visW = cw / z;
     const visH = ch / z;
     const focusX = (typeof this.camFocusX === 'number' && !isNaN(this.camFocusX)) ? this.camFocusX : (this.cameraX + cw / 2);
-    const focusY = (typeof this.camFocusY === 'number' && !isNaN(this.camFocusY)) ? this.camFocusY : (this.groundY - 68);
+    const focusY = (typeof this.camFocusY === 'number' && !isNaN(this.camFocusY)) ? this.camFocusY : (this.groundY - 88);
     const camLeft = Math.max(0, Math.min(Math.max(0, this.stageWidth - visW), focusX - visW / 2));
     const camTop = z < 1 ? (ch - visH) : Math.max(0, Math.min(ch - visH, focusY - visH * 0.58));
     this.ctx.scale(z, z);
@@ -3653,6 +4233,8 @@ class StevenUniverseGame {
 
     // Boss gate arrow: tells the player where to walk, and never moves them there.
     if (this.isWaitingForBoss) this.drawBossGateArrow(this.ctx);
+    // Episode clear Warp Pad: manual exit on the right edge (zero auto-fly hijacking!)
+    if (this.isWaitingForStageExit) this.drawStageWarpPad(this.ctx);
 
     // Pickups (Cookie Cats, Hearts)
     for (const p of this.pickups) {
@@ -3679,10 +4261,863 @@ class StevenUniverseGame {
     this.ctx.restore();
     this.ctx.restore(); // screen-shake transform
 
+    // 2.5. Ultimate & Surge Awakening Cut-Ins (Screen Space, zero shadowBlur)
+    if (this.surgeCutin) {
+      this.drawSurgeCutinOverlay(cw, ch);
+    }
+    if (this.ultCutin) {
+      this.drawUltimateCutinOverlay(cw, ch);
+    }
+
     // 3. Screen-Space Combat Clarity HUD (Boss Breakout Meter, Combat Badges, Practice Dojo Guide)
     if (this.state === 'playing') {
       this.drawCombatClarityOverlay(boss);
+      if (this.gameMode === 'practice' && this.practiceTrials) {
+        this.drawPracticeTrialHud(cw, ch);
+      }
+      if (this.countdownActive || (this._countdownBoomFlash || 0) > 0) {
+        this.drawMatchCountdownOverlay();
+      }
     }
+
+    // 4. Toggleable F3 Live Performance Telemetry Pill (zero shadowBlur)
+    if (this.showPerfHud) {
+      this.drawPerfHud();
+    }
+  }
+
+  _getUltCutinPortrait(charId) {
+    if (!charId) return null;
+    if (!this._ultCutinPortraitCache) this._ultCutinPortraitCache = {};
+    const cached = this._ultCutinPortraitCache[charId];
+    if (cached !== undefined) return cached;
+
+    // 1. Prefer already-preloaded, successfully decoded Image objects from roster module for instant 0-frame rendering
+    const isReadyImg = (im) => !!(im && im.complete && im.naturalWidth > 0);
+    if (typeof _overdrivePortraitImages !== 'undefined' && isReadyImg(_overdrivePortraitImages[charId])) {
+      const entry = { img: _overdrivePortraitImages[charId], isSheet: false };
+      this._ultCutinPortraitCache[charId] = entry;
+      return entry;
+    }
+    if (typeof _portraitImages !== 'undefined' && isReadyImg(_portraitImages[charId])) {
+      const entry = { img: _portraitImages[charId], isSheet: false };
+      this._ultCutinPortraitCache[charId] = entry;
+      return entry;
+    }
+    if (typeof _fusionSprites !== 'undefined' && isReadyImg(_fusionSprites[charId])) {
+      const entry = { img: _fusionSprites[charId], isSheet: false };
+      this._ultCutinPortraitCache[charId] = entry;
+      return entry;
+    }
+
+    // 2. Fall back to window portrait / sprite sheet maps (lazy cached)
+    let src = null;
+    let isSheet = false;
+    if (typeof window !== 'undefined') {
+      if (window.CHAR_PORTRAITS && window.CHAR_PORTRAITS[charId]) {
+        src = window.CHAR_PORTRAITS[charId];
+      } else if (window.HERO_PORTRAITS && window.HERO_PORTRAITS[charId]) {
+        src = window.HERO_PORTRAITS[charId];
+      } else if (window.SPRITE_SHEETS && window.SPRITE_SHEETS[charId]) {
+        src = window.SPRITE_SHEETS[charId];
+        isSheet = true;
+      }
+    }
+    if (!src || typeof Image === 'undefined') {
+      this._ultCutinPortraitCache[charId] = null;
+      return null;
+    }
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = src;
+    const entry = { img, isSheet };
+    this._ultCutinPortraitCache[charId] = entry;
+    return entry;
+  }
+
+  drawUltimateCutinOverlay(cw, ch) {
+    const ctx = this.ctx;
+    const cut = this.ultCutin;
+    if (!ctx || !cut) return;
+
+    const dur = Math.max(0.01, cut.duration || 0.42);
+    const progress = Math.max(0, Math.min(1, 1 - (cut.timer / dur)));
+
+    // Slide-in fast (0..0.18), hold crisp (0.18..0.75), snap-exit (0.75..1.0)
+    let slideOffsetX = 0;
+    let easeAlpha = 1;
+    if (progress < 0.18) {
+      const t = progress / 0.18;
+      const easeOut = 1 - Math.pow(1 - t, 3);
+      slideOffsetX = -(1 - easeOut) * (cw * 0.46);
+      easeAlpha = easeOut;
+    } else if (progress > 0.75) {
+      const t = (progress - 0.75) / 0.25;
+      const easeIn = t * t * t;
+      slideOffsetX = easeIn * (cw * 0.54);
+      easeAlpha = Math.max(0, 1 - easeIn);
+    } else {
+      slideOffsetX = ((progress - 0.18) / 0.57) * 16;
+      easeAlpha = 1;
+    }
+
+    const primaryColor = cut.primaryColor || '#f472b6';
+    const accentColor = cut.accentColor || '#fde047';
+
+    // 1. Arena Spotlight Dim (smooth dark cinematic dim so hero & cut-in pop)
+    ctx.save();
+    ctx.fillStyle = `rgba(8, 12, 28, ${(0.46 * easeAlpha).toFixed(3)})`;
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.restore();
+
+    // 2. Diagonal Comic-Book Character Portrait Cut-In Strip (y ~ 150..255, slanted 6 deg)
+    const stripCenterY = 202;
+    const stripH = 104;
+    const stripHalfH = stripH * 0.5;
+    const stripW = cw * 1.35;
+    const stripHalfW = stripW * 0.5;
+    const slantRad = -6 * (Math.PI / 180);
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, easeAlpha));
+    ctx.translate(cw * 0.5 + slideOffsetX, stripCenterY);
+    ctx.rotate(slantRad);
+
+    // Outer cel ink drop-band for comic depth (zero shadowBlur)
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-stripHalfW, -stripHalfH + 6, stripW, stripH + 2);
+
+    // Main vibrant hero banner fill
+    ctx.fillStyle = primaryColor;
+    ctx.fillRect(-stripHalfW, -stripHalfH, stripW, stripH);
+
+    // Clip interior for speed-lines, cel bands, portrait, and typography
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-stripHalfW, -stripHalfH, stripW, stripH);
+    ctx.clip();
+
+    // Two-tone cel shading upper highlight & lower depth band
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.fillRect(-stripHalfW, -stripHalfH, stripW, stripH * 0.34);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+    ctx.fillRect(-stripHalfW, stripHalfH - stripH * 0.26, stripW, stripH * 0.26);
+
+    // Animated diagonal cel speed-lines streaming across the strip
+    const speedShift = progress * 860;
+    for (let i = 0; i < 16; i++) {
+      const laneY = -stripHalfH + 6 + ((i * 19) % (stripH - 12));
+      const lineLen = 90 + (i % 4) * 58;
+      const lineH = (i % 3 === 0) ? 5 : 2.5;
+      const span = stripW + 240;
+      const rawX = ((i * 173 + speedShift * (1 + (i % 3) * 0.32)) % span) - stripHalfW - 120;
+      ctx.fillStyle = (i % 2 === 0) ? 'rgba(255, 255, 255, 0.55)' : accentColor;
+      ctx.globalAlpha = Math.max(0, Math.min(1, easeAlpha * (i % 2 === 0 ? 0.6 : 0.42)));
+      ctx.beginPath();
+      ctx.moveTo(rawX, laneY);
+      ctx.lineTo(rawX + lineLen, laneY);
+      ctx.lineTo(rawX + lineLen - 16, laneY + lineH);
+      ctx.lineTo(rawX - 16, laneY + lineH);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.globalAlpha = Math.max(0, Math.min(1, easeAlpha));
+
+    // Angled comic portrait diamond/parallelogram backdrop on left-center
+    const portCenterX = -cw * 0.24;
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.moveTo(portCenterX - 78, -stripHalfH - 4);
+    ctx.lineTo(portCenterX + 86, -stripHalfH - 4);
+    ctx.lineTo(portCenterX + 64, stripHalfH + 4);
+    ctx.lineTo(portCenterX - 100, stripHalfH + 4);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = accentColor;
+    ctx.beginPath();
+    ctx.moveTo(portCenterX - 72, -stripHalfH - 4);
+    ctx.lineTo(portCenterX + 80, -stripHalfH - 4);
+    ctx.lineTo(portCenterX + 58, stripHalfH + 4);
+    ctx.lineTo(portCenterX - 94, stripHalfH + 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Hero portrait image (safely cached with graceful crystal-emblem fallback)
+    const portraitEntry = this._getUltCutinPortrait(cut.charId);
+    const pImg = portraitEntry && portraitEntry.img;
+    if (pImg && pImg.complete && pImg.naturalWidth > 0 && pImg.naturalHeight > 0) {
+      if (portraitEntry.isSheet) {
+        const fw = pImg.naturalWidth / 4;
+        const fh = pImg.naturalHeight / 2;
+        const drawH = stripH * 1.12;
+        const drawW = drawH * (fw / Math.max(1, fh));
+        ctx.drawImage(pImg, 0, 0, fw, fh, portCenterX - drawW * 0.5, -drawH * 0.48, drawW, drawH);
+      } else {
+        const aspect = pImg.naturalWidth / Math.max(1, pImg.naturalHeight);
+        const drawH = stripH * 1.24;
+        const drawW = drawH * aspect;
+        ctx.drawImage(pImg, portCenterX - drawW * 0.5, -drawH * 0.46, drawW, drawH);
+      }
+    } else {
+      // Graceful faceted gem emblem fallback if portrait image is missing or loading
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(portCenterX, -34);
+      ctx.lineTo(portCenterX + 30, 0);
+      ctx.lineTo(portCenterX, 34);
+      ctx.lineTo(portCenterX - 30, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Bold #0f172a-outlined white uppercase Ultimate title text
+    const textX = portCenterX + 108;
+    const maxTextW = cw * 0.56;
+    const titleStr = cut.title || 'CRYSTAL ULTIMATE!';
+
+    // Uppercase kicker pill label
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.font = "900 italic 13px 'Fredoka', 'Outfit', system-ui, sans-serif";
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#0f172a';
+    ctx.strokeText('CRYSTAL ULTIMATE BURST', textX, -27);
+    ctx.fillStyle = accentColor;
+    ctx.fillText('CRYSTAL ULTIMATE BURST', textX, -27);
+
+    // Main Ultimate title (auto-scaled to fit cleanly)
+    let fontSize = 42;
+    ctx.font = `900 italic ${fontSize}px 'Fredoka', 'Outfit', system-ui, sans-serif`;
+    const measured = ctx.measureText(titleStr).width;
+    if (measured > maxTextW && measured > 0) {
+      fontSize = Math.max(24, Math.floor(fontSize * (maxTextW / measured)));
+      ctx.font = `900 italic ${fontSize}px 'Fredoka', 'Outfit', system-ui, sans-serif`;
+    }
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#0f172a';
+    ctx.strokeText(titleStr, textX, 11);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(titleStr, textX, 11);
+
+    ctx.restore(); // end interior clip
+
+    // Crisp 3px #0f172a ink borders + inner white comic trim along top & bottom edges
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-stripHalfW, -stripHalfH + 3.5);
+    ctx.lineTo(stripHalfW, -stripHalfH + 3.5);
+    ctx.moveTo(-stripHalfW, stripHalfH - 3.5);
+    ctx.lineTo(stripHalfW, stripHalfH - 3.5);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-stripHalfW, -stripHalfH);
+    ctx.lineTo(stripHalfW, -stripHalfH);
+    ctx.moveTo(-stripHalfW, stripHalfH);
+    ctx.lineTo(stripHalfW, stripHalfH);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  drawSurgeCutinOverlay(cw, ch) {
+    const ctx = this.ctx;
+    const cut = this.surgeCutin;
+    if (!ctx || !cut) return;
+
+    const dur = Math.max(0.01, cut.duration || 0.44);
+    const p = Math.max(0, Math.min(1, 1 - (cut.timer / dur)));
+
+    // Snappy pop-in (0..0.16), energized hold (0.16..0.76), explosive crystal-split exit (0.76..1.0)
+    let scaleY = 1;
+    let alpha = 1;
+    let splitY = 0;
+    let burstScale = 1;
+    if (p < 0.16) {
+      const t = p / 0.16;
+      const easeOut = 1 - Math.pow(1 - t, 3);
+      scaleY = 0.14 + 0.86 * easeOut;
+      alpha = easeOut;
+      burstScale = 0.45 + 0.72 * easeOut;
+    } else if (p > 0.76) {
+      const t = (p - 0.76) / 0.24;
+      const easeIn = t * t;
+      scaleY = Math.max(0.05, 1 - easeIn * 0.35);
+      splitY = easeIn * 34;
+      alpha = Math.max(0, 1 - easeIn);
+      burstScale = 1.08 + easeIn * 0.65;
+    } else {
+      const holdT = (p - 0.16) / 0.60;
+      scaleY = 1 + Math.sin(holdT * Math.PI * 3) * 0.018;
+      alpha = 1;
+      burstScale = 1.0 + holdT * 0.08;
+    }
+
+    const primaryColor = cut.primaryColor || '#f472b6';
+    const accentColor = cut.accentColor || '#fde047';
+    const stripTop = 270;
+    const stripH = 78;
+    const stripMidY = stripTop + stripH * 0.5;
+    const stripHalfH = stripH * 0.5;
+
+    // 1. Subtle rosy-pink / hero-tinted radial arena flash & dark contrast dim + screen-edge speed-lines
+    ctx.save();
+    ctx.fillStyle = `rgba(10, 14, 30, ${(0.38 * alpha).toFixed(3)})`;
+    ctx.fillRect(0, 0, cw, ch);
+
+    const flashGrad = ctx.createRadialGradient(cw * 0.5, stripMidY, 40, cw * 0.5, stripMidY, cw * 0.65);
+    flashGrad.addColorStop(0, `rgba(244, 114, 182, ${(0.24 * alpha).toFixed(3)})`);
+    flashGrad.addColorStop(0.55, `rgba(244, 114, 182, ${(0.08 * alpha).toFixed(3)})`);
+    flashGrad.addColorStop(1, 'rgba(244, 114, 182, 0)');
+    ctx.fillStyle = flashGrad;
+    ctx.fillRect(0, 0, cw, ch);
+
+    // Radiant screen-edge speed-lines streaming inward from left & right borders
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha * 0.52));
+    for (let i = 0; i < 12; i++) {
+      const side = (i % 2 === 0) ? 0 : 1;
+      const ly = 56 + ((i * 59) % (ch - 112));
+      const len = 72 + ((i * 37) % 110) + p * 65;
+      const thick = (i % 3 === 0) ? 4 : 2;
+      ctx.fillStyle = (i % 3 === 0) ? '#fbcfe8' : ((i % 2 === 0) ? primaryColor : accentColor);
+      ctx.beginPath();
+      if (side === 0) {
+        ctx.moveTo(0, ly - thick);
+        ctx.lineTo(len, ly);
+        ctx.lineTo(0, ly + thick);
+      } else {
+        ctx.moveTo(cw, ly - thick);
+        ctx.lineTo(cw - len, ly);
+        ctx.lineTo(cw, ly + thick);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 2. Sleek Horizontal Energy-Split Awakening Strip (y ~ 270..348)
+    const drawHalfStrip = (isTop) => {
+      const yOffset = isTop ? -splitY : splitY;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      ctx.translate(0, stripMidY + yOffset);
+      ctx.scale(1, scaleY);
+
+      // Clip to top half or bottom half during crystal-split exit (full strip otherwise)
+      ctx.beginPath();
+      if (splitY > 0.5) {
+        if (isTop) ctx.rect(0, -stripHalfH - 6, cw, stripHalfH + 6);
+        else ctx.rect(0, 0, cw, stripHalfH + 6);
+      } else {
+        ctx.rect(0, -stripHalfH - 6, cw, stripH + 12);
+      }
+      ctx.clip();
+
+      // Drop ink shadow band (zero shadowBlur)
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, -stripHalfH + 4, cw, stripH);
+
+      // Energy-Split Panels: vibrant pink-diamond left panel + hero primaryColor right panel
+      const splitX = cw * 0.34;
+      ctx.fillStyle = '#ec4899';
+      ctx.beginPath();
+      ctx.moveTo(0, -stripHalfH);
+      ctx.lineTo(splitX + 26, -stripHalfH);
+      ctx.lineTo(splitX - 18, stripHalfH);
+      ctx.lineTo(0, stripHalfH);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = primaryColor;
+      ctx.beginPath();
+      ctx.moveTo(splitX + 26, -stripHalfH);
+      ctx.lineTo(cw, -stripHalfH);
+      ctx.lineTo(cw, stripHalfH);
+      ctx.lineTo(splitX - 18, stripHalfH);
+      ctx.closePath();
+      ctx.fill();
+
+      // Interior clip for cel sheen, energy-split seam, and speed streaks
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, -stripHalfH, cw, stripH);
+      ctx.clip();
+
+      // Upper glossy cel highlight & lower depth shade
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.fillRect(0, -stripHalfH, cw, stripH * 0.32);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+      ctx.fillRect(0, stripHalfH - stripH * 0.24, cw, stripH * 0.24);
+
+      // Crisp bright lightning/crystal seam at energy split
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(splitX + 22, -stripHalfH);
+      ctx.lineTo(splitX + 31, -stripHalfH);
+      ctx.lineTo(splitX - 13, stripHalfH);
+      ctx.lineTo(splitX - 22, stripHalfH);
+      ctx.closePath();
+      ctx.fill();
+
+      // Horizontal crystalline speed streaks
+      const streakShift = p * 740;
+      for (let i = 0; i < 10; i++) {
+        const sy = -stripHalfH + 7 + ((i * 15) % (stripH - 14));
+        const slen = 65 + (i % 4) * 48;
+        const sx = ((i * 191 + streakShift * (1 + (i % 3) * 0.25)) % (cw + 200)) - 100;
+        ctx.fillStyle = (i % 2 === 0) ? 'rgba(255, 255, 255, 0.45)' : accentColor;
+        ctx.fillRect(sx, sy, slen, (i % 3 === 0) ? 3.5 : 2);
+      }
+
+      // Bold #0f172a-outlined uppercase title: "DIAMOND SURGE AWAKENED! · [HERO NAME]"
+      const textX = cw * 0.375;
+      const maxTextW = cw * 0.59;
+      const titleStr = cut.surgeTitle || `DIAMOND SURGE AWAKENED! · ${cut.heroName || 'GEM'}`;
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.font = "900 italic 11.5px 'Fredoka', 'Outfit', system-ui, sans-serif";
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#0f172a';
+      ctx.strokeText('OVERDRIVE · 2× POWER · +85% SPEED', textX, -21);
+      ctx.fillStyle = accentColor;
+      ctx.fillText('OVERDRIVE · 2× POWER · +85% SPEED', textX, -21);
+
+      let fontSize = 32;
+      ctx.font = `900 italic ${fontSize}px 'Fredoka', 'Outfit', system-ui, sans-serif`;
+      const measured = ctx.measureText(titleStr).width;
+      if (measured > maxTextW && measured > 0) {
+        fontSize = Math.max(19, Math.floor(fontSize * (maxTextW / measured)));
+        ctx.font = `900 italic ${fontSize}px 'Fredoka', 'Outfit', system-ui, sans-serif`;
+      }
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#0f172a';
+      ctx.strokeText(titleStr, textX, 10);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(titleStr, textX, 10);
+
+      ctx.restore(); // end interior clip
+
+      // Crisp 3px #0f172a ink borders + inner white trim
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(0, -stripHalfH + 3);
+      ctx.lineTo(cw, -stripHalfH + 3);
+      ctx.moveTo(0, stripHalfH - 3);
+      ctx.lineTo(cw, stripHalfH - 3);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, -stripHalfH);
+      ctx.lineTo(cw, -stripHalfH);
+      ctx.moveTo(0, stripHalfH);
+      ctx.lineTo(cw, stripHalfH);
+      ctx.stroke();
+
+      ctx.restore();
+    };
+
+    if (splitY > 0.5) {
+      drawHalfStrip(true);
+      drawHalfStrip(false);
+    } else {
+      drawHalfStrip(true);
+    }
+
+    // 3. Expanding 4-Point Faceted Diamond Crest Shatter Burst + Hero Portrait (left-center focal)
+    const crestX = cw * 0.22;
+    const crestY = stripMidY;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.translate(crestX, crestY);
+
+    // Radiating shattered diamond shards around crest
+    const shardDist = 54 + p * 68;
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 + p * 0.35;
+      const sx = Math.cos(ang) * shardDist * burstScale;
+      const sy = Math.sin(ang) * (shardDist * 0.72) * burstScale;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(ang);
+      ctx.fillStyle = (i % 2 === 0) ? '#fbcfe8' : accentColor;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(10, 0);
+      ctx.lineTo(0, 5);
+      ctx.lineTo(-10, 0);
+      ctx.lineTo(0, -5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4-Point Faceted Diamond Crest behind portrait
+    ctx.save();
+    ctx.scale(burstScale, burstScale);
+    const outerR = 68;
+    const innerR = 24;
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const r = (i % 2 === 0) ? (outerR + 4) : (innerR + 3);
+      const a = (i * Math.PI) / 4 - Math.PI / 2;
+      const vx = Math.cos(a) * r;
+      const vy = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(vx, vy);
+      else ctx.lineTo(vx, vy);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Faceted fill: bright pink-diamond + inner white-gold diamond
+    ctx.fillStyle = '#f472b6';
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const r = (i % 2 === 0) ? outerR : innerR;
+      const a = (i * Math.PI) / 4 - Math.PI / 2;
+      const vx = Math.cos(a) * r;
+      const vy = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(vx, vy);
+      else ctx.lineTo(vx, vy);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#fdf2f8';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(0, -44);
+    ctx.lineTo(44, 0);
+    ctx.lineTo(0, 44);
+    ctx.lineTo(-44, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Hero portrait clipped neatly inside central diamond medallion
+    ctx.save();
+    ctx.scale(Math.min(1.12, burstScale), Math.min(1.12, burstScale));
+    ctx.beginPath();
+    ctx.moveTo(0, -42);
+    ctx.lineTo(42, 0);
+    ctx.lineTo(0, 42);
+    ctx.lineTo(-42, 0);
+    ctx.closePath();
+    ctx.clip();
+
+    const portraitEntry = this._getUltCutinPortrait(cut.charId);
+    const pImg = portraitEntry && portraitEntry.img;
+    if (pImg && pImg.complete && pImg.naturalWidth > 0 && pImg.naturalHeight > 0) {
+      if (portraitEntry.isSheet) {
+        const fw = pImg.naturalWidth / 4;
+        const fh = pImg.naturalHeight / 2;
+        const drawH = 88;
+        const drawW = drawH * (fw / Math.max(1, fh));
+        ctx.drawImage(pImg, 0, 0, fw, fh, -drawW * 0.5, -drawH * 0.48, drawW, drawH);
+      } else {
+        const aspect = pImg.naturalWidth / Math.max(1, pImg.naturalHeight);
+        const drawH = 90;
+        const drawW = drawH * aspect;
+        ctx.drawImage(pImg, -drawW * 0.5, -drawH * 0.48, drawW, drawH);
+      }
+    } else {
+      ctx.fillStyle = primaryColor;
+      ctx.beginPath();
+      ctx.moveTo(0, -24);
+      ctx.lineTo(22, 0);
+      ctx.lineTo(0, 24);
+      ctx.lineTo(-22, 0);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Diamond crest foreground ink rim
+    ctx.save();
+    ctx.scale(Math.min(1.12, burstScale), Math.min(1.12, burstScale));
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, -42);
+    ctx.lineTo(42, 0);
+    ctx.lineTo(0, 42);
+    ctx.lineTo(-42, 0);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  drawPracticeTrialHud(cw, ch) {
+    const ctx = this.ctx;
+    const tr = this.practiceTrials;
+    if (!ctx || !tr || this.gameMode !== 'practice') return;
+
+    const items = [tr.cancel, tr.parry, tr.wallBounce, tr.surgeUlt];
+    const doneCount = items.reduce((acc, it) => acc + (it && it.done ? 1 : 0), 0);
+    const allDone = doneCount === 4;
+
+    const cardW = 234;
+    const cardH = allDone ? 140 : 118;
+    const cardX = cw - cardW - 12;
+    const cardY = 82;
+
+    ctx.save();
+
+    // Matte dark glass card docked neatly top-right below FPS pill (zero shadowBlur)
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+    ctx.strokeStyle = allDone ? '#fde047' : 'rgba(148, 163, 184, 0.45)';
+    ctx.lineWidth = allDone ? 2 : 1.4;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(cardX, cardY, cardW, cardH, 10);
+    else ctx.rect(cardX, cardY, cardW, cardH);
+    ctx.fill();
+    ctx.stroke();
+
+    // Header row
+    ctx.font = "900 10.5px 'Nunito', system-ui, sans-serif";
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = allDone ? '#fde047' : '#38bdf8';
+    ctx.fillText('DOJO COMBO TRIALS', cardX + 11, cardY + 14);
+
+    // Compact progress badge (e.g. 2/4)
+    const progText = `${doneCount}/4`;
+    ctx.font = "900 10px 'Nunito', system-ui, sans-serif";
+    ctx.textAlign = 'right';
+    ctx.fillStyle = allDone ? '#4ade80' : '#cbd5e1';
+    ctx.fillText(progText, cardX + cardW - 11, cardY + 14);
+
+    // Subtle divider line
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cardX + 10, cardY + 24);
+    ctx.lineTo(cardX + cardW - 10, cardY + 24);
+    ctx.stroke();
+
+    // 4 milestone rows
+    const rowStartY = cardY + 36;
+    const rowStep = 21;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const ry = rowStartY + i * rowStep;
+      const isFlashing = (it.flash || 0) > 0;
+
+      if (isFlashing) {
+        const flashAlpha = Math.min(1, it.flash / 0.5) * 0.30;
+        ctx.fillStyle = `rgba(253, 224, 71, ${flashAlpha.toFixed(3)})`;
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') ctx.roundRect(cardX + 7, ry - 9, cardW - 14, 18, 5);
+        else ctx.rect(cardX + 7, ry - 9, cardW - 14, 18);
+        ctx.fill();
+      }
+
+      // Status diamond indicator
+      ctx.font = "900 11px 'Nunito', system-ui, sans-serif";
+      ctx.textAlign = 'left';
+      ctx.fillStyle = isFlashing ? '#fde047' : (it.done ? '#4ade80' : '#64748b');
+      ctx.fillText(it.done ? '✦' : '◇', cardX + 11, ry + 0.5);
+
+      // Milestone label
+      ctx.font = it.done
+        ? "800 11px 'Nunito', system-ui, sans-serif"
+        : "700 11px 'Nunito', system-ui, sans-serif";
+      ctx.fillStyle = isFlashing ? '#fef08a' : (it.done ? '#86efac' : '#e2e8f0');
+      ctx.fillText(it.label, cardX + 26, ry + 0.5);
+    }
+
+    // Compact celebration badge when all 4 trials complete
+    if (allDone) {
+      const badgeY = cardY + 116;
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.16)';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') ctx.roundRect(cardX + 8, badgeY, cardW - 16, 17, 6);
+      else ctx.rect(cardX + 8, badgeY, cardW - 16, 17);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = "900 9px 'Nunito', system-ui, sans-serif";
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde047';
+      ctx.fillText('★ CRYSTAL MASTER! ALL 4 TRIALS COMPLETE', cardX + cardW * 0.5, badgeY + 9);
+    }
+
+    ctx.restore();
+  }
+
+  drawPerfHud() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const fps = Math.round(this._perfFps || this.currentFps || 60);
+    const upd = (this._perfUpdateMs || 0).toFixed(2);
+    const ren = (this._perfRenderMs || 0).toFixed(2);
+    const enemies = (this.enemyManager && this.enemyManager.enemies) ? this.enemyManager.enemies.length : (this._perfEnemyCount || 0);
+    const particles = (this.particles && this.particles.particles) ? this.particles.particles.length : (this._perfParticleCount || 0);
+    const proj = this.projectiles ? this.projectiles.length : 0;
+
+    const label = `${fps} FPS  |  upd ${upd}ms  |  ren ${ren}ms  |  en ${enemies}  |  pt ${particles}  |  prj ${proj}`;
+    const x = 16;
+    const y = 114;
+    const h = 24;
+
+    ctx.save();
+    ctx.font = "700 11.5px ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace";
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const textW = ctx.measureText(label).width;
+    const w = Math.ceil(textW) + 26;
+
+    // Matte dark telemetry pill
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.42)';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, w, h, 8);
+    else ctx.rect(x, y, w, h);
+    ctx.fill();
+    ctx.stroke();
+
+    // Live FPS status dot
+    ctx.fillStyle = fps >= 55 ? '#4ade80' : (fps >= 40 ? '#facc15' : '#f87171');
+    ctx.beginPath();
+    ctx.arc(x + 10, y + h * 0.5, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Telemetry readout
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillText(label, x + 19, y + h * 0.5 + 0.5);
+    ctx.restore();
+  }
+
+  drawMatchCountdownOverlay() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const cw = this.logicalWidth || 1280;
+    const ch = this.logicalHeight || 720;
+    const cx = cw / 2;
+    const cy = ch * 0.43;
+
+    ctx.save();
+    if (this.countdownActive) {
+      const rem = Math.max(0, this.countdownTimer || 0);
+      const num = Math.max(1, Math.min(3, Math.ceil(rem)));
+      const frac = Math.max(0, Math.min(1, 1 - (rem - (num - 1))));
+      const pop = frac < 0.25 ? 1.0 + 0.55 * Math.pow(1 - frac / 0.25, 2) : 1.0;
+      const alpha = frac > 0.85 ? Math.max(0.35, 1 - (frac - 0.85) / 0.15 * 0.65) : 1.0;
+
+      const colors = { 3: '#38bdf8', 2: '#f472b6', 1: '#fde047' };
+      const fillCol = colors[num] || '#fde047';
+
+      ctx.globalAlpha = alpha;
+      ctx.translate(cx, cy);
+      ctx.scale(pop, pop);
+
+      // Steven Universe crystal diamond emblem behind countdown numeral
+      ctx.save();
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.strokeStyle = fillCol;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.rect(-56, -56, 112, 112);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.font = "900 112px 'Fredoka One', 'Nunito', sans-serif";
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 14;
+      ctx.strokeStyle = '#0f172a';
+      ctx.strokeText(String(num), 0, 4);
+      ctx.fillStyle = fillCol;
+      ctx.fillText(String(num), 0, 4);
+    } else if ((this._countdownBoomFlash || 0) > 0) {
+      const tNorm = 1 - Math.max(0, Math.min(1, (this._countdownBoomFlash || 0) / 0.75));
+      const alpha = tNorm > 0.62 ? Math.max(0, (1 - tNorm) / 0.38) : 1.0;
+      const pop = tNorm < 0.18
+        ? (0.65 + 0.58 * (tNorm / 0.18))
+        : (1.23 - 0.15 * Math.min(1, (tNorm - 0.18) / 0.28));
+      const label = this.gameMode === 'versus' ? 'FIGHT!' : 'WAVE 1!';
+
+      ctx.globalAlpha = alpha;
+      ctx.translate(cx, cy);
+
+      // Expanding crystal ring + gem shard burst on BOOM
+      const ringR = 54 + tNorm * 240;
+      ctx.save();
+      ctx.globalAlpha = alpha * Math.max(0, 1 - tNorm * 0.92);
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 10 * (1 - tNorm * 0.6);
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#f472b6';
+      ctx.lineWidth = 5 * (1 - tNorm * 0.5);
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3 * (1 - tNorm * 0.5);
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR * 0.74, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const shardR = 66 + tNorm * 215;
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        const sx = Math.cos(ang) * shardR;
+        const sy = Math.sin(ang) * shardR;
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(ang + Math.PI / 4);
+        ctx.fillStyle = i % 2 === 0 ? '#fde047' : '#38bdf8';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.rect(-7, -7, 14, 14);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+
+      ctx.scale(pop, pop);
+      ctx.font = "900 92px 'Fredoka One', 'Nunito', sans-serif";
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 14;
+      ctx.strokeStyle = '#0f172a';
+      ctx.strokeText(label, 0, 2);
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(label, 0, 2);
+    }
+    ctx.restore();
   }
 
   drawCombatClarityOverlay(boss) {
@@ -3957,1744 +5392,6 @@ class StevenUniverseGame {
     }
   }
 
-  // Zero-alloc Cel-Anime Projectile Helpers (no per-frame gradients or shadowBlur)
-  _drawCelStar(ctx, x, y, pts, outerR, innerR) {
-    ctx.beginPath();
-    const total = pts * 2;
-    for (let i = 0; i < total; i++) {
-      const a = (i * Math.PI) / pts - Math.PI / 2;
-      const r = (i % 2 === 0) ? outerR : innerR;
-      if (i === 0) ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-      else ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-    }
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  _drawCelCrescent(ctx, rad, outerCol, midCol, coreCol = '#ffffff') {
-    const glow = !this.fastPerfMode;
-    if (glow) {
-      ctx.globalAlpha = 0.28;
-      ctx.fillStyle = outerCol;
-      ctx.beginPath();
-      ctx.arc(0, 0, rad * 1.14, -Math.PI * 0.48, Math.PI * 0.48);
-      ctx.arc(-rad * 0.34, 0, rad * 0.86, Math.PI * 0.42, -Math.PI * 0.42, true);
-      ctx.closePath();
-      ctx.fill();
-      ctx.globalAlpha = 1;
-    }
-    ctx.fillStyle = midCol;
-    ctx.strokeStyle = coreCol;
-    ctx.lineWidth = Math.max(2, rad * 0.055);
-    ctx.beginPath();
-    ctx.arc(0, 0, rad, -Math.PI * 0.46, Math.PI * 0.46);
-    ctx.arc(-rad * 0.36, 0, rad * 0.78, Math.PI * 0.40, -Math.PI * 0.40, true);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = coreCol;
-    ctx.beginPath();
-    ctx.arc(rad * 0.08, 0, rad * 0.86, -Math.PI * 0.34, Math.PI * 0.34);
-    ctx.arc(-rad * 0.16, 0, rad * 0.74, Math.PI * 0.30, -Math.PI * 0.30, true);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  drawProjectile(p) {
-    const ctx = this.ctx;
-    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-    const glow = !this.fastPerfMode;
-    ctx.save();
-    if (p.type === 'fusionRoseSwordWave' || p.type === 'hyperRoseSwordWave') {
-      // Stevonnie: Colossal Layered Rose-Gold Crescent Sword Wave + Petals & Star Core!
-      const isHyper = (p.type === 'hyperRoseSwordWave');
-      const rad = isHyper ? Math.max(95, (p.height || 180) * 0.56) : Math.max(76, (p.height || 150) * 0.52);
-      ctx.translate(p.x, p.y);
-      ctx.scale((p.vx < 0 || p.facing < 0) ? -1 : 1, 1);
-      this._drawCelCrescent(ctx, rad, '#f43f5e', '#ec4899', '#ffffff');
-      // Secondary trailing rose-gold echo arc
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = isHyper ? 4 : 2.6;
-      ctx.beginPath();
-      ctx.arc(-rad * 0.24, 0, rad * 0.72, -Math.PI * 0.36, Math.PI * 0.36);
-      ctx.stroke();
-      // Trailing fluttering rose petals
-      ctx.fillStyle = '#fbcfe8';
-      for (let k = -2; k <= 2; k++) {
-        const px = -rad * 0.32 - Math.abs(k) * 10;
-        const py = k * (rad * 0.26);
-        ctx.beginPath();
-        ctx.ellipse(px, py, 7, 3.2, k * 0.45, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = '#ffffff';
-      this._drawCelStar(ctx, rad * 0.72, 0, 4, isHyper ? 20 : 13, isHyper ? 6 : 4);
-    } else if (p.type === 'fusionHoverDropkick') {
-      // Stevonnie: Spinning Rose-Shield Hover Dropkick Disc + Slipstream Cone!
-      const r = p.radius || 32;
-      ctx.translate(p.x, p.y);
-      const dir = (p.vx < 0 ? -1 : 1);
-      ctx.scale(dir, 1);
-      // Aerodynamic dropkick wake
-      ctx.fillStyle = 'rgba(244, 114, 182, 0.34)';
-      ctx.beginPath();
-      ctx.moveTo(0, -r * 0.85);
-      ctx.lineTo(-r * 2.3, 0);
-      ctx.lineTo(0, r * 0.85);
-      ctx.closePath();
-      ctx.fill();
-      ctx.rotate(now / 36);
-      ctx.fillStyle = 'rgba(244, 114, 182, 0.92)';
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.64, 0, Math.PI * 1.45);
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      this._drawCelStar(ctx, 0, 0, 5, r * 0.44, r * 0.2);
-    } else if (p.type === 'fusionYoYo' || p.type === 'comboYoYoStar') {
-      // Smoky Quartz: String-Tethered Spinning Star Yo-Yos with Motion Speed Rings!
-      if (typeof p.originX === 'number' && typeof p.originY === 'number') {
-        ctx.strokeStyle = 'rgba(233, 213, 255, 0.88)';
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.moveTo(p.originX, p.originY);
-        ctx.lineTo(p.x, p.y);
-        ctx.stroke();
-      }
-      const r = p.radius || 30;
-      ctx.translate(p.x, p.y);
-      const rot = now / 36;
-      if (glow) {
-        ctx.strokeStyle = 'rgba(192, 132, 252, 0.55)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 1.24, rot, rot + Math.PI * 1.35);
-        ctx.stroke();
-      }
-      ctx.rotate(rot);
-      ctx.fillStyle = '#9333ea';
-      ctx.strokeStyle = '#f3e8ff';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#a855f7';
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fde047';
-      this._drawCelStar(ctx, 0, 0, 5, r * 0.56, r * 0.25);
-    } else if (p.type === 'fusionCyclone' || p.type === 'hyperYoYoCyclone' || p.type === 'comboWhipCyclone') {
-      // Smoky Quartz / Amethyst: Towering Cel Funnel Cyclone + Swirling Wind Ribbons & Orbiting Yo-Yos!
-      const isHyper = (p.type === 'hyperYoYoCyclone');
-      const w = p.width || (isHyper ? 260 : 170);
-      const h = p.height || (isHyper ? 190 : 140);
-      ctx.translate(p.x, p.y);
-      const t = now / 42;
-      // Layered tapered tornado body (no gradients)
-      ctx.fillStyle = 'rgba(126, 34, 206, 0.34)';
-      ctx.beginPath();
-      ctx.moveTo(-w * 0.48, -h * 0.45);
-      ctx.lineTo(w * 0.48, -h * 0.45);
-      ctx.lineTo(w * 0.16, h * 0.48);
-      ctx.lineTo(-w * 0.16, h * 0.48);
-      ctx.closePath();
-      ctx.fill();
-      // Spiraling wind bands from base to top
-      for (let i = 0; i < 5; i++) {
-        const frac = i / 4;
-        const ry = (h * 0.42) - frac * (h * 0.84);
-        const rx = w * (0.16 + frac * 0.36);
-        const wobble = Math.sin(t + i * 1.4) * 9;
-        ctx.strokeStyle = (i % 2 === 0) ? '#e9d5ff' : '#c084fc';
-        ctx.lineWidth = isHyper ? 4.5 : 3.4;
-        ctx.beginPath();
-        ctx.ellipse(wobble, ry, rx, rx * 0.26, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      // Twin orbiting star yo-yos spinning around the funnel
-      for (let yIdx = 0; yIdx < 2; yIdx++) {
-        const a = t * 1.2 + yIdx * Math.PI;
-        const ox = Math.cos(a) * w * 0.42;
-        const oy = Math.sin(a) * h * 0.22;
-        ctx.fillStyle = '#a855f7';
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(ox, oy, isHyper ? 15 : 10, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fde047';
-        this._drawCelStar(ctx, ox, oy, 5, isHyper ? 9 : 6, isHyper ? 4 : 2.5);
-      }
-    } else if (p.type === 'fusionParasolRocket') {
-      // Rainbow Quartz 2.0: Stylized Umbrella Rocket + Pastel Booster Flame & Star Dust!
-      const r = p.radius || 30;
-      ctx.translate(p.x, p.y);
-      ctx.scale(p.vx < 0 ? -1 : 1, 1);
-      // Rainbow rocket exhaust cone
-      ctx.fillStyle = 'rgba(244, 114, 182, 0.55)';
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.3, -r * 0.55);
-      ctx.lineTo(-r * 2.4, 0);
-      ctx.lineTo(-r * 0.3, r * 0.55);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.3, -r * 0.28);
-      ctx.lineTo(-r * 1.6, 0);
-      ctx.lineTo(-r * 0.3, r * 0.28);
-      ctx.closePath();
-      ctx.fill();
-      // Umbrella handle & tip spear
-      ctx.strokeStyle = '#e0f2fe';
-      ctx.lineWidth = 3.2;
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.9, 0);
-      ctx.lineTo(r * 1.25, 0);
-      ctx.stroke();
-      // Multi-ribbed sky-blue & pastel-pink parasol dome
-      ctx.fillStyle = '#38bdf8';
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, -Math.PI * 0.5, Math.PI * 0.5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#f472b6';
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.94, -Math.PI * 0.22, Math.PI * 0.22);
-      ctx.lineTo(0, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#fde047';
-      this._drawCelStar(ctx, r * 1.25, 0, 4, 9, 3.5);
-    } else if (p.type === 'ultStevenDome') {
-      // Steven: SU Future Hexagonal Pink Diamond Barrier Dome
-      const prog = 1 - Math.max(0, Math.min(1, (p.life || 0.5) / (p.maxLife || 0.95)));
-      const rad = (p.radius || 175) * (0.42 + prog * 0.68);
-      ctx.translate(p.x, p.y);
-      ctx.globalAlpha = Math.max(0.25, 1 - prog * 0.55);
-      ctx.fillStyle = 'rgba(255, 77, 158, 0.24)';
-      ctx.strokeStyle = '#ff7ab8';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const a = (i * Math.PI) / 3 + prog * 0.35;
-        const px = Math.cos(a) * rad, py = Math.sin(a) * rad;
-        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.strokeStyle = '#fff0f7';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(0, 0, rad * 0.62, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = '#fde047';
-      this._drawCelStar(ctx, 0, 0, 5, rad * 0.22, rad * 0.09);
-      ctx.globalAlpha = 1;
-    } else if (p.type === 'ultGarnetRocket') {
-      // Garnet: Giant Flaming Crimson Rocket Gauntlet
-      const r = p.radius || 38;
-      ctx.translate(p.x, p.y);
-      ctx.scale(p.vx < 0 ? -1 : 1, 1);
-      // Thruster flame cone
-      ctx.fillStyle = '#f97316';
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.5, -r * 0.6);
-      ctx.lineTo(-r * 2.2, 0);
-      ctx.lineTo(-r * 0.5, r * 0.6);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.5, -r * 0.32);
-      ctx.lineTo(-r * 1.45, 0);
-      ctx.lineTo(-r * 0.5, r * 0.32);
-      ctx.closePath();
-      ctx.fill();
-      // Gauntlet fist body
-      ctx.fillStyle = '#b91c1c';
-      ctx.strokeStyle = '#450a0a';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.roundRect(-r * 0.65, -r * 0.68, r * 1.45, r * 1.36, 10);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#fbbf24';
-      this._drawCelStar(ctx, r * 0.1, 0, 4, r * 0.36, r * 0.15);
-    } else if (p.type === 'ultAmethystCyclone') {
-      // Amethyst: Blazing Violet Quartz Spin-Dash Meteor
-      const r = p.radius || 46;
-      ctx.translate(p.x, p.y);
-      ctx.rotate(now / 35);
-      ctx.fillStyle = 'rgba(168, 85, 247, 0.38)';
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 1.18, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#9333ea';
-      ctx.strokeStyle = '#f5d0fe';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Whip spiral arcs
-      ctx.strokeStyle = '#e879f9';
-      ctx.lineWidth = 3.5;
-      for (let k = 0; k < 3; k++) {
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 1.02, k * 2.1, k * 2.1 + 1.15);
-        ctx.stroke();
-      }
-      ctx.fillStyle = '#ffffff';
-      this._drawCelStar(ctx, 0, 0, 4, r * 0.38, r * 0.14);
-    } else if (p.type === 'ultPearlSpear') {
-      // Pearl: Radiant Cyan-White Holo-Spear Lance
-      const r = p.radius || 28;
-      ctx.translate(p.x, p.y);
-      ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.32)';
-      ctx.fillRect(-r * 2.4, -7, r * 2.8, 14);
-      ctx.fillStyle = '#e0f2fe';
-      ctx.fillRect(-r * 1.9, -3, r * 2.1, 6);
-      // Spearhead
-      ctx.fillStyle = '#38bdf8';
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(r * 1.35, 0);
-      ctx.lineTo(r * 0.1, -13);
-      ctx.lineTo(r * 0.35, 0);
-      ctx.lineTo(r * 0.1, 13);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (p.type === 'ultBismuthAnvil') {
-      // Bismuth: Molten Magma Forge Pillar & Anvil Slam
-      const w = p.width || 78, h = p.height || 126;
-      const prog = 1 - Math.max(0, Math.min(1, (p.life || 0.5) / (p.maxLife || 0.95)));
-      ctx.translate(p.x, p.y);
-      ctx.globalAlpha = Math.max(0.3, 1 - prog * 0.45);
-      ctx.fillStyle = '#ea580c';
-      ctx.fillRect(-w * 0.46, -h * 0.5, w * 0.92, h);
-      ctx.fillStyle = '#facc15';
-      ctx.fillRect(-w * 0.24, -h * 0.48, w * 0.48, h * 0.96);
-      // Forged iron anvil silhouette at crest
-      ctx.fillStyle = '#334155';
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(-w * 0.52, -h * 0.42);
-      ctx.lineTo(w * 0.52, -h * 0.42);
-      ctx.lineTo(w * 0.32, -h * 0.18);
-      ctx.lineTo(-w * 0.32, -h * 0.18);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-    } else if (p.type === 'ultPeridotScrap') {
-      // Peridot: Emerald Ferrokinetic Levitated Metal Blades & Homeworld Plasma Ring
-      const r = p.radius || 30;
-      ctx.translate(p.x, p.y);
-      ctx.rotate(now / 45);
-      // Emerald ferrokinetic magnetic halo
-      ctx.strokeStyle = '#4ade80';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2);
-      ctx.stroke();
-      // Spinning metallic scrap-gear blades
-      ctx.fillStyle = '#64748b';
-      ctx.strokeStyle = '#bbf7d0';
-      ctx.lineWidth = 2;
-      for (let i = 0; i < 4; i++) {
-        ctx.rotate(Math.PI * 0.5);
-        ctx.beginPath();
-        ctx.moveTo(6, -6);
-        ctx.lineTo(r * 1.15, -3);
-        ctx.lineTo(r * 0.85, 8);
-        ctx.lineTo(6, 5);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.fillStyle = '#22c55e';
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.36, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ecfdf5';
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.16, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (p.type === 'ultLapisTsunami') {
-      // Lapis Lazuli: Towering Cerulean Ocean Monarch Tsunami Wave
-      const w = p.width || 195, h = p.height || 170;
-      ctx.translate(p.x, p.y);
-      ctx.scale(p.vx < 0 ? -1 : 1, 1);
-      ctx.fillStyle = 'rgba(2, 132, 199, 0.86)';
-      ctx.beginPath();
-      ctx.moveTo(-w * 0.5, h * 0.5);
-      ctx.quadraticCurveTo(-w * 0.15, -h * 0.55, w * 0.45, -h * 0.35);
-      ctx.quadraticCurveTo(w * 0.22, -h * 0.05, w * 0.5, h * 0.5);
-      ctx.closePath();
-      ctx.fill();
-      // Whitewater foam crest
-      ctx.strokeStyle = '#e0f2fe';
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.moveTo(-w * 0.35, h * 0.3);
-      ctx.quadraticCurveTo(-w * 0.05, -h * 0.46, w * 0.44, -h * 0.34);
-      ctx.stroke();
-      ctx.fillStyle = '#bae6fd';
-      ctx.beginPath();
-      ctx.arc(w * 0.36, -h * 0.28, 14, 0, Math.PI * 2);
-      ctx.arc(w * 0.18, -h * 0.34, 10, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (p.type === 'ultRoseSanctuary') {
-      // Rose Quartz: Radiant Swirling Rose Petal & Starlight Sanctuary Vortex
-      const prog = 1 - Math.max(0, Math.min(1, (p.life || 0.5) / (p.maxLife || 1.05)));
-      const rad = (p.radius || 195) * (0.45 + prog * 0.65);
-      ctx.translate(p.x, p.y);
-      ctx.globalAlpha = Math.max(0.25, 1 - prog * 0.55);
-      ctx.fillStyle = 'rgba(244, 63, 94, 0.20)';
-      ctx.strokeStyle = '#fda4af';
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, rad, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Orbiting stylized rose petals
-      ctx.rotate(now / 120);
-      for (let i = 0; i < 8; i++) {
-        ctx.rotate(Math.PI * 0.25);
-        ctx.fillStyle = i % 2 === 0 ? '#fb7185' : '#fde68a';
-        ctx.beginPath();
-        ctx.ellipse(rad * 0.72, 0, 16, 8, 0.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = '#fff1f2';
-      this._drawCelStar(ctx, 0, 0, 5, rad * 0.26, rad * 0.11);
-      ctx.globalAlpha = 1;
-    } else if (p.type === 'ultConnieCrescent') {
-      // Connie: Razor-Sharp Pink-Gold Rose Sword Crescent Slash Wave
-      const r = p.radius || 36;
-      ctx.translate(p.x, p.y);
-      ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
-      ctx.fillStyle = '#ec4899';
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 1.15, -Math.PI * 0.42, Math.PI * 0.42);
-      ctx.quadraticCurveTo(r * 0.38, 0, Math.cos(-Math.PI * 0.42) * r * 1.15, Math.sin(-Math.PI * 0.42) * r * 1.15);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      this._drawCelStar(ctx, r * 0.85, 0, 4, 11, 4);
-    } else if (p.type === 'ultJasperComet') {
-      // Jasper: Blazing Golden-Orange Apex Quartz Helmet Comet Drill
-      const w = p.width || 210, h = p.height || 112;
-      ctx.translate(p.x, p.y);
-      ctx.scale(p.vx < 0 ? -1 : 1, 1);
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.45)';
-      ctx.beginPath();
-      ctx.moveTo(w * 0.5, 0);
-      ctx.lineTo(-w * 0.5, -h * 0.5);
-      ctx.lineTo(-w * 0.32, 0);
-      ctx.lineTo(-w * 0.5, h * 0.5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#ea580c';
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(w * 0.5, 0);
-      ctx.lineTo(-w * 0.25, -h * 0.34);
-      ctx.lineTo(-w * 0.12, 0);
-      ctx.lineTo(-w * 0.25, h * 0.34);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Amber shock rings
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 10, h * 0.46, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    } else if (p.type === 'fusionPrismCannon' || p.type === 'hyperPrismaticLaser' || p.type === 'comboPrismBeam') {
-      // Rainbow Quartz 2.0: Zero-Alloc 5-Band Cel Rainbow Prism Beam OR Spinning Star Bolt!
-      ctx.translate(p.x, p.y);
-      const isBeam = (p.width && p.height) || p.type === 'hyperPrismaticLaser';
-      if (isBeam) {
-        const w = p.width || 240, h = p.height || 58;
-        ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
-        const halfW = w * 0.5;
-        // 5 stacked pastel rainbow cel bands (zero createLinearGradient!)
-        ctx.fillStyle = '#f43f5e'; ctx.fillRect(-halfW, -h * 0.50, w, h * 0.22);
-        ctx.fillStyle = '#fb923c'; ctx.fillRect(-halfW, -h * 0.32, w, h * 0.20);
-        ctx.fillStyle = '#fde047'; ctx.fillRect(-halfW, -h * 0.16, w, h * 0.32);
-        ctx.fillStyle = '#38bdf8'; ctx.fillRect(-halfW, h * 0.12, w, h * 0.20);
-        ctx.fillStyle = '#a855f7'; ctx.fillRect(-halfW, h * 0.28, w, h * 0.22);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(-halfW + 6, -h * 0.14, w - 12, h * 0.28);
-        // Mach shock rings along prism lance
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.ellipse(-halfW * 0.45, 0, 8, h * 0.58, 0, 0, Math.PI * 2);
-        ctx.ellipse(halfW * 0.35, 0, 9, h * 0.52, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = '#ffffff';
-        this._drawCelStar(ctx, halfW, 0, 4, h * 0.46, h * 0.16);
-      } else {
-        const r = p.radius || 20;
-        ctx.rotate(now / 55);
-        if (glow) {
-          ctx.globalAlpha = 0.35;
-          ctx.fillStyle = '#38bdf8';
-          this._drawCelStar(ctx, 0, 0, 5, r * 1.45, r * 0.65);
-          ctx.globalAlpha = 1;
-        }
-        ctx.fillStyle = p.color || '#f472b6';
-        this._drawCelStar(ctx, 0, 0, 5, r * 1.15, r * 0.5);
-        ctx.fillStyle = '#ffffff';
-        this._drawCelStar(ctx, 0, 0, 5, r * 0.56, r * 0.24);
-      }
-    } else if (p.type === 'fusionSunGauntlet' || p.type === 'hyperSunGauntlet' || p.type === 'comboSolarWave') {
-      // Sunstone: Blazing Solar Comet Fist + Flame Corona & Knuckle Ridges!
-      const isHyper = (p.type === 'hyperSunGauntlet');
-      const r = isHyper ? Math.max(44, (p.height || 100) * 0.45) : (p.radius || 32);
-      ctx.translate(p.x, p.y);
-      ctx.scale((p.vx < 0 || p.facing < 0) ? -1 : 1, 1);
-      // Blazing comet wake
-      ctx.fillStyle = 'rgba(234, 88, 12, 0.58)';
-      ctx.beginPath();
-      ctx.moveTo(0, -r * 1.05);
-      ctx.lineTo(-r * 2.6, -r * 0.25);
-      ctx.lineTo(-r * 2.1, 0);
-      ctx.lineTo(-r * 2.6, r * 0.25);
-      ctx.lineTo(0, r * 1.05);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.moveTo(0, -r * 0.55);
-      ctx.lineTo(-r * 1.75, 0);
-      ctx.lineTo(0, r * 0.55);
-      ctx.closePath();
-      ctx.fill();
-      // Fiery Gauntlet Fist Body
-      ctx.fillStyle = '#ea580c';
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Suction-Cup Knuckle Crest
-      ctx.fillStyle = '#f97316';
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(r * 0.25, -r * 0.65, r * 0.55, r * 1.3, 6);
-      else ctx.rect(r * 0.25, -r * 0.65, r * 0.55, r * 1.3);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      this._drawCelStar(ctx, -r * 0.15, 0, 8, r * 0.48, r * 0.22);
-    } else if (p.type === 'fusionSupernova') {
-      // Sunstone: Zero-Alloc Supernova Jagged Cel Fire Crown Crater Burst!
-      ctx.translate(p.x, p.y);
-      const w = p.width || 340, h = p.height || 180;
-      if (glow) {
-        ctx.globalAlpha = 0.26;
-        ctx.fillStyle = '#ea580c';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, w * 0.52, h * 0.52, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-      }
-      ctx.fillStyle = 'rgba(253, 224, 71, 0.52)';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, w * 0.38, h * 0.38, 0, 0, Math.PI * 2);
-      ctx.fill();
-      // Jagged cel comic fire-crown ring
-      ctx.fillStyle = '#ea580c';
-      ctx.beginPath();
-      for (let i = 0; i <= 14; i++) {
-        const fx = -w * 0.44 + (i / 14) * w * 0.88;
-        const fy = (i % 2 === 0) ? (h * 0.10) : (h * 0.36);
-        if (i === 0) ctx.moveTo(fx, fy);
-        else ctx.lineTo(fx, fy);
-      }
-      ctx.lineTo(w * 0.44, h * 0.44);
-      ctx.lineTo(-w * 0.44, h * 0.44);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.ellipse(0, h * 0.25, w * 0.44, 24, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      this._drawCelStar(ctx, 0, 0, 8, w * 0.34, w * 0.12);
-    } else if (p.type === 'fusionHammerDrill' || p.type === 'hyperWarHammerDrill') {
-      // Sardonyx: High-Speed Rotating Conical Showbiz Hammer Drill + Spiral Flutes & Golden Star Halo!
-      const isHyper = (p.type === 'hyperWarHammerDrill');
-      const r = isHyper ? Math.max(46, (p.height || 100) * 0.48) : (p.radius || 30);
-      ctx.translate(p.x, p.y);
-      ctx.scale((p.vx < 0 || p.facing < 0) ? -1 : 1, 1);
-      const spin = Math.sin(now / 28);
-      if (glow) {
-        ctx.fillStyle = 'rgba(253, 224, 71, 0.32)';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, r * 1.45, r * 0.92, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // Conical rotating crimson/gold drill cone
-      ctx.fillStyle = '#e11d48';
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.95, -r * 0.68);
-      ctx.lineTo(r * 1.55, 0);
-      ctx.lineTo(-r * 0.95, r * 0.68);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Animated spiral drill flutes
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.6;
-      for (let f = 0; f < 3; f++) {
-        const fx = -r * 0.55 + f * (r * 0.58) + spin * 5;
-        const fh = r * (0.56 - f * 0.16);
-        ctx.beginPath();
-        ctx.moveTo(fx - 4, -fh);
-        ctx.lineTo(fx + 8, fh);
-        ctx.stroke();
-      }
-      ctx.fillStyle = '#fde047';
-      this._drawCelStar(ctx, r * 1.55, 0, 4, isHyper ? 18 : 11, isHyper ? 6 : 4);
-    } else if (p.type === 'fusionShowstopper' || p.type === 'comboShowtimeWave') {
-      // Sardonyx: Zero-Alloc Grand Theatrical Showstopper Spotlight + Twinkling Stage Stars!
-      ctx.translate(p.x, p.y);
-      const span = (p.type === 'comboShowtimeWave') ? 68 : 96;
-      // Stacked flat-alpha spotlight beams (replaces per-frame createLinearGradient)
-      ctx.fillStyle = 'rgba(253, 224, 71, 0.24)';
-      ctx.beginPath();
-      ctx.moveTo(-18, -120); ctx.lineTo(-span, 76); ctx.lineTo(span, 76); ctx.lineTo(18, -120);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
-      ctx.beginPath();
-      ctx.moveTo(-9, -120); ctx.lineTo(-span * 0.55, 76); ctx.lineTo(span * 0.55, 76); ctx.lineTo(9, -120);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 3.2;
-      ctx.beginPath();
-      ctx.ellipse(0, 72, span, 16, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      this._drawCelStar(ctx, -span * 0.48, -12, 4, 10, 3.5);
-      this._drawCelStar(ctx, span * 0.5, -26, 4, 11, 3.8);
-      this._drawCelStar(ctx, 0, 28, 4, 14, 4.8);
-    } else if (p.type === 'fusionOpalArrow' || p.type === 'fusionCelestialRain' || p.type === 'hyperOpalLightArrow') {
-      // Opal: Luminous Starlight Energy Arrow with Twin Ribbon Wake, Sonic Ring & Crystal Spear Tip!
-      const isHyper = (p.type === 'hyperOpalLightArrow');
-      ctx.translate(p.x, p.y);
-      ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
-      const len = isHyper ? 34 : (p.radius || 22);
-      // Outer starlight ribbon wake
-      ctx.fillStyle = 'rgba(103, 232, 249, 0.36)';
-      ctx.beginPath();
-      ctx.moveTo(len, 0);
-      ctx.lineTo(-len * 1.9, -7);
-      ctx.lineTo(-len * 1.2, 0);
-      ctx.lineTo(-len * 1.9, 7);
-      ctx.closePath();
-      ctx.fill();
-      // Shaft & razor white core
-      ctx.strokeStyle = '#67e8f9';
-      ctx.lineWidth = isHyper ? 6.5 : 4.2;
-      ctx.beginPath(); ctx.moveTo(-len, 0); ctx.lineTo(len, 0); ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = isHyper ? 2.6 : 1.8;
-      ctx.beginPath(); ctx.moveTo(-len * 0.85, 0); ctx.lineTo(len, 0); ctx.stroke();
-      // Sonic collar ring
-      ctx.strokeStyle = '#e9d5ff';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(len * 0.25, 0, 4, isHyper ? 13 : 8.5, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      // Golden diamond arrowhead
-      ctx.fillStyle = '#fde047';
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(len + 10, 0);
-      ctx.lineTo(len - 5, -6.5);
-      ctx.lineTo(len - 1, 0);
-      ctx.lineTo(len - 5, 6.5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Lavender fletching
-      ctx.fillStyle = '#c084fc';
-      ctx.beginPath();
-      ctx.moveTo(-len, 0);
-      ctx.lineTo(-len - 8, -6);
-      ctx.lineTo(-len + 2, 0);
-      ctx.lineTo(-len - 8, 6);
-      ctx.closePath();
-      ctx.fill();
-    } else if (p.type === 'fusionGlacialFist' || p.type === 'hyperGlacialFist' || p.type === 'comboGlacialClaw') {
-      // Malachite: Zero-Alloc Colossal Hydro-Ice Titan Fist + Crystalline Spires!
-      const isHyper = (p.type === 'hyperGlacialFist');
-      ctx.translate(p.x, p.y);
-      ctx.scale((p.vx < 0 || p.facing < 0) ? -1 : 1, 1);
-      // Giant surging glacial fist silhouette behind crystal spires
-      const sc = isHyper ? 1.32 : (p.type === 'comboGlacialClaw' ? 0.85 : 1.0);
-      ctx.scale(sc, sc);
-      ctx.fillStyle = 'rgba(13, 148, 136, 0.72)';
-      ctx.strokeStyle = '#ccfbf1';
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.moveTo(-48, 12); ctx.lineTo(-34, -56); ctx.lineTo(-10, -76);
-      ctx.lineTo(18, -74); ctx.lineTo(44, -46); ctx.lineTo(48, 12);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // 5 Faceted Cel Ice Spires (zero createLinearGradient!)
-      const xs = [-36, -18, 0, 20, 38];
-      const hs = [78, 108, 126, 104, 74];
-      for (let s = 0; s < 5; s++) {
-        const sx = xs[s], sh = hs[s];
-        ctx.fillStyle = '#0f766e';
-        ctx.beginPath();
-        ctx.moveTo(sx - 12, 10); ctx.lineTo(sx, -sh); ctx.lineTo(sx + 12, 10);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#2dd4bf';
-        ctx.beginPath();
-        ctx.moveTo(sx - 9, 6); ctx.lineTo(sx, -sh); ctx.lineTo(sx + 5, -sh * 0.25);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#ecfeff';
-        ctx.beginPath();
-        ctx.moveTo(sx - 3, -sh * 0.45); ctx.lineTo(sx, -sh); ctx.lineTo(sx + 3, -sh * 0.45);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(sx - 12, 10); ctx.lineTo(sx, -sh); ctx.lineTo(sx + 12, 10);
-        ctx.stroke();
-      }
-    } else if (p.type === 'fusionTsunamiCage') {
-      // Malachite: Zero-Alloc Abyssal Surging Tsunami Cage!
-      ctx.translate(p.x, p.y);
-      const w = p.width || 320, h = p.height || 170;
-      const t = now / 60;
-      for (let idx = 0; idx < 2; idx++) {
-        const dir = idx === 0 ? 1 : -1;
-        const wx = idx === 0 ? (-w * 0.5 + 25) : (w * 0.5 - 25);
-        const sway = Math.sin(t + idx) * 8;
-        ctx.fillStyle = '#0f766e';
-        ctx.beginPath();
-        ctx.moveTo(wx - 30 * dir, h * 0.5);
-        ctx.quadraticCurveTo(wx + 22 * dir, 0, wx + 12 * dir + sway, -h * 0.5);
-        ctx.quadraticCurveTo(wx - 10 * dir, -h * 0.5 + 30, wx - 18 * dir, h * 0.5);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#38bdf8';
-        ctx.beginPath();
-        ctx.moveTo(wx - 18 * dir, h * 0.45);
-        ctx.quadraticCurveTo(wx + 14 * dir, 4, wx + 10 * dir + sway, -h * 0.46);
-        ctx.quadraticCurveTo(wx - 4 * dir, -h * 0.35, wx - 10 * dir, h * 0.45);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(wx + 12 * dir + sway, -h * 0.5 + 8, 14, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.48)';
-      ctx.beginPath();
-      ctx.ellipse(0, h * 0.5 - 12, w * 0.5, 22, 0, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (p.type === 'fusionFlailCataclysm' || p.type === 'hyperSeismicFlail' || p.type === 'comboFlailQuake') {
-      // Sugilite: Wrecking-Ball Flail Slam + Jagged Tectonic Crater & Spiked Meteor Chain!
-      const isHyper = (p.type === 'hyperSeismicFlail');
-      ctx.translate(p.x, p.y);
-      const w = p.width || (isHyper ? 280 : 240);
-      const h = p.height || (isHyper ? 160 : 140);
-      const rot = now / 45;
-      // Outer quake rings
-      ctx.fillStyle = 'rgba(126, 34, 206, 0.38)';
-      ctx.strokeStyle = '#c084fc';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.ellipse(0, 12, w * 0.48, h * 0.36, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Jagged tectonic cracks
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 2.8;
-      for (let a = 0; a < 6; a++) {
-        const ang = (Math.PI * 2 / 6) * a + 0.2;
-        const mx = Math.cos(ang) * w * 0.24, my = Math.sin(ang) * h * 0.16;
-        ctx.beginPath();
-        ctx.moveTo(0, 12);
-        ctx.lineTo(mx + 6, my + 8);
-        ctx.lineTo(Math.cos(ang) * w * 0.46, 12 + Math.sin(ang) * h * 0.34);
-        ctx.stroke();
-      }
-      // Spinning Spiked Amethyst Meteor Flail Core!
-      ctx.save();
-      ctx.rotate(rot);
-      ctx.fillStyle = '#581c87';
-      ctx.strokeStyle = '#e879f9';
-      ctx.lineWidth = 3;
-      const fr = isHyper ? 38 : 26;
-      this._drawCelStar(ctx, 0, 0, 8, fr * 1.38, fr * 0.85);
-      ctx.stroke();
-      ctx.fillStyle = '#fde047';
-      this._drawCelStar(ctx, 0, 0, 4, fr * 0.5, fr * 0.2);
-      ctx.restore();
-    } else if (p.type === 'fusionPrismRose' || p.type === 'hyperRoseMandala' || p.type === 'comboRainbowVeil') {
-      // Rainbow Quartz Classic: Zero-Alloc 80s Neon-Prism Rose Mandala Vortex!
-      const isHyper = (p.type === 'hyperRoseMandala');
-      const r = isHyper ? Math.max(96, (p.width || 220) * 0.45) : (p.type === 'comboRainbowVeil' ? 62 : 82);
-      ctx.translate(p.x, p.y);
-      const rot = now / 45;
-      ctx.rotate(rot);
-      if (glow) {
-        ctx.fillStyle = 'rgba(168, 85, 247, 0.22)';
-        ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.fillStyle = 'rgba(244, 114, 182, 0.36)';
-      ctx.beginPath(); ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
-      ctx.beginPath(); ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2); ctx.fill();
-      // 4 Prism Ribbon Arcs
-      const cols = ['#f472b6', '#fde047', '#38bdf8', '#c084fc'];
-      for (let i = 0; i < 4; i++) {
-        ctx.strokeStyle = cols[i];
-        ctx.lineWidth = isHyper ? 4.2 : 3.2;
-        ctx.beginPath();
-        ctx.arc(0, 0, r * (0.34 + i * 0.17), i * 1.1, i * 1.1 + Math.PI * 1.35);
-        ctx.stroke();
-      }
-      // 6 Dancing Rose Petals around perimeter
-      ctx.fillStyle = '#fbcfe8';
-      for (let k = 0; k < 6; k++) {
-        const a = (k * Math.PI) / 3;
-        ctx.beginPath();
-        ctx.ellipse(Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62, 10, 4.5, a, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (p.type === 'connieSwordBeam' || p.type === 'comboCrescentSlash' || p.type === 'comboSwordStarWave') {
-      // Connie / Stevonnie: Razor Iaido Rose-Gold Crescent Slash + Inner Core & Trailing Sparks!
-      const rad = (p.type === 'comboSwordStarWave') ? 48 : (p.radius || 30);
-      ctx.translate(p.x, p.y);
-      ctx.scale((p.vx < 0 || p.facing < 0) ? -1 : 1, 1);
-      this._drawCelCrescent(ctx, rad, '#f43f5e', '#f472b6', '#ffffff');
-      ctx.fillStyle = '#fde047';
-      this._drawCelStar(ctx, rad * 0.78, 0, 4, 11, 3.5);
-    } else if (p.type === 'connieShadowSlash') {
-      // Connie: Twin Tapered Iaido X-Clash Blades + Center Star Flare!
-      ctx.translate(p.x, p.y);
-      for (const ang of [0.62, -0.62]) {
-        ctx.save();
-        ctx.rotate(ang);
-        ctx.fillStyle = '#f472b6';
-        ctx.beginPath();
-        ctx.moveTo(-48, 0); ctx.lineTo(0, -6.5); ctx.lineTo(48, 0); ctx.lineTo(0, 6.5);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.moveTo(-34, 0); ctx.lineTo(0, -2.8); ctx.lineTo(34, 0); ctx.lineTo(0, 2.8);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      }
-      ctx.fillStyle = '#fde047';
-      this._drawCelStar(ctx, 0, 0, 4, 14, 4.5);
-    } else if (p.type === 'jasperCrashHelmet') {
-      this.ctx.translate(p.x, p.y);
-      this.ctx.scale(p.vx < 0 ? -1 : 1, 1);
-      // Flame trail
-      this.ctx.fillStyle = 'rgba(234, 88, 12, 0.65)';
-      this.ctx.beginPath();
-      this.ctx.moveTo(-p.radius, -12);
-      this.ctx.lineTo(-p.radius - 24, 0);
-      this.ctx.lineTo(-p.radius, 12);
-      this.ctx.closePath();
-      this.ctx.fill();
-      // Bronze/Amber Helmet Dome
-      this.ctx.fillStyle = '#b45309';
-      this.ctx.strokeStyle = '#f59e0b';
-      this.ctx.lineWidth = 2.5;
-      this.ctx.beginPath();
-      this.ctx.arc(0, 0, p.radius || 26, -Math.PI * 0.5, Math.PI * 0.5);
-      this.ctx.closePath();
-      this.ctx.fill();
-      this.ctx.stroke();
-      // Heavy Horn Spikes
-      this.ctx.fillStyle = '#ea580c';
-      this.ctx.beginPath();
-      this.ctx.moveTo(p.radius * 0.5, -p.radius * 0.7);
-      this.ctx.lineTo(p.radius * 1.3, -p.radius * 0.4);
-      this.ctx.lineTo(p.radius * 0.7, 0);
-      this.ctx.lineTo(p.radius * 1.3, p.radius * 0.4);
-      this.ctx.lineTo(p.radius * 0.5, p.radius * 0.7);
-      this.ctx.closePath();
-      this.ctx.fill();
-    } else if (p.type === 'jasperSpinDashHit' || p.type === 'amethystSpinDashHit') {
-      // Jasper / Amethyst: High-Speed Spinning Serrated Quartz Buzzsaw Wheel!
-      const isJasper = (p.type === 'jasperSpinDashHit');
-      const r = p.radius || 32;
-      const rot = now / 24;
-      ctx.translate(p.x, p.y);
-      ctx.rotate(rot);
-      ctx.fillStyle = isJasper ? 'rgba(234, 88, 12, 0.45)' : 'rgba(168, 85, 247, 0.42)';
-      this._drawCelStar(ctx, 0, 0, 8, r * 1.24, r * 0.84);
-      ctx.strokeStyle = isJasper ? '#fbbf24' : '#f0abfc';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.88, 0, Math.PI * 1.4);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.56, Math.PI, Math.PI * 2.2);
-      ctx.stroke();
-    } else if (p.type === 'stevenShield' || p.type === 'roseShield') {
-      // Steven / Rose: Show-Accurate Faceted Rose-Emblem Shield + Trailing Spin Crescent!
-      const isRose = (p.type === 'roseShield');
-      const r = p.radius || (isRose ? 22 : 19);
-      ctx.translate(p.x, p.y);
-      ctx.rotate(now / 36);
-      if (glow) {
-        ctx.strokeStyle = isRose ? 'rgba(244, 63, 94, 0.55)' : 'rgba(255, 96, 151, 0.55)';
-        ctx.lineWidth = 3.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 1.25, 0, Math.PI * 1.3);
-        ctx.stroke();
-      }
-      ctx.fillStyle = isRose ? 'rgba(244, 63, 94, 0.92)' : 'rgba(255, 96, 151, 0.92)';
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.8;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Inner concentric rose filigree & 4-petal rose / star emblem
-      ctx.strokeStyle = '#fbcfe8';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.68, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      if (isRose) {
-        for (let i = 0; i < 4; i++) {
-          const a = (i * Math.PI) / 2;
-          ctx.beginPath();
-          ctx.ellipse(Math.cos(a) * r * 0.3, Math.sin(a) * r * 0.3, r * 0.28, r * 0.14, a, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      } else {
-        this._drawCelStar(ctx, 0, 0, 5, r * 0.48, r * 0.22);
-      }
-    } else if (p.type === 'garnetGauntlet') {
-      // Garnet: Articulated Crimson/Sapphire Rocket Gauntlet + Star Crest & White-Hot Thruster!
-      const r = p.radius || 20;
-      ctx.translate(p.x, p.y);
-      ctx.scale(p.vx < 0 ? -1 : 1, 1);
-      // Multi-layer rocket jet flame
-      ctx.fillStyle = '#f97316';
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.85, -r * 0.55); ctx.lineTo(-r * 2.3, 0); ctx.lineTo(-r * 0.85, r * 0.55);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.85, -r * 0.28); ctx.lineTo(-r * 1.6, 0); ctx.lineTo(-r * 0.85, r * 0.28);
-      ctx.closePath();
-      ctx.fill();
-      // Gauntlet chassis
-      ctx.fillStyle = p.color || '#be123c';
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(-r * 0.85, -r * 0.72, r * 1.65, r * 1.44, 6);
-      else ctx.rect(-r * 0.85, -r * 0.72, r * 1.65, r * 1.44);
-      ctx.fill();
-      ctx.stroke();
-      // Knuckle ridge & gold star
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(r * 0.55, -r * 0.62, r * 0.32, r * 1.24);
-      ctx.fillStyle = '#ffffff';
-      this._drawCelStar(ctx, 0, 0, 4, r * 0.45, r * 0.18);
-    } else if (p.type === 'bismuthAnvil' || p.type === 'comboAnvilEcho') {
-      // Bismuth: Iconic Horned Blacksmith Anvil + White-Hot Molten Forge Glow!
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.type === 'comboAnvilEcho' ? 0 : now / 75);
-      ctx.fillStyle = '#334155';
-      ctx.strokeStyle = '#f97316';
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.moveTo(-22, -10); ctx.lineTo(14, -10); ctx.lineTo(26, -4);
-      ctx.lineTo(14, 2); ctx.lineTo(12, 11); ctx.lineTo(-16, 11);
-      ctx.lineTo(-14, 2); ctx.lineTo(-22, -2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Glowing molten forge edge
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(-18, -9, 30, 4);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-12, -8, 18, 2);
-    } else if (p.type === 'metalGirder') {
-      // Peridot: Ferrokinetic Steel I-Beam Girder with Rivets & Neon Lime Aura!
-      ctx.translate(p.x, p.y);
-      ctx.rotate(now / 85);
-      ctx.fillStyle = '#475569';
-      ctx.strokeStyle = '#a3e635';
-      ctx.lineWidth = 2.2;
-      ctx.fillRect(-22, -10, 44, 5);
-      ctx.fillRect(-22, 5, 44, 5);
-      ctx.fillRect(-18, -5, 36, 10);
-      ctx.strokeRect(-22, -10, 44, 20);
-      ctx.fillStyle = '#cbd5e1';
-      for (let rx = -14; rx <= 14; rx += 7) {
-        ctx.beginPath(); ctx.arc(rx, 0, 1.8, 0, Math.PI * 2); ctx.fill();
-      }
-    } else if (p.type === 'scrapGear') {
-      // Peridot: Levitated Iron Cog / Gear with Ferrokinetic Ring!
-      ctx.translate(p.x, p.y);
-      ctx.rotate(now / 55);
-      const r = p.radius || 18;
-      ctx.fillStyle = '#475569';
-      ctx.strokeStyle = '#a3e635';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath(); ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#64748b';
-      for (let t = 0; t < 6; t++) {
-        const ga = (Math.PI / 3) * t;
-        ctx.fillRect(Math.cos(ga) * (r * 0.84) - 3.5, Math.sin(ga) * (r * 0.84) - 3.5, 7, 7);
-      }
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath(); ctx.arc(0, 0, 5.5, 0, Math.PI * 2); ctx.fill();
-    } else if (p.type === 'trashLid') {
-      // Peridot: Corrugated Metal Trash Can Lid with Telekinetic Rim!
-      ctx.translate(p.x, p.y);
-      ctx.rotate(now / 48);
-      const r = p.radius || 20;
-      ctx.fillStyle = '#94a3b8';
-      ctx.strokeStyle = '#a3e635';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(0, 0, r * 0.65, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = '#475569';
-      ctx.fillRect(-7, -3, 14, 6);
-    } else if (p.type === 'flaskRobonoid') {
-      // Peridot: Show-Accurate Homeworld Flask Robonoid with Tripod Legs & Scanner Visor!
-      const r = p.radius || 18;
-      const bobR = Math.sin(now / 80) * 3;
-      ctx.translate(p.x, p.y - 12 + bobR);
-      // 3 articulated tripod legs
-      ctx.strokeStyle = '#1e293b';
-      ctx.lineWidth = 2.6;
-      for (const lx of [-11, 0, 11]) {
-        ctx.beginPath(); ctx.moveTo(lx * 0.5, r * 0.5); ctx.lineTo(lx * 1.15, r * 1.15); ctx.stroke();
-      }
-      // Spherical green chassis + meridian seam
-      ctx.fillStyle = '#65a30d';
-      ctx.strokeStyle = '#d9f99d';
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = '#365314';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.moveTo(-r, 0); ctx.lineTo(r, 0); ctx.stroke();
-      // Glowing Homeworld cyan scanner eye
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath(); ctx.arc(5, -3, 6.2, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(6.5, -4.5, 2.4, 0, Math.PI * 2); ctx.fill();
-    } else if (p.type === 'hydroFist') {
-      const dir = (p.vx >= 0 ? 1 : -1);
-      this.ctx.save();
-      this.ctx.translate(p.x, p.y);
-      this.ctx.scale(dir, 1);
-      // Giant Translucent Surging Hydro Fist
-      this.ctx.fillStyle = 'rgba(14, 165, 233, 0.88)';
-      this.ctx.strokeStyle = '#e0f2fe';
-      this.ctx.lineWidth = 2.5;
-      // Palm / Wrist
-      this.ctx.beginPath();
-      if (this.ctx.roundRect) this.ctx.roundRect(-24, -16, 26, 32, 6);
-      else this.ctx.rect(-24, -16, 26, 32);
-      this.ctx.fill();
-      this.ctx.stroke();
-      // Clenched Knuckles
-      this.ctx.beginPath();
-      this.ctx.arc(10, -10, 10, 0, Math.PI * 2);
-      this.ctx.arc(14, 0, 11, 0, Math.PI * 2);
-      this.ctx.arc(10, 10, 10, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.stroke();
-      // Swirling Water Trail
-      this.ctx.fillStyle = 'rgba(56, 189, 248, 0.5)';
-      this.ctx.beginPath();
-      this.ctx.moveTo(-24, -12);
-      this.ctx.lineTo(-48, 0);
-      this.ctx.lineTo(-24, 12);
-      this.ctx.closePath();
-      this.ctx.fill();
-      this.ctx.restore();
-    } else if (p.type === 'tidalWave') {
-      const dir = (p.facing || (p.vx >= 0 ? 1 : -1));
-      const time = Date.now();
-      const waveHeight = p.height || 145;
-      const waveWidth = p.width || 95;
-      const groundLevel = (typeof p.y === 'number') ? (p.y + 65) : (this.groundY || 520);
-
-      this.ctx.save();
-      this.ctx.translate(p.x, groundLevel);
-      this.ctx.scale(dir, 1);
-
-      // 1. Deep Ocean Base Surge (Layer 1)
-      const curl = Math.sin(time / 70) * 8;
-      this.ctx.fillStyle = 'rgba(2, 132, 199, 0.9)';
-      this.ctx.beginPath();
-      this.ctx.moveTo(-waveWidth * 0.5, 0);
-      this.ctx.quadraticCurveTo(-waveWidth * 0.2, -waveHeight * 0.55, waveWidth * 0.3 + curl, -waveHeight);
-      this.ctx.quadraticCurveTo(waveWidth * 0.6 + curl, -waveHeight * 0.8, waveWidth * 0.5, 0);
-      this.ctx.closePath();
-      this.ctx.fill();
-
-      // 2. Luminous Cerulean Inner Wave (Layer 2)
-      this.ctx.fillStyle = 'rgba(56, 189, 248, 0.78)';
-      this.ctx.beginPath();
-      this.ctx.moveTo(-waveWidth * 0.4, 0);
-      this.ctx.quadraticCurveTo(-waveWidth * 0.1, -waveHeight * 0.5, waveWidth * 0.22 + curl, -waveHeight * 0.92);
-      this.ctx.quadraticCurveTo(waveWidth * 0.45 + curl, -waveHeight * 0.75, waveWidth * 0.35, 0);
-      this.ctx.closePath();
-      this.ctx.fill();
-
-      // 3. Frothing White Wave Lip & Curling Crest
-      this.ctx.fillStyle = '#ffffff';
-      this.ctx.strokeStyle = '#e0f2fe';
-      this.ctx.lineWidth = 2.5;
-      this.ctx.beginPath();
-      this.ctx.arc(waveWidth * 0.32 + curl, -waveHeight + 8, 16, 0, Math.PI * 2);
-      this.ctx.arc(waveWidth * 0.18 + curl, -waveHeight + 14, 13, 0, Math.PI * 2);
-      this.ctx.arc(waveWidth * 0.46 + curl, -waveHeight + 20, 14, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.stroke();
-
-      // 4. Flying Sea Spray & Water Beads
-      this.ctx.fillStyle = '#bae6fd';
-      for (let s = 0; s < 6; s++) {
-        const sa = (time / 90) + s * 1.1;
-        const sx = waveWidth * 0.35 + Math.cos(sa) * (20 + s * 3);
-        const sy = -waveHeight + 12 + Math.sin(sa) * (14 + s * 2);
-        this.ctx.beginPath();
-        this.ctx.arc(sx, sy, 3.5, 0, Math.PI * 2);
-        this.ctx.fill();
-      }
-
-      // 5. Surging Foam Tide on Ground
-      this.ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-      this.ctx.fillRect(-waveWidth * 0.6, -8, waveWidth * 1.2, 8);
-      this.ctx.fillStyle = '#38bdf8';
-      this.ctx.fillRect(-waveWidth * 0.4, -14, waveWidth * 0.9, 5);
-
-      this.ctx.restore();
-    } else if (p.type === 'pearlLaser' || p.type === 'comboSpearFlurry') {
-      // Pearl: Tapered Cyan Ribbon-Spear Lance Beam + Dual Mach Shock Rings + Star Flare!
-      ctx.translate(p.x, p.y);
-      ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
-      if (glow) {
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.36)';
-        ctx.beginPath();
-        ctx.moveTo(-36, -9); ctx.lineTo(42, 0); ctx.lineTo(-36, 9);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.moveTo(-32, -5.5); ctx.lineTo(44, 0); ctx.lineTo(-32, 5.5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.moveTo(-24, -2.5); ctx.lineTo(38, 0); ctx.lineTo(-24, 2.5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#e0f2fe';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(-10, 0, 4, 11, 0, 0, Math.PI * 2);
-      ctx.ellipse(14, 0, 3.5, 9, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      this._drawCelStar(ctx, 32, 0, 4, 10, 3.2);
-    } else if (p.type === 'holoPearl') {
-      const dir = (p.facing || (p.vx >= 0 ? 1 : -1));
-      this.ctx.save();
-      this.ctx.translate(p.x, p.y);
-      this.ctx.scale(dir, 1);
-      // --- SHOW-ACCURATE HOLO-PEARL TRAINING CLONE ("Steven the Sword Fighter") ---
-      // Full-sized sky-blue translucent sparring clone of Pearl in a classic fencing lunge!
-      const holoAlpha = 0.78 + Math.sin(Date.now() / 45) * 0.12;
-      const holoBody = p.isOverdrive ? `rgba(244, 114, 182, ${holoAlpha})` : `rgba(56, 189, 248, ${holoAlpha})`;
-      const holoOutline = p.isOverdrive ? '#f472b6' : '#67e8f9';
-      const holoStar = p.isOverdrive ? '#ffffff' : '#e0f2fe';
-
-      this.ctx.fillStyle = holoBody;
-      this.ctx.strokeStyle = holoOutline;
-      this.ctx.lineWidth = 1.8;
-
-      // 1. Deep Fencing Lunge Stance: Legs & Ballet Flats
-      // Back leg extended straight behind (-X)
-      this.ctx.beginPath();
-      this.ctx.moveTo(-4, -12);
-      this.ctx.lineTo(-24, 24);
-      this.ctx.lineTo(-20, 24);
-      this.ctx.lineTo(-1, -12);
-      this.ctx.closePath();
-      this.ctx.fill();
-      this.ctx.stroke();
-      // Back ballet slipper
-      this.ctx.fillRect(-28, 22, 9, 4);
-
-      // Front leg bent forward in dynamic lunge (+X)
-      this.ctx.beginPath();
-      this.ctx.moveTo(4, -12);
-      this.ctx.lineTo(14, 8);
-      this.ctx.lineTo(12, 24);
-      this.ctx.lineTo(7, 24);
-      this.ctx.lineTo(9, 8);
-      this.ctx.lineTo(0, -12);
-      this.ctx.closePath();
-      this.ctx.fill();
-      this.ctx.stroke();
-      // Front ballet slipper
-      this.ctx.fillRect(7, 22, 11, 4);
-
-      // 2. Slender Fencing Tunic & Sash
-      this.ctx.beginPath();
-      this.ctx.moveTo(-8, -44);
-      this.ctx.lineTo(10, -44);
-      this.ctx.lineTo(12, -14);
-      this.ctx.lineTo(-10, -14);
-      this.ctx.closePath();
-      this.ctx.fill();
-      this.ctx.stroke();
-
-      // Bold 5-Pointed Star on tunic
-      this.ctx.fillStyle = holoStar;
-      this.ctx.beginPath();
-      const stX = 1, stY = -30, stR = 5.5;
-      for (let s = 0; s < 5; s++) {
-        const a = (Math.PI * 2 / 5) * s - Math.PI / 2;
-        const x1 = stX + Math.cos(a) * stR;
-        const y1 = stY + Math.sin(a) * stR;
-        if (s === 0) this.ctx.moveTo(x1, y1); else this.ctx.lineTo(x1, y1);
-        const aMid = a + Math.PI / 5;
-        this.ctx.lineTo(stX + Math.cos(aMid) * (stR * 0.45), stY + Math.sin(aMid) * (stR * 0.45));
-      }
-      this.ctx.closePath();
-      this.ctx.fill();
-
-      // Floating Chiffon Sash trailing behind (-X)
-      this.ctx.strokeStyle = holoOutline;
-      this.ctx.lineWidth = 2.2;
-      this.ctx.beginPath();
-      this.ctx.moveTo(-10, -18);
-      this.ctx.quadraticCurveTo(-22, -12, -26, 0);
-      this.ctx.stroke();
-
-      // 3. Slender Neck & Head with Conical Hair Point pointing BACK (-X)
-      this.ctx.fillStyle = holoBody;
-      this.ctx.strokeStyle = holoOutline;
-      this.ctx.lineWidth = 1.8;
-      // Neck
-      this.ctx.fillRect(-2, -52, 5, 8);
-      // Head
-      this.ctx.beginPath();
-      this.ctx.ellipse(0, -60, 11, 12, 0, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.stroke();
-
-      // Conical Pixie Hair Point sweeping cleanly BACKWARD (-X)
-      this.ctx.beginPath();
-      this.ctx.moveTo(2, -70);
-      this.ctx.quadraticCurveTo(-8, -72, -22, -62);
-      this.ctx.quadraticCurveTo(-11, -54, -4, -53);
-      this.ctx.closePath();
-      this.ctx.fill();
-      this.ctx.stroke();
-
-      // Sharp Pointed Nose pointing cleanly FORWARD (+X)
-      this.ctx.beginPath();
-      this.ctx.moveTo(6, -60);
-      this.ctx.lineTo(15, -57);
-      this.ctx.lineTo(6, -55);
-      this.ctx.closePath();
-      this.ctx.fill();
-      this.ctx.stroke();
-
-      // Forehead Luminous Pearl Gem with glowing lens flare!
-      this.ctx.fillStyle = '#ffffff';
-      this.ctx.strokeStyle = '#e0f2fe';
-      this.ctx.lineWidth = 1.5;
-      this.ctx.beginPath();
-      this.ctx.ellipse(2, -67, 3.5, 5.5, 0.15, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.stroke();
-
-      // Robotic / Fencing Hologram Anime Eye
-      this.ctx.fillStyle = '#ffffff';
-      this.ctx.beginPath();
-      this.ctx.ellipse(4, -59, 3.2, 4.2, 0, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.fillStyle = holoOutline;
-      this.ctx.beginPath();
-      this.ctx.arc(4.5, -59, 1.8, 0, Math.PI * 2);
-      this.ctx.fill();
-
-      // 4. Horizontal Holographic Scanline Interference Stripes
-      this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-      this.ctx.lineWidth = 1.2;
-      for (let y = -68; y <= 22; y += 6) {
-        this.ctx.beginPath();
-        this.ctx.moveTo(-22, y);
-        this.ctx.lineTo(24, y);
-        this.ctx.stroke();
-      }
-
-      // 5. GLOWING SILVER-CYAN FENCING RAPIER (Real weapon size: Bell Guard + Long Blade!)
-      this.ctx.save();
-      this.ctx.translate(12, -26); // Extended fencing hand
-
-      // Cup / Bell Guard
-      this.ctx.fillStyle = '#ffffff';
-      this.ctx.strokeStyle = holoOutline;
-      this.ctx.lineWidth = 1.5;
-      this.ctx.beginPath();
-      this.ctx.arc(0, 0, 6.5, -Math.PI * 0.5, Math.PI * 0.5);
-      this.ctx.closePath();
-      this.ctx.fill();
-      this.ctx.stroke();
-
-      // Long, piercing rapier blade thrusting straight forward (+X)
-      this.ctx.fillStyle = '#ffffff';
-      this.ctx.strokeStyle = '#ffffff';
-      this.ctx.lineWidth = 2.4;
-      this.ctx.beginPath();
-      this.ctx.moveTo(6, 0);
-      this.ctx.lineTo(52, 0); // 46px long rapier blade!
-      this.ctx.stroke();
-
-      // Piercing needle tip & energy sparks
-      this.ctx.fillStyle = '#67e8f9';
-      this.ctx.beginPath();
-      this.ctx.moveTo(52, 0);
-      this.ctx.lineTo(46, -2);
-      this.ctx.lineTo(46, 2);
-      this.ctx.closePath();
-      this.ctx.fill();
-
-      this.ctx.restore();
-
-      this.ctx.restore();
-    } else if (p.type === 'purpleGeyser') {
-      // Amethyst Violet Crystalline Energy Geyser (Spectacular Rising Volcanic Pillar!)
-      const progress = 1 - Math.max(0, p.life / (p.maxLife || 0.60));
-      // Rapid upward explosion (0-0.3), peak vibration (0.3-0.7), dissipating fade (0.7-1.0)
-      let surgeH;
-      if (progress < 0.28) {
-        surgeH = (progress / 0.28) * 135;
-      } else if (progress < 0.72) {
-        surgeH = 135 + Math.sin(Date.now() / 30) * 8;
-      } else {
-        surgeH = Math.max(0, ((1 - progress) / 0.28) * 135);
-      }
-
-      const surgeW = 60;
-      const gx = p.x;
-      const gy = (typeof p.y === 'number' ? p.y : (this.groundY - 60)) + (p.height || 120) * 0.5; // Bottom flush with slam elevation
-
-      this.ctx.save();
-      // 1. Violet Ground Rupture Glow & Fissure Cracks
-      this.ctx.fillStyle = 'rgba(168, 85, 247, 0.55)';
-      this.ctx.beginPath();
-      if (this.ctx.ellipse) this.ctx.ellipse(gx, gy, 46, 14, 0, 0, Math.PI * 2);
-      else this.ctx.arc(gx, gy, 36, 0, Math.PI * 2);
-      this.ctx.fill();
-
-      // Ground crack lines
-      this.ctx.strokeStyle = '#fde047';
-      this.ctx.lineWidth = 1.5;
-      this.ctx.beginPath();
-      this.ctx.moveTo(gx - 32, gy);
-      this.ctx.lineTo(gx - 12, gy + 4);
-      this.ctx.lineTo(gx + 14, gy - 2);
-      this.ctx.lineTo(gx + 34, gy + 3);
-      this.ctx.stroke();
-
-      // 2. Zero-Alloc Layered Crystalline Energy Column (replaces createLinearGradient)
-      ctx.fillStyle = '#7e22ce';
-      ctx.beginPath();
-      ctx.moveTo(gx - surgeW * 0.5, gy);
-      ctx.lineTo(gx - surgeW * 0.38, gy - surgeH * 0.5);
-      ctx.lineTo(gx - surgeW * 0.48, gy - surgeH * 0.72);
-      ctx.lineTo(gx, gy - surgeH);
-      ctx.lineTo(gx + surgeW * 0.48, gy - surgeH * 0.72);
-      ctx.lineTo(gx + surgeW * 0.38, gy - surgeH * 0.5);
-      ctx.lineTo(gx + surgeW * 0.5, gy);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#c084fc';
-      ctx.beginPath();
-      ctx.moveTo(gx - surgeW * 0.28, gy);
-      ctx.lineTo(gx - surgeW * 0.22, gy - surgeH * 0.65);
-      ctx.lineTo(gx, gy - surgeH);
-      ctx.lineTo(gx + surgeW * 0.22, gy - surgeH * 0.65);
-      ctx.lineTo(gx + surgeW * 0.28, gy);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-
-      // Inner Core Glow
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
-      ctx.beginPath();
-      ctx.moveTo(gx - 10, gy);
-      ctx.lineTo(gx, gy - surgeH * 0.85);
-      ctx.lineTo(gx + 10, gy);
-      ctx.closePath();
-      ctx.fill();
-
-      // 3. Twin Crackling Lightning Zig-Zags
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(gx - 8, gy - 12);
-      ctx.lineTo(gx + 14, gy - surgeH * 0.35);
-      ctx.lineTo(gx - 12, gy - surgeH * 0.65);
-      ctx.lineTo(gx + 6, gy - surgeH * 0.95);
-      ctx.stroke();
-
-      ctx.strokeStyle = '#e9d5ff';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(gx + 8, gy - 8);
-      ctx.lineTo(gx - 10, gy - surgeH * 0.4);
-      ctx.lineTo(gx + 12, gy - surgeH * 0.7);
-      ctx.stroke();
-
-      // 4. Glowing Quartz Star at peak
-      ctx.fillStyle = '#ffffff';
-      this._drawCelStar(ctx, gx, gy - surgeH, 4, 12, 4.5);
-      ctx.restore();
-    } else if (p.type === 'moltenShockwave') {
-      const fissureW = p.width || 220;
-      ctx.translate(p.x, p.y);
-      ctx.fillStyle = 'rgba(234, 88, 12, 0.58)';
-      ctx.beginPath();
-      ctx.ellipse(0, 4, fissureW * 0.52, 16, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(-fissureW * 0.46, -4, fissureW * 0.92, 8);
-      for (let s = -fissureW * 0.44; s <= fissureW * 0.44; s += 24) {
-        const spikeHeight = 20 + Math.sin(s * 0.2 + now * 0.015) * 12;
-        ctx.fillStyle = '#f97316';
-        ctx.beginPath();
-        ctx.moveTo(s - 11, 5); ctx.lineTo(s, -spikeHeight); ctx.lineTo(s + 11, 5);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#fef08a';
-        ctx.beginPath();
-        ctx.moveTo(s - 4, 3); ctx.lineTo(s, -spikeHeight * 0.72); ctx.lineTo(s + 4, 3);
-        ctx.closePath();
-        ctx.fill();
-      }
-    } else if (p.type === 'roseShockwave' || p.type === 'comboRosePulse' || p.type === 'comboRoseThorn') {
-      // Steven / Rose: Rotating Rose-Petal Shockwave Mandala!
-      const mandalaR = (p.width || (p.radius ? p.radius * 2.2 : 170)) * 0.5;
-      ctx.translate(p.x, p.y);
-      ctx.rotate(now / 190);
-      ctx.strokeStyle = 'rgba(244, 114, 182, 0.9)';
-      ctx.lineWidth = 3.2;
-      ctx.beginPath();
-      ctx.arc(0, 0, mandalaR * 0.9, 0, Math.PI * 2);
-      ctx.stroke();
-      for (let i = 0; i < 8; i++) {
-        const angle = (i * Math.PI * 2) / 8;
-        ctx.save();
-        ctx.rotate(angle);
-        ctx.fillStyle = 'rgba(251, 207, 232, 0.72)';
-        ctx.strokeStyle = '#f43f5e';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.ellipse(mandalaR * 0.5, 0, mandalaR * 0.38, mandalaR * 0.18, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      }
-      ctx.fillStyle = '#ffffff';
-      this._drawCelStar(ctx, 0, 0, 5, mandalaR * 0.25, mandalaR * 0.11);
-    } else if (p.type === 'magneticVortex' || p.type === 'comboMagneticBurst') {
-      // Peridot: Zero-Alloc Homeworld Hexagonal EMP Vortex + Counter-Rotating Arcs!
-      const radius = (p.width || (p.radius ? p.radius * 2.4 : 200)) * 0.5;
-      ctx.translate(p.x, p.y);
-      const rot = now / 90;
-      if (glow) {
-        ctx.fillStyle = 'rgba(132, 204, 22, 0.20)';
-        ctx.beginPath(); ctx.arc(0, 0, radius, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.fillStyle = 'rgba(217, 249, 157, 0.26)';
-      ctx.beginPath(); ctx.arc(0, 0, radius * 0.58, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#84cc16';
-      ctx.lineWidth = 3.4;
-      ctx.beginPath(); ctx.arc(0, 0, radius * 0.86, rot, rot + Math.PI * 1.55); ctx.stroke();
-      ctx.strokeStyle = '#ecfccb';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.arc(0, 0, radius * 0.52, -rot * 1.4, -rot * 1.4 + Math.PI * 1.45); ctx.stroke();
-      // Rotating Homeworld diamond-hex reticle
-      ctx.rotate(rot * 0.4);
-      ctx.strokeStyle = '#a3e635';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      for (let h = 0; h < 6; h++) {
-        const a = (h * Math.PI) / 3;
-        if (h === 0) ctx.moveTo(Math.cos(a) * radius * 0.7, Math.sin(a) * radius * 0.7);
-        else ctx.lineTo(Math.cos(a) * radius * 0.7, Math.sin(a) * radius * 0.7);
-      }
-      ctx.closePath();
-      ctx.stroke();
-    } else if (p.type === 'seismicShockwave' || p.type === 'giantGauntletSlam' || p.type === 'comboGauntletQuake' || p.type === 'comboSeismicSlam') {
-      // Garnet / Jasper: Tectonic Seismic Quake Crest + Rising Shards!
-      const w = p.width || 220;
-      ctx.translate(p.x, p.y + 8);
-      ctx.fillStyle = 'rgba(239, 68, 68, 0.28)';
-      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.52, 24, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#fbbf24';
-      ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.5, 22, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = '#ef4444';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.34, 14, 0, 0, Math.PI * 2); ctx.stroke();
-      for (let s = -w * 0.4; s <= w * 0.4; s += 22) {
-        const sh = 18 + Math.abs(Math.sin(s * 0.1 + now * 0.01)) * 16;
-        ctx.fillStyle = '#f97316';
-        ctx.beginPath(); ctx.moveTo(s - 6, 0); ctx.lineTo(s, -sh); ctx.lineTo(s + 6, 0); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#fef08a';
-        ctx.beginPath(); ctx.moveTo(s - 2.5, 0); ctx.lineTo(s, -sh * 0.72); ctx.lineTo(s + 2.5, 0); ctx.closePath(); ctx.fill();
-      }
-    } else if (p.type === 'comboTidalLash') {
-      // Lapis Lazuli: Curling Hydro-Dragon Crescent Wave!
-      const rad = p.radius || 38;
-      ctx.translate(p.x, p.y);
-      ctx.scale((p.vx < 0 || p.facing < 0) ? -1 : 1, 1);
-      this._drawCelCrescent(ctx, rad, '#0284c7', '#38bdf8', '#e0f2fe');
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(-rad * 0.45, -rad * 0.5, 5, 0, Math.PI * 2);
-      ctx.arc(-rad * 0.65, rad * 0.35, 4, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (p.type === 'bubbleShockwave') {
-      // Steven: Zero-Alloc Rose-Bubble Force Dome Pulse!
-      const w = p.width || 140;
-      ctx.translate(p.x, p.y);
-      ctx.fillStyle = 'rgba(255, 96, 151, 0.30)';
-      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.5, 34, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
-      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.28, 18, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#ff94ba';
-      ctx.lineWidth = 3.4;
-      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.5, 34, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.34, 22, 0, 0, Math.PI * 2); ctx.stroke();
-    } else if (p.type === 'enemyAcid') {
-      // Zero-Alloc Corrupted Acid Glob: Glowing Toxic Comet + Bubbling Neon Core!
-      ctx.translate(p.x, p.y);
-      ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
-      const r = p.radius || 10;
-      ctx.fillStyle = 'rgba(34, 197, 94, 0.42)';
-      ctx.beginPath(); ctx.moveTo(0, -r * 0.85); ctx.lineTo(-r * 2.8, 0); ctx.lineTo(0, r * 0.85); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = p.color || '#16a34a';
-      ctx.strokeStyle = '#bbf7d0';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.ellipse(0, 0, r * 1.15, r * 0.9, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#4ade80';
-      ctx.beginPath(); ctx.ellipse(r * 0.15, -r * 0.1, r * 0.72, r * 0.55, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#dcfce7';
-      ctx.beginPath();
-      ctx.arc(r * 0.3, -r * 0.2, r * 0.28, 0, Math.PI * 2);
-      ctx.arc(-r * 1.5, -r * 0.35, r * 0.24, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (p.type === 'enemyIce') {
-      // Zero-Alloc Faceted Glacial Icicle Spear!
-      ctx.translate(p.x, p.y);
-      ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
-      const r = p.radius || 11;
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.34)';
-      ctx.beginPath();
-      ctx.moveTo(r * 1.6, 0); ctx.lineTo(-r * 2.2, -r * 0.75); ctx.lineTo(-r * 1.6, 0); ctx.lineTo(-r * 2.2, r * 0.75);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#0284c7';
-      ctx.strokeStyle = '#e0f2fe';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(r * 1.9, 0); ctx.lineTo(0, -r * 0.72); ctx.lineTo(-r * 1.4, 0); ctx.lineTo(0, r * 0.72);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#bae6fd';
-      ctx.beginPath();
-      ctx.moveTo(r * 1.9, 0); ctx.lineTo(0, -r * 0.72); ctx.lineTo(0, 0);
-      ctx.closePath(); ctx.fill();
-    } else if (p.type === 'enemyShard') {
-      // Upgraded Razor Crystal / Feather / Molten Cinder Shard with Spinning Facets & Motion Trail!
-      ctx.translate(p.x, p.y);
-      ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
-      const r = p.radius || 11;
-      const col = p.color || '#f43f5e';
-      ctx.fillStyle = col;
-      ctx.globalAlpha = 0.38;
-      ctx.beginPath();
-      ctx.moveTo(0, -r * 0.7); ctx.lineTo(-r * 2.8, 0); ctx.lineTo(0, r * 0.7);
-      ctx.closePath(); ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = col;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(r * 1.65, 0); ctx.lineTo(r * 0.15, -r * 0.8); ctx.lineTo(-r * 1.1, 0); ctx.lineTo(r * 0.15, r * 0.8);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.moveTo(r * 1.2, 0); ctx.lineTo(0, -r * 0.3); ctx.lineTo(-r * 0.4, 0); ctx.lineTo(0, r * 0.3);
-      ctx.closePath(); ctx.fill();
-    } else if (p.type === 'enemyLaser') {
-      // Upgraded Homeworld / White Diamond High-Intensity Plasma Judgement Beam!
-      ctx.translate(p.x, p.y);
-      ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
-      const r = p.radius || 12;
-      const col = p.color || '#38bdf8';
-      const isWhite = (col === '#ffffff' || col === '#f8fafc');
-      const len = r * 3.4;
-      ctx.fillStyle = isWhite ? 'rgba(226, 232, 240, 0.55)' : col;
-      ctx.globalAlpha = isWhite ? 0.8 : 0.45;
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(-len * 0.6, -r * 0.9, len * 1.2, r * 1.8, r * 0.9);
-      else ctx.rect(-len * 0.6, -r * 0.9, len * 1.2, r * 1.8);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(-len * 0.48, -r * 0.42, len * 1.04, r * 0.84, r * 0.42);
-      else ctx.rect(-len * 0.48, -r * 0.42, len * 1.04, r * 0.84);
-      ctx.fill();
-      ctx.strokeStyle = isWhite ? '#ffffff' : col;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.ellipse(len * 0.25, 0, r * 0.38, r * 1.15, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    } else if (p.type === 'enemyMeleeHit') {
-      // Crisp enemy melee slash arc (crimson if unblockable, gold/enemy-colored if parryable/blockable)
-      ctx.translate(p.x, p.y);
-      const dir = (p.facing || (p.followEnemy ? p.followEnemy.facing : 1) || 1);
-      ctx.scale(dir, 1);
-      const r = Math.max(24, (p.width || 56) * 0.48);
-      const col = p.unblockable ? '#ef4444' : (p.color || '#facc15');
-      ctx.strokeStyle = col;
-      ctx.lineWidth = p.unblockable ? 7 : 5;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(-r * 0.25, 0, r, -Math.PI * 0.45, Math.PI * 0.45);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(-r * 0.25, 0, r * 0.88, -Math.PI * 0.38, Math.PI * 0.38);
-      ctx.stroke();
-    } else if (p.type === 'plungeShockwave') {
-      // Aerial Meteor Plunge landing impact shockwave
-      const w = p.width || 160;
-      ctx.translate(p.x, p.y);
-      ctx.fillStyle = 'rgba(253, 224, 71, 0.28)';
-      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.5, 20, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = p.color || '#fde047';
-      ctx.lineWidth = 3.5;
-      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.5, 18, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.32, 10, 0, 0, Math.PI * 2); ctx.stroke();
-    } else if (p.type === 'enemyShockwave') {
-      // Upgraded Boss Seismic / Elemental Ground Shockwave Surge!
-      ctx.translate(p.x, p.y);
-      const dir = (p.vx < 0 ? -1 : 1);
-      ctx.scale(dir, 1);
-      const col = p.color || '#f97316';
-      const w = p.width || ((p.radius || 28) * 2.8);
-      const h = p.height || ((p.radius || 28) * 1.4);
-      ctx.fillStyle = col;
-      ctx.globalAlpha = 0.42;
-      ctx.beginPath();
-      ctx.ellipse(0, h * 0.25, w * 0.52, h * 0.32, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = col;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(-w * 0.48, h * 0.35); ctx.lineTo(-w * 0.22, -h * 0.35);
-      ctx.lineTo(-w * 0.04, h * 0.02); ctx.lineTo(w * 0.16, -h * 0.65);
-      ctx.lineTo(w * 0.32, -h * 0.18); ctx.lineTo(w * 0.48, h * 0.35);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-    } else {
-      // Zero-Alloc Cel Energy Star-Orb Fallback
-      const r = p.radius || 14;
-      ctx.translate(p.x, p.y);
-      if (glow) {
-        ctx.globalAlpha = 0.32;
-        ctx.fillStyle = p.color || '#ffcf33';
-        ctx.beginPath(); ctx.arc(0, 0, r * 1.35, 0, Math.PI * 2); ctx.fill();
-        ctx.globalAlpha = 1;
-      }
-      ctx.fillStyle = p.color || '#ffcf33';
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(0, 0, r * 0.85, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      this._drawCelStar(ctx, 0, 0, 4, r * 0.68, r * 0.24);
-    }
-    ctx.restore();
-  }
 
   updateHUD() {
     if (!this._domHud && typeof document !== 'undefined') {
@@ -5721,6 +5418,7 @@ class StevenUniverseGame {
         guardFillP2: document.getElementById('guardBarFillP2'),
         btnTagHud: document.getElementById('btnTagHud'),
         btnTagText: document.getElementById('btnTagText'),
+        slotQ: document.getElementById('slotQ'),
         scoreEl: document.getElementById('hudScore'),
         bubbledEl: document.getElementById('hudBubbledGems')
       };
@@ -5874,10 +5572,10 @@ class StevenUniverseGame {
         hc.g2S = gState2;
       }
     }
+    const hasTagPartner = this.isTagSwapActive();
     if (d.btnTagHud) {
-      const showTag = (this.hasValidTagPartner() && !this.isFused && !this.isHyperAttack);
-      d.btnTagHud.style.display = showTag ? 'inline-flex' : 'none';
-      if (showTag && d.btnTagText) {
+      d.btnTagHud.style.display = hasTagPartner ? 'inline-flex' : 'none';
+      if (hasTagPartner && d.btnTagText) {
         const partnerMeta = GUARDIAN_DATA[this.partnerChar1P];
         const pName = partnerMeta ? partnerMeta.name.split(' ')[0].toUpperCase() : 'PARTNER';
         const cd = this.tagSwapCooldown || 0;
@@ -5885,6 +5583,9 @@ class StevenUniverseGame {
         if (hc.tagTxt !== tTxt) { d.btnTagText.textContent = tTxt; hc.tagTxt = tTxt; }
         d.btnTagHud.classList.toggle('cooldown', cd > 0 || (this.reserveHeartHp1P || 0) <= 0);
       }
+    }
+    if (d.slotQ) {
+      d.slotQ.style.display = hasTagPartner ? 'flex' : 'none';
     }
 
     const p2Panel = d.p2Panel;
@@ -5902,996 +5603,6 @@ class StevenUniverseGame {
     this.updateFusionHUD();
   }
 
-  // ==========================================================
-  // CANONICAL GEM FUSION CONTROLLER
-  // ==========================================================
-  addFusionSync(amount) {
-    if (this.isFused || this.isHyperAttack) return;
-    const meterMult = (this.arcadeBoons && this.arcadeBoons.meterMult) || 1;
-    // Cap cleanly at 100% to prevent overdrive runaway
-    this.fusionEnergy = Math.min(100, (this.fusionEnergy || 0) + amount * meterMult);
-    this.updateFusionHUD();
-  }
-
-  hasValidTagPartner() {
-    if (this.playerMode === '2p' || this.gameMode === 'versus') return false;
-    if (!this.partnerChar1P || this.partnerChar1P === 'none') return false;
-    if (this.player && this.partnerChar1P === this.player.activeChar) return false;
-    if (!this.player && this.partnerChar1P === this.selectedCharP1) return false;
-    return true;
-  }
-
-  // ==========================================================
-  // 1P TAG-TEAM SWAP, QUICK ASSIST, SOLO ULTIMATE, FUSION & DUAL ULTIMATE
-  // ==========================================================
-  swapTagPartner(isEmergency = false) {
-    if (this.state !== 'playing' || !this.hasValidTagPartner()) return;
-    if (this.isFused || this.isHyperAttack) return;
-    if (!isEmergency && (this.tagSwapCooldown || 0) > 0) return;
-    if ((this.reserveHeartHp1P || 0) <= 0) {
-      if (this.particles) this.particles.addCalloutText(this.player.x, this.player.y - 72, 'PARTNER POOFED!', '#ef4444', 2);
-      return;
-    }
-
-    const prevChar = this.player.activeChar;
-    const nextChar = this.partnerChar1P;
-    if (!nextChar || nextChar === prevChar) return;
-
-    // Swap active & reserve HP / Heart / Overdrive pools cleanly using canonical heartHpP1/maxHeartHpP1 fields
-    const prevHp = this.heartHpP1 || 0;
-    const prevMaxHp = this.maxHeartHpP1 || this.getHeartPoolSpec(this.player).maxHp;
-    const prevHearts = this.currentHearts || 0;
-    const prevOd = this.starPowerMeter || 0;
-
-    this.partnerChar1P = prevChar;
-    this.selectedCharP1 = nextChar;
-    this.player.switchCharacter(nextChar, this.audio, this.particles);
-
-    this.maxHeartHpP1 = this.reserveMaxHeartHp1P || this.getHeartPoolSpec(this.player).maxHp;
-    this.heartHpP1 = Math.max(1, Math.min(this.maxHeartHpP1, this.reserveHeartHp1P || this.maxHeartHpP1));
-    this.starPowerMeter = this.reserveOverdrive1P || 0;
-
-    this.reserveMaxHeartHp1P = prevMaxHp;
-    this.reserveHeartHp1P = Math.max(0, prevHp);
-    this.reserveHearts1P = Math.max(0, prevHearts);
-    this.reserveOverdrive1P = prevOd;
-
-    this.syncHeartPoolCounts();
-    this.tagSwapCooldown = isEmergency ? 6.0 : 4.5;
-    // Brief clean tag-in invulnerability (explicitly overwrites any 999 fallen invulnerableTimer!)
-    this.player.invulnerableTimer = isEmergency ? 1.1 : 0.65;
-    this.player.hitstunTimer = 0;
-    this.player.guardBrokenTimer = 0;
-    this.player.guardMeter = this.player.guardMax;
-
-    // Tag-in entry shockwave strike!
-    const partnerMeta = GUARDIAN_DATA[nextChar] || {};
-    this.projectiles.push({
-      x: this.player.x + (this.player.facing || 1) * 44,
-      y: this.player.y - 36,
-      vx: (this.player.facing || 1) * 420,
-      vy: 0,
-      radius: 36,
-      damage: 28,
-      type: 'plungeShockwave',
-      color: partnerMeta.color || '#38bdf8',
-      ownerPlayerId: 'p1',
-      life: 0.28
-    });
-    if (this.audio) this.audio.playSfx('tagSwap');
-    if (this.particles) {
-      this.particles.addPoof(this.player.x, this.player.y - 34, partnerMeta.color || '#38bdf8');
-      this.particles.addCalloutText(this.player.x, this.player.y - 84, `TAG IN: ${(partnerMeta.name || nextChar).toUpperCase()}!`, partnerMeta.color || '#fde047', 3);
-    }
-    this.addFusionSync(8);
-    this.updateHUD();
-    this.updateActionBar();
-  }
-
-  triggerPartnerAssist() {
-    if (this.playerMode === '2p' || !this.partnerChar1P || this.gameMode === 'versus') return false;
-    if ((this.reserveHeartHp1P || 0) <= 0) return false;
-    if (this.fusionEnergy < 50 && this.gameMode !== 'practice') return false;
-    if (this.gameMode !== 'practice') this.fusionEnergy = Math.max(0, this.fusionEnergy - 50);
-
-    const pMeta = GUARDIAN_DATA[this.partnerChar1P] || { name: 'Partner', color: '#38bdf8' };
-    const dir = this.player.facing || 1;
-    for (let s = 0; s < 3; s++) {
-      this.projectiles.push({
-        x: this.player.x + dir * (36 + s * 20),
-        y: this.player.y - 42 + (s - 1) * 16,
-        vx: dir * (580 + s * 60),
-        vy: (s - 1) * 45,
-        radius: 22,
-        damage: 38,
-        type: 'assistStrike',
-        color: pMeta.color || '#38bdf8',
-        ownerPlayerId: 'p1',
-        homing: 120,
-        life: 0.9
-      });
-    }
-    if (this.audio) this.audio.playSfx('tagSwap');
-    if (this.particles) {
-      this.particles.addSparkle(this.player.x + dir * 24, this.player.y - 40, pMeta.color || '#38bdf8', 18, 6);
-      this.particles.addCalloutText(this.player.x, this.player.y - 90, `★ ${pMeta.name.toUpperCase()} ASSIST!`, pMeta.color || '#fde047', 3);
-    }
-    this.updateFusionHUD();
-    return true;
-  }
-
-  executeDualTagUltimate(c1, c2) {
-    const m1 = GUARDIAN_DATA[c1] || { name: c1, color: '#f472b6' };
-    const m2 = GUARDIAN_DATA[c2] || { name: c2, color: '#38bdf8' };
-    this.fusionEnergy = (this.gameMode === 'practice') ? 100 : 0;
-    this.synergyBuffTimer = 8.0;
-    this.player.hasSynergyBuff = true;
-    if (this.player2) this.player2.hasSynergyBuff = true;
-    this.triggerHitstop(0.08, 6);
-    if (this.audio) {
-      this.audio.playSfx('overdrive');
-      this.audio.playSfx('stageClear');
-    }
-    for (const dir of [-1, 1]) {
-      this.projectiles.push({
-        x: this.player.x + dir * 40,
-        y: this.player.y - 48,
-        vx: dir * 680,
-        vy: 0,
-        width: 260,
-        height: 150,
-        damage: 240,
-        type: 'hyperPrismaticLaser',
-        color: dir < 0 ? (m1.color || '#f472b6') : (m2.color || '#38bdf8'),
-        ownerPlayerId: 'p1',
-        life: 1.1
-      });
-    }
-    this.healPlayerHearts(false, 1);
-    if (this.player2) this.healPlayerHearts(true, 1);
-    if (this.particles) {
-      this.particles.addImpactFrame(this.player.x, this.player.y - 45, m1.color || '#fde047', 210);
-      this.particles.addCalloutText(this.player.x, this.player.y - 110, `★ DUAL TAG ULTIMATE: ${m1.name.toUpperCase()} × ${m2.name.toUpperCase()}!`, '#fde047', 4);
-    }
-    this.showCombatBadge('DUAL TAG ULTIMATE + SYNERGY!', '#fde047', 1.6);
-    this.updateHUD();
-    this.updateFusionHUD();
-  }
-
-  executeSoloUltimate(charKey) {
-    const ult = (typeof SOLO_ULTIMATES !== 'undefined' && SOLO_ULTIMATES[charKey])
-      ? SOLO_ULTIMATES[charKey]
-      : { name: 'Crystal Starburst', shortName: 'STARBURST', color: '#f472b6', accent: '#fde047', dmg: 240, heal: 0, style: 'dome', quote: 'CRYSTAL GEM ULTIMATE!' };
-    const meta = (typeof GUARDIAN_DATA !== 'undefined' && GUARDIAN_DATA[charKey]) || { name: charKey, color: ult.color };
-    const p = this.player;
-    if (!p) return;
-
-    this.fusionEnergy = (this.gameMode === 'practice') ? 100 : 0;
-    p.invulnerableTimer = Math.max(p.invulnerableTimer || 0, 1.15);
-    this.triggerHitstop(0.085, 6.5);
-    if (this.triggerCameraZoom) this.triggerCameraZoom(0.10, 0.45, p.x, p.y - 50);
-    if (this.audio) {
-      this.audio.playSfx('overdrive');
-      this.audio.playSfx('stageClear');
-    }
-
-    const dir = p.facing || 1;
-    const baseDmg = Math.round(ult.dmg * ((this.arcadeBoons && this.arcadeBoons.atkMult) || 1));
-
-    // 10 Lore-Accurate Individual Gem Ultimates (Distinct visuals & patterns — no shared rainbow beam!)
-    if (charKey === 'steven') {
-      // Steven: SU Future Hexagonal Pink Diamond Barrier Dome expanding outward
-      this.projectiles.push({
-        x: p.x,
-        y: p.y - 44,
-        vx: 0,
-        vy: 0,
-        radius: 175,
-        damage: baseDmg,
-        type: 'ultStevenDome',
-        color: '#ff4d9e',
-        ownerPlayerId: 'p1',
-        life: 0.95,
-        maxLife: 0.95
-      });
-    } else if (charKey === 'garnet') {
-      // Garnet: 4 Twin Superheated Rocket Gauntlets blasting left & right
-      for (const d of [-1, 1]) {
-        for (let k = 0; k < 2; k++) {
-          this.projectiles.push({
-            x: p.x + d * (36 + k * 24),
-            y: p.y - 38 - k * 28,
-            vx: d * (740 + k * 110),
-            vy: 0,
-            radius: 38,
-            damage: Math.round(baseDmg * 0.62),
-            type: 'ultGarnetRocket',
-            color: '#ef4444',
-            ownerPlayerId: 'p1',
-            life: 1.05
-          });
-        }
-      }
-    } else if (charKey === 'amethyst') {
-      // Amethyst: 3 Violet Quartz Spin-Dash Meteors spiraling outward
-      for (let i = -1; i <= 1; i++) {
-        this.projectiles.push({
-          x: p.x + i * 26,
-          y: p.y - 46,
-          vx: (i === 0 ? dir : i) * 640,
-          vy: i === 0 ? -90 : -40,
-          radius: 46,
-          damage: Math.round(baseDmg * 0.72),
-          type: 'ultAmethystCyclone',
-          color: '#a855f7',
-          ownerPlayerId: 'p1',
-          life: 1.0
-        });
-      }
-    } else if (charKey === 'pearl') {
-      // Pearl: 6 Radiant Cyan-White Holo-Spear Lances fanning across the arena
-      for (let i = 0; i < 6; i++) {
-        const angle = (-0.28 + i * 0.11);
-        this.projectiles.push({
-          x: p.x + dir * 24,
-          y: p.y - 54 + (i - 2.5) * 14,
-          vx: dir * Math.cos(angle) * 880,
-          vy: Math.sin(angle) * 300,
-          radius: 28,
-          damage: Math.round(baseDmg * 0.48),
-          type: 'ultPearlSpear',
-          color: '#38bdf8',
-          ownerPlayerId: 'p1',
-          life: 1.05
-        });
-      }
-    } else if (charKey === 'bismuth') {
-      // Bismuth: 5 Molten Magma Forge Anvil Pillars erupting across the ground
-      for (let i = -2; i <= 2; i++) {
-        this.projectiles.push({
-          x: p.x + i * 115,
-          y: this.groundY - 58,
-          vx: 0,
-          vy: 0,
-          width: 78,
-          height: 126,
-          damage: Math.round(baseDmg * 0.78),
-          type: 'ultBismuthAnvil',
-          color: '#f97316',
-          ownerPlayerId: 'p1',
-          life: 0.95,
-          maxLife: 0.95
-        });
-      }
-    } else if (charKey === 'peridot') {
-      // Peridot: 6 Emerald Ferrokinetic Levitated Metal Scrap Blades & Plasma Rings
-      for (let i = 0; i < 6; i++) {
-        const d = (i % 2 === 0) ? dir : -dir;
-        const lane = Math.floor(i / 2);
-        this.projectiles.push({
-          x: p.x + d * (34 + lane * 26),
-          y: p.y - 32 - lane * 28,
-          vx: d * (680 + lane * 95),
-          vy: (lane - 1) * 45,
-          radius: 30,
-          damage: Math.round(baseDmg * 0.52),
-          type: 'ultPeridotScrap',
-          color: '#22c55e',
-          ownerPlayerId: 'p1',
-          life: 1.05
-        });
-      }
-    } else if (charKey === 'lapis') {
-      // Lapis Lazuli: Towering Cerulean Ocean Monarch Tsunami Wave
-      this.projectiles.push({
-        x: p.x + dir * 56,
-        y: this.groundY - 82,
-        vx: dir * 640,
-        vy: 0,
-        width: 195,
-        height: 170,
-        damage: baseDmg,
-        type: 'ultLapisTsunami',
-        color: '#0ea5e9',
-        ownerPlayerId: 'p1',
-        life: 1.25
-      });
-    } else if (charKey === 'rose') {
-      // Rose Quartz: Radiant Swirling Rose Petal & Starlight Sanctuary Vortex
-      this.projectiles.push({
-        x: p.x,
-        y: p.y - 48,
-        vx: 0,
-        vy: 0,
-        radius: 195,
-        damage: baseDmg,
-        type: 'ultRoseSanctuary',
-        color: '#f43f5e',
-        ownerPlayerId: 'p1',
-        life: 1.05,
-        maxLife: 1.05
-      });
-    } else if (charKey === 'connie') {
-      // Connie: 5 Razor-Sharp Pink-Gold Rose Sword Crescent Slash Waves
-      for (let i = 0; i < 5; i++) {
-        const offset = (i - 2) * 18;
-        this.projectiles.push({
-          x: p.x + dir * (36 + i * 26),
-          y: p.y - 46 + offset,
-          vx: dir * (820 + i * 35),
-          vy: offset * 2.2,
-          radius: 36,
-          damage: Math.round(baseDmg * 0.52),
-          type: 'ultConnieCrescent',
-          color: '#ec4899',
-          ownerPlayerId: 'p1',
-          life: 0.95
-        });
-      }
-    } else {
-      // Jasper: Blazing Golden-Orange Apex Quartz Helmet Comet Drill
-      this.projectiles.push({
-        x: p.x + dir * 48,
-        y: p.y - 48,
-        vx: dir * 820,
-        vy: 0,
-        width: 210,
-        height: 112,
-        damage: baseDmg,
-        type: 'ultJasperComet',
-        color: '#f59e0b',
-        ownerPlayerId: 'p1',
-        life: 1.05
-      });
-    }
-
-    if (ult.heal > 0) {
-      this.healPlayerHearts(false, ult.heal);
-    }
-
-    if (this.particles) {
-      this.particles.addImpactFrame(p.x, p.y - 46, ult.color, 210);
-      this.particles.addSparkle(p.x, p.y - 46, ult.accent, 28, 8);
-      this.particles.addCalloutText(p.x, p.y - 108, `${(meta.name || charKey).toUpperCase()} · ${ult.name.toUpperCase()}!`, ult.color, 4);
-    }
-    this.showCombatBadge(`${ult.shortName}!`, ult.color, 1.6);
-    this.updateHUD();
-    this.updateFusionHUD();
-  }
-
-  triggerFusion() {
-    if (this.gameMode === 'versus') return;
-    if (this.isHyperAttack || this.isFused) return;
-
-    const is2P = (this.playerMode === '2p' && !!this.player2);
-    const hasTag = !is2P && this.hasValidTagPartner();
-
-    // 1P Solo Mode (No Tag Partner) -> Individual Character [V] Ultimate at 100%!
-    if (!is2P && !hasTag) {
-      if (this.player.isFallen) return;
-      if (this.fusionEnergy < 100 && this.gameMode !== 'practice') {
-        this.audio.playSfx('hit');
-        this.particles.addCalloutText(this.player.x, this.player.y - 70, `ULTIMATE ${Math.floor(this.fusionEnergy)}% / 100%`, '#f59e0b', 2);
-        return;
-      }
-      this.executeSoloUltimate(this.player.activeChar);
-      return;
-    }
-
-    const partnerChar = is2P ? this.player2.activeChar : this.partnerChar1P;
-    if (!partnerChar) return;
-
-    if (this.player.isFallen || (is2P && this.player2.isFallen) || (!is2P && (this.reserveHeartHp1P || 0) <= 0)) {
-      this.audio.playSfx('hit');
-      this.particles.addCalloutText(this.player.x, this.player.y - 70, 'PARTNER IS DOWN!', '#ef4444', 2);
-      return;
-    }
-
-    // 1P Quick Assist at 50%-99% Sync!
-    if (!is2P && this.fusionEnergy >= 50 && this.fusionEnergy < 100 && this.gameMode !== 'practice') {
-      this.triggerPartnerAssist();
-      return;
-    }
-
-    if (this.fusionEnergy < 100 && this.gameMode !== 'practice') {
-      this.audio.playSfx('hit');
-      this.particles.addCalloutText(this.player.x, this.player.y - 70, `NEED ${is2P ? '100%' : '50%/100%'} SYNC (${Math.floor(this.fusionEnergy)}%)`, '#f59e0b', 2);
-      return;
-    }
-
-    const fusion = getCanonFusion(this.player.activeChar, partnerChar);
-
-    if (!fusion) {
-      // Every pair has a rewarding 100% Sync payoff via Dual Tag-Team Ultimate!
-      this.executeDualTagUltimate(this.player.activeChar, partnerChar);
-      return;
-    }
-
-    // Pair-specific fusion identity (Extended to match 12s Overdrive duration!)
-    const power = FUSION_POWER[fusion.id] || { nuke: 1.0, duration: 12.0, heal: 1, title: 'GEM FUSION' };
-
-    this.startCutin({
-      kicker: is2P ? 'GEM FUSION' : 'SOLO TAG FUSION',
-      kickerColor: fusion.color || '#f472b6',
-      portraitId: (fusion.gems && fusion.gems[0]) || fusion.id,
-      secondPortraitId: (fusion.gems && fusion.gems[1]) || null,
-      centerPortraitId: fusion.id,
-      icon: fusion.icon || '💎',
-      name: fusion.name.toUpperCase(),
-      quote: `${fusion.weapon} · ${power.title} · ${Math.round(power.duration)} SECONDS`,
-      side: 'left',
-      duration: 1.0,
-      freeze: 0
-    });
-    const overcharge = Math.max(0, (this.fusionEnergy || 0) - 100);
-    const duration = power.duration + Math.min(2.5, overcharge * 0.08);
-    this.activeFusionNukeMult = power.nuke * (1 + Math.min(0.3, overcharge * 0.008));
-    this.activeFusionHeal = power.heal;
-    this.hyperAttackDuration = duration;
-
-    // ACTIVATE TAG-TEAM HYPER FUSION ATTACK (pair-tuned cinematic screen nuke!)
-    if (this.audio) this.audio.duckMusic(0.70, 2.0);
-    this.isFused = true;
-    this.isHyperAttack = true;
-    this.fusionPlayable = false;
-    this.hyperAttackTimer = duration;
-    this.hyperAttackFired = false;
-    this.fusionTimer = duration;
-    this.fusionEnergy = (this.gameMode === 'practice') ? 100 : 0;
-
-    this.player.isFusion = true;
-    this.player.fusionKey = fusion.id;
-    this.player.fusionData = fusion;
-    const fusedOdRemaining = Math.max(
-      this.isOverdriveActive ? (this.overdriveTimer || 0) : 0,
-      this.isOverdriveActiveP2 ? (this.overdriveTimerP2 || 0) : 0
-    );
-    if (fusedOdRemaining > 0) {
-      this.player.activatePinkOverdrive(fusedOdRemaining);
-      this.player.dualOverdrive = !!(this.isOverdriveActive && this.isOverdriveActiveP2);
-    } else {
-      this.player.dualOverdrive = false;
-    }
-    this.player.invulnerableTimer = duration + 0.5;
-    this.player.actionType = 'skill';
-    this.player.actionDuration = 1.3;
-    this.player.actionTimer = 1.3;
-
-    const targetX = (this.playerMode === '2p' && this.player2) ? (this.player.x + this.player2.x) / 2 : this.player.x;
-    this.triggerCameraZoom(0.12, 0.60, targetX, this.groundY - 75);
-    this.player.x = targetX;
-    this.player.y = this.groundY;
-    this.player.vx = 0;
-    this.player.vy = 0;
-
-    if (this.playerMode === '2p' && this.player2) {
-      this.player2.x = targetX;
-      this.player2.y = this.groundY;
-      this.player2.vx = 0;
-      this.player2.vy = 0;
-      this.player2.invulnerableTimer = duration + 0.5;
-      this.player2.isMergedInFusion = true;
-    }
-
-    this.audio.playSfx('fusion');
-    this.audio.playSfx('overdrive');
-    this.audio.playSfx('stageClear');
-    this.particles.addPoof(targetX, this.groundY - 45, fusion.color || '#ec4899');
-    this.particles.addSparkle(targetX, this.groundY - 45, '#ffffff', 40, 10);
-    this.particles.addSparkle(targetX, this.groundY - 45, fusion.glowColor || '#ffd700', 40, 10);
-    this.particles.addDamageText(targetX, this.groundY - 100, `✨ TAG FUSION: ${fusion.name.toUpperCase()}! ✨`, true, fusion.color || '#ec4899');
-    this.particles.addDamageText(targetX, this.groundY - 75, fusion.quote || 'WE ARE AN EXPERIENCE!', false, '#fde047');
-    if (overcharge >= 5) {
-      this.particles.addDamageText(targetX, this.groundY - 125, `⚡ PERFECT SYNC! +${Math.min(30, Math.round(overcharge * 0.8))}% POWER ⚡`, true, '#fde047');
-    }
-
-    this.updateFusionHUD();
-    this.updateActionBar();
-  }
-
-  unfuseGems() {
-    this.finishTagTeamHyperAttack();
-  }
-
-  executePlayer2FusionAction(slot) {
-    if (!this.isFused || !this.player || !this.player.isFusion || !this.player.fusionData) return;
-    const fid = this.player.fusionData.id;
-    const coop = COOP_FUSION_MOVES[fid];
-    const odP1 = !!this.isOverdriveActive;
-    const odP2 = !!this.isOverdriveActiveP2;
-    const dmgMult = (odP1 && odP2) ? 2.2 : ((odP2 || odP1 || this.player.isPinkOverdrive) ? 1.65 : 1.0);
-    const cdScale = (odP2 || (odP1 && odP2)) ? 0.65 : 1.0;
-
-    if (slot === 'j') {
-      this.player2AttackCooldown = 0.26 * cdScale;
-      this.triggerSlotAnimation('slotP2_J');
-      this.player.facing = this.player.facing || 1;
-      if (typeof this.player.executeAttackJ === 'function') {
-        this.player.executeAttackJ(this.audio, this.particles, this.projectiles);
-      }
-      const moveName = coop?.p2?.j?.name || this.player.comboMoveName || 'Synergy Strike';
-      this.particles.addCalloutText(this.player.x, this.player.y - 82, `${moveName}!`, this.player.fusionData.color || '#ec4899', 1);
-    } else if (slot === 'k') {
-      // Fixed: P2 [K] executes Fusion Special K (no longer spams Skill L!)
-      this.player2SpecialCooldown = 1.05 * cdScale;
-      this.triggerSlotAnimation('slotP2_K');
-      if (typeof this.player.executeFusionSpecialK === 'function') {
-        this.player.executeFusionSpecialK(this.audio, this.particles, this.projectiles, dmgMult);
-      }
-    } else if (slot === 'l') {
-      // Fixed: P2 [L] executes Fusion Skill L (no longer spams the Hyper Screen Nuke!)
-      this.player2SkillCooldown = 3.6 * cdScale;
-      this.triggerSlotAnimation('slotP2_L');
-      if (typeof this.player.executeFusionSkillL === 'function') {
-        this.player.executeFusionSkillL(this.audio, this.particles, this.pickups, this.projectiles, dmgMult);
-      }
-      const moveName = coop?.p2?.l?.name || 'Harmony Skill';
-      this.particles.addCalloutText(this.player.x, this.player.y - 104, `★ ${moveName}!`, '#fde047', 2);
-    }
-  }
-
-  updateHyperAttack(dt, platforms) {
-    this.hyperAttackTimer -= dt;
-    this.fusionTimer = Math.max(0, this.hyperAttackTimer);
-
-    if (this.player2) {
-      this.player2.x = this.player.x;
-      this.player2.y = this.player.y;
-      this.player2.isMergedInFusion = true;
-    }
-
-    // Phase 2: Unleash Colossal Screen Nuke early in the fusion intro
-    if (this.hyperAttackTimer <= (this.hyperAttackDuration - 0.6) && !this.hyperAttackFired) {
-      this.hyperAttackFired = true;
-      this.executeHyperAttackBlast(this.player.fusionData);
-
-      // Pair-based heal: Malachite is a forced fusion and grants none
-      const fusionHeal = this.activeFusionHeal || 0;
-      if (fusionHeal > 0) {
-        this.healPlayerHearts(false, fusionHeal);
-        if (this.player2) {
-          this.healPlayerHearts(true, fusionHeal);
-        }
-        this.updateHUD();
-        this.particles.addDamageText(this.player.x, this.player.y - 120, `💖 +${fusionHeal} HEART HEALED TO BOTH GEMS! 💖`, false, '#ff4081');
-      } else {
-        this.particles.addDamageText(this.player.x, this.player.y - 120, '🌊 UNSTABLE FUSION: NO HEAL, PURE POWER!', false, '#2dd4bf');
-      }
-    }
-
-    // Once the cinematic has had its moment, hand control back to the players while
-    // the fusion is still standing: from here the pair drives ONE body with the fused
-    // shared kit (J/K/L blend both partners' skills).
-    // Now with extended 12s fusion, players get ~10.7+ seconds of active playable fusion!
-    if (!this.fusionPlayable && this.hyperAttackTimer <= (this.hyperAttackDuration - 1.3)) {
-      this.fusionPlayable = true;
-      this.isHyperAttack = false;
-      this.fusionTimer = Math.max(10.0, this.hyperAttackTimer);
-      this.hyperAttackTimer = 0;
-      this.player.actionType = null;
-      this.player.actionTimer = 0;
-      this.particles.addDamageText(this.player.x, this.player.y - 150, '💎 SHARED KIT UNLOCKED — PLAY AS THE FUSION!', true, '#f472b6');
-      this.audio.playSfx('powerup');
-      this.updateFusionHUD();
-      return;
-    }
-
-    // At T <= 0: Complete Tag-Team Hyper Attack and cleanly return to heroes!
-    if (this.hyperAttackTimer <= 0) {
-      this.finishTagTeamHyperAttack();
-      return;
-    }
-
-    this.player.invulnerableTimer = Math.max(this.player.invulnerableTimer, 0.5);
-    if (this.player2) this.player2.invulnerableTimer = Math.max(this.player2.invulnerableTimer, 0.5);
-
-    this.updateFusionHUD();
-  }
-
-  executeHyperAttackBlast(fusion) {
-    if (!fusion) return;
-    const fid = fusion.id;
-    const odP1 = !!this.isOverdriveActive;
-    const odP2 = !!this.isOverdriveActiveP2;
-    const dmgMult = (odP1 && odP2) ? 2.5 : ((odP1 || odP2 || this.player.isPinkOverdrive) ? 2.0 : 1.0);
-    const blastStartIndex = this.projectiles.length;
-
-    this.audio.playSfx('overdrive');
-    this.audio.playSfx('stageClear');
-
-    if (fid === 'stevonnie') {
-      this.audio.playSfx('sword');
-      this.audio.playSfx('shield');
-      for (const dir of [-1, 1]) {
-        this.projectiles.push({
-          x: this.player.x + dir * 40,
-          y: this.player.y - 45,
-          vx: dir * 680,
-          vy: 0,
-          width: 260,
-          height: 160,
-          damage: Math.round(300 * dmgMult),
-          type: 'hyperRoseSwordWave',
-          color: '#ec4899',
-          life: 1.2
-        });
-      }
-      this.particles.addRosePetals(this.player.x, this.player.y - 45, 30);
-      this.particles.addDamageText(this.player.x, this.player.y - 100, '⚔️ SHIELD HOVER & ROSE SWORD WAVE! (300 DMG)', true, '#ec4899');
-    } else if (fid === 'smoky') {
-      this.audio.playSfx('whip');
-      this.audio.playSfx('spindash');
-      for (const dir of [-1, 1]) {
-        this.projectiles.push({
-          x: this.player.x + dir * 40,
-          y: this.player.y - 50,
-          vx: dir * 640,
-          vy: 0,
-          width: 280,
-          height: 180,
-          damage: Math.round(320 * dmgMult),
-          type: 'hyperYoYoCyclone',
-          color: '#a855f7',
-          life: 1.2
-        });
-      }
-      this.particles.addSparkle(this.player.x, this.player.y - 45, '#c084fc', 35, 10);
-      this.particles.addDamageText(this.player.x, this.player.y - 100, '🌪️ SUPERSONIC YO-YO CYCLONE! (320 DMG)', true, '#a855f7');
-    } else if (fid === 'rainbow2') {
-      this.audio.playSfx('laser');
-      this.audio.playSfx('whoosh');
-      for (let i = -6; i <= 6; i++) {
-        this.projectiles.push({
-          x: this.player.x + i * 30,
-          y: this.player.y - 50,
-          vx: i * 80 + Math.sign(i || 1) * 450,
-          vy: -80 + Math.abs(i) * 15,
-          radius: 20,
-          damage: Math.round(75 * dmgMult),
-          type: 'hyperPrismaticLaser',
-          color: '#38bdf8',
-          life: 1.3
-        });
-      }
-      this.particles.addDamageText(this.player.x, this.player.y - 100, '☂️ PRISMATIC PARASOL BARRAGE! (300 DMG)', true, '#38bdf8');
-    } else if (fid === 'sunstone') {
-      this.audio.playSfx('rocket');
-      this.audio.playSfx('punch');
-      for (const dir of [-1, 1]) {
-        this.projectiles.push({
-          x: this.player.x + dir * 45,
-          y: this.player.y - 45,
-          vx: dir * 660,
-          vy: 0,
-          radius: 40,
-          damage: Math.round(340 * dmgMult),
-          type: 'hyperSunGauntlet',
-          color: '#f97316',
-          life: 1.2
-        });
-      }
-      this.particles.addSparkle(this.player.x, this.player.y - 45, '#fde047', 40, 10);
-      this.particles.addDamageText(this.player.x, this.player.y - 100, '☀️ SOLAR CATACLYSM PUNCH! (340 DMG)', true, '#f97316');
-    } else if (fid === 'sugilite') {
-      this.audio.playSfx('hammer');
-      for (const dir of [-1, 1]) {
-        this.projectiles.push({
-          x: this.player.x + dir * 40,
-          y: this.groundY - 30,
-          vx: dir * 600,
-          vy: 0,
-          width: 300,
-          height: 140,
-          damage: Math.round(360 * dmgMult),
-          type: 'hyperSeismicFlail',
-          color: '#7e22ce',
-          life: 1.2
-        });
-      }
-      this.particles.addDamageText(this.player.x, this.player.y - 100, '🟣 TITANIC WRECKING FLAIL SLAM! (360 DMG)', true, '#7e22ce');
-    } else if (fid === 'sardonyx') {
-      this.audio.playSfx('hammer');
-      this.audio.playSfx('whoosh');
-      for (const dir of [-1, 1]) {
-        this.projectiles.push({
-          x: this.player.x + dir * 40,
-          y: this.player.y - 45,
-          vx: dir * 640,
-          vy: 0,
-          radius: 42,
-          damage: Math.round(340 * dmgMult),
-          type: 'hyperWarHammerDrill',
-          color: '#fb7185',
-          life: 1.2
-        });
-      }
-      this.particles.addDamageText(this.player.x, this.player.y - 100, '🔨 COLOSSAL WAR HAMMER DRILL! (340 DMG)', true, '#fb7185');
-    } else if (fid === 'opal') {
-      this.audio.playSfx('laser');
-      for (let k = 0; k < 18; k++) {
-        this.scheduleGameEvent(k * 0.045, () => {
-          if (this.state !== 'playing') return;
-          this.projectiles.push({
-            x: 80 + Math.random() * (this.stageWidth - 160),
-            y: 40,
-            vx: (Math.random() - 0.5) * 60,
-            vy: 680,
-            radius: 16,
-            damage: Math.round(75 * dmgMult),
-            type: 'hyperOpalLightArrow',
-            color: '#818cf8',
-            ownerPlayerId: 'p1',
-            life: 1.1
-          });
-        });
-      }
-      this.particles.addDamageText(this.player.x, this.player.y - 100, '🏹 CELESTIAL LIGHT ARROW RAIN! (330 DMG)', true, '#818cf8');
-    } else if (fid === 'malachite') {
-      this.audio.playSfx('water');
-      this.audio.playSfx('hammer');
-      for (const dir of [-1, 1]) {
-        this.projectiles.push({
-          x: this.player.x + dir * 80,
-          y: this.groundY - 60,
-          vx: dir * 540,
-          vy: 0,
-          width: 280,
-          height: 180,
-          damage: Math.round(350 * dmgMult),
-          type: 'hyperGlacialFist',
-          color: '#2dd4bf',
-          life: 1.2
-        });
-      }
-      this.particles.addDamageText(this.player.x, this.player.y - 100, '🧊 GLACIAL ICE CATACLYSM! (350 DMG)', true, '#0d9488');
-    } else if (fid === 'rainbowClassic') {
-      this.audio.playSfx('sword');
-      this.audio.playSfx('shield');
-      for (const dir of [-1, 1]) {
-        this.projectiles.push({
-          x: this.player.x + dir * 40,
-          y: this.player.y - 45,
-          vx: dir * 650,
-          vy: 0,
-          width: 250,
-          height: 150,
-          damage: Math.round(320 * dmgMult),
-          type: 'hyperRoseMandala',
-          color: '#f43f5e',
-          life: 1.2
-        });
-      }
-      this.particles.addRosePetals(this.player.x, this.player.y - 45, 30);
-      this.particles.addDamageText(this.player.x, this.player.y - 100, '🌹 CELESTIAL ROSE MANDALA! (320 DMG)', true, '#f43f5e');
-    }
-
-    // Apply the pair's nuke multiplier to every wave spawned by this fusion
-    const nukeMult = this.activeFusionNukeMult || 1.0;
-    if (nukeMult !== 1.0) {
-      for (let i = blastStartIndex; i < this.projectiles.length; i++) {
-        const proj = this.projectiles[i];
-        if (proj && typeof proj.damage === 'number') {
-          proj.damage = Math.round(proj.damage * nukeMult);
-        }
-      }
-    }
-  }
-
-  finishTagTeamHyperAttack() {
-    this.isFused = false;
-    this.isHyperAttack = false;
-    this.fusionPlayable = false;
-    this.hyperAttackTimer = 0;
-    this.hyperAttackFired = false;
-    this.fusionTimer = 0;
-
-    this.player.isFusion = false;
-    this.player.fusionKey = null;
-    this.player.fusionData = null;
-    this.player.dualOverdrive = false;
-    this.player.actionType = null;
-    this.player.actionTimer = 0;
-    if (this.isOverdriveActive && this.overdriveTimer > 0) {
-      this.player.isPinkOverdrive = true;
-      this.player.pinkOverdriveTimer = this.overdriveTimer;
-    } else {
-      this.player.deactivatePinkOverdrive();
-    }
-
-    if (this.playerMode === '2p' && this.player2) {
-      this.player2.isFusion = false;
-      this.player2.fusionKey = null;
-      this.player2.fusionData = null;
-      this.player2.isMergedInFusion = false;
-      this.player2.actionType = null;
-      this.player2.actionTimer = 0;
-      if (this.isOverdriveActiveP2 && this.overdriveTimerP2 > 0) {
-        this.player2.isPinkOverdrive = true;
-        this.player2.pinkOverdriveTimer = this.overdriveTimerP2;
-      } else {
-        this.player2.deactivatePinkOverdrive();
-      }
-
-      // Graceful side-by-side landing
-      this.player.x = Math.max(60, this.player.x - 70);
-      this.player.y = this.groundY;
-      this.player.vx = 0;
-      this.player2.x = Math.min(this.stageWidth - 60, this.player.x + 140);
-      this.player2.y = this.groundY;
-      this.player2.vx = 0;
-
-      // Grant 8s Harmony Synergy Buff (+25% power & speed!)
-      this.synergyBuffTimer = 8.0;
-      this.player.hasSynergyBuff = true;
-      this.player2.hasSynergyBuff = true;
-      this.audio.playSfx('cookie');
-      this.particles.addPoof(this.player.x, this.player.y - 30, '#ff94ba');
-      this.particles.addPoof(this.player2.x, this.player2.y - 30, '#c084fc');
-      this.particles.addDamageText(this.player.x, this.player.y - 70, '⚡ GEM HARMONY SYNERGY BUFF! ⚡', true, '#ffd700');
-      this.particles.addDamageText(this.player2.x, this.player2.y - 70, '⚡ +25% SPEED & ATTACK! ⚡', false, '#38bdf8');
-    } else {
-      this.synergyBuffTimer = 8.0;
-      this.player.hasSynergyBuff = true;
-      this.audio.playSfx('cookie');
-      this.particles.addPoof(this.player.x, this.player.y - 30, '#ff94ba');
-      this.particles.addDamageText(this.player.x, this.player.y - 70, '⚡ FUSION POWER UNLEASHED! ⚡', true, '#ffd700');
-    }
-
-    this.updateHUD();
-    this.updateActionBar();
-    this.updateFusionHUD();
-  }
-
-  updateFusionHUD() {
-    if (!this._domFusion && typeof document !== 'undefined') {
-      this._domFusion = {
-        container: document.getElementById('hudFusionContainer'),
-        iconEl: document.getElementById('hudFusionIcon'),
-        labelEl: document.getElementById('hudFusionLabel'),
-        pctEl: document.getElementById('hudFusionPct'),
-        fillEl: document.getElementById('hudFusionFill'),
-        btnEl: document.getElementById('btnFuseHud'),
-        btnText: document.getElementById('btnFuseText'),
-        btnElP2: document.getElementById('btnFuseHudP2'),
-        btnTextP2: document.getElementById('btnFuseTextP2'),
-        touchFuse: document.getElementById('touchFuse'),
-        touchLbl: document.getElementById('touchLblFuse')
-      };
-    }
-    const d = this._domFusion || {};
-    const container = d.container;
-    const iconEl = d.iconEl;
-    const labelEl = d.labelEl;
-    const pctEl = d.pctEl;
-    const fillEl = d.fillEl;
-    const btnEl = d.btnEl;
-    const btnText = d.btnText;
-    const btnElP2 = d.btnElP2;
-    const btnTextP2 = d.btnTextP2;
-    const touchFuse = d.touchFuse;
-    const touchLbl = d.touchLbl;
-
-    // Hide Sync/Ultimate HUD only in 1v1 Versus mode
-    const is2P = (this.playerMode === '2p' && !!this.player2);
-    const hasTag = !is2P && this.hasValidTagPartner();
-    const isSoloMode = !is2P && !hasTag;
-    const partnerChar = is2P ? this.player2.activeChar : (hasTag ? this.partnerChar1P : null);
-
-    if (this.gameMode === 'versus') {
-      if (container) container.style.display = 'none';
-      if (btnEl) btnEl.style.display = 'none';
-      if (btnElP2) btnElP2.style.display = 'none';
-      if (touchFuse) touchFuse.style.display = 'none';
-      this.isFused = false;
-      this.isHyperAttack = false;
-      if (this.player && this.player.isFusion) {
-        this.player.isFusion = false;
-        this.player.fusionKey = null;
-        this.player.fusionData = null;
-        this.player.isMergedInFusion = false;
-        this.player.switchCharacter(this.selectedCharP1);
-      }
-      return;
-    }
-
-    if (container) container.style.display = 'flex';
-    if (btnEl) btnEl.style.display = 'inline-flex';
-    if (btnElP2) btnElP2.style.display = is2P ? 'inline-flex' : 'none';
-    if (touchFuse) touchFuse.style.display = this.isRealMobile ? 'flex' : 'none';
-
-    const fusion = partnerChar ? getCanonFusion(this.player.activeChar, partnerChar) : null;
-    const soloUlt = (typeof SOLO_ULTIMATES !== 'undefined' && this.player) ? SOLO_ULTIMATES[this.player.activeChar] : null;
-
-    if (this.isHyperAttack || this.isFused) {
-      if (container) container.style.display = 'flex';
-      const timerVal = this.isHyperAttack
-        ? Math.max(0, this.hyperAttackTimer || 0)
-        : Math.max(0, this.fusionTimer || 0);
-      const remainingPct = Math.max(0, (timerVal / (this.hyperAttackDuration || 12.0)) * 100);
-      if (fillEl) {
-        fillEl.style.width = `${remainingPct}%`;
-        fillEl.style.background = 'linear-gradient(90deg, #ec4899, #a855f7, #38bdf8, #fbbf24)';
-      }
-      if (iconEl) iconEl.textContent = this.player.fusionData?.icon || '💎';
-      if (labelEl) labelEl.textContent = `HYPER: ${this.player.fusionData?.name || 'FUSION'}`.toUpperCase();
-      if (pctEl) pctEl.textContent = `${Math.ceil(timerVal)}s`;
-
-      if (btnEl) {
-        btnEl.className = 'btn-fuse-hud fused';
-        if (btnText) btnText.textContent = `HYPER FUSION! (${Math.ceil(timerVal)}s)`;
-      }
-      if (btnElP2) {
-        btnElP2.className = 'btn-fuse-hud fused';
-        if (btnTextP2) btnTextP2.textContent = `HYPER FUSION! (${Math.ceil(timerVal)}s)`;
-      }
-      if (touchFuse) {
-        touchFuse.classList.add('ready');
-        if (touchLbl) touchLbl.textContent = 'HYPER!';
-      }
-    } else {
-      const isReady = this.fusionEnergy >= 100 || this.gameMode === 'practice';
-      const isAssistReady = hasTag && this.fusionEnergy >= 50 && !isReady;
-      const displayPct = Math.min(100, Math.floor(this.fusionEnergy));
-
-      if (fillEl) {
-        fillEl.style.width = `${isReady ? 100 : displayPct}%`;
-        if (isSoloMode && soloUlt) {
-          fillEl.style.background = isReady
-            ? `linear-gradient(90deg, ${soloUlt.color}, ${soloUlt.accent})`
-            : soloUlt.color;
-        } else {
-          fillEl.style.background = isReady
-            ? 'linear-gradient(90deg, #f472b6, #facc15)'
-            : isAssistReady
-              ? '#38bdf8'
-              : '#a855f7';
-        }
-      }
-      if (iconEl) iconEl.textContent = isSoloMode ? '★' : (fusion ? (fusion.icon || '💎') : '⚡');
-      if (labelEl) {
-        if (isSoloMode) {
-          labelEl.textContent = soloUlt ? soloUlt.shortName : 'ULTIMATE';
-        } else {
-          labelEl.textContent = fusion
-            ? `SYNC: ${fusion.name.toUpperCase()}`
-            : 'DUAL TAG ULT';
-        }
-      }
-      if (pctEl) {
-        pctEl.textContent = isReady ? 'READY' : `${displayPct}%`;
-      }
-
-      let btnLabel;
-      if (isSoloMode) {
-        btnLabel = isReady ? 'ULTIMATE! [V]' : `ULT [V] ${displayPct}%`;
-      } else if (isReady) {
-        btnLabel = fusion ? 'FUSE! [V]' : 'TAG ULT! [V]';
-      } else if (isAssistReady) {
-        btnLabel = 'ASSIST! [V]';
-      } else {
-        btnLabel = `${fusion ? 'FUSE' : 'SYNC'} ${displayPct}%`;
-      }
-
-      if (btnEl) {
-        btnEl.className = `btn-fuse-hud ${(isReady || isAssistReady) ? 'ready' : 'disabled'}`;
-        if (btnText) btnText.textContent = btnLabel;
-        btnEl.title = isSoloMode
-          ? (isReady ? `Press [V] to unleash ${soloUlt ? soloUlt.name : 'Ultimate'}!` : 'Build Ultimate meter by landing combos & collecting gems.')
-          : (isReady
-            ? (fusion ? `Fuse into ${fusion.name}!` : 'Unleash Dual Tag-Team Ultimate!')
-            : (isAssistReady ? 'Press [V] for Quick Partner Assist (50% Sync), or save to 100%!' : 'Build Sync by landing combos & collecting gems.'));
-      }
-      if (btnElP2 && is2P) {
-        btnElP2.className = `btn-fuse-hud ${isReady ? 'ready' : 'disabled'}`;
-        if (btnTextP2) btnTextP2.textContent = isReady ? (fusion ? 'FUSE! [V]' : 'TAG ULT! [V]') : `SYNC ${displayPct}%`;
-      }
-      if (touchFuse) {
-        if (isReady || isAssistReady) touchFuse.classList.add('ready');
-        else touchFuse.classList.remove('ready');
-        if (touchLbl) touchLbl.textContent = isReady ? (isSoloMode ? 'ULT!' : (fusion ? 'FUSE!' : 'ULT!')) : (isAssistReady ? 'ASSIST!' : `${displayPct}%`);
-      }
-    }
-  }
 
   // ==========================================================
   // 1v1 LOCAL VERSUS MODE (Best of 3 Rounds on Any Bespoke Arena)
@@ -6905,15 +5616,16 @@ class StevenUniverseGame {
     this.enemyManager.reset(this.stageIndex, DIFFICULTY_CONFIG.medium, this.pickups);
 
     const badge = document.getElementById('hudStageBadge');
+    const epSep = document.getElementById('hudEpSep');
+    const waveLbl = document.getElementById('pvzWaveLabel');
     const objText = document.getElementById('hudObjectiveText');
-    const mapMeta = (typeof ARCADE_MAPS !== 'undefined' && ARCADE_MAPS[this.stageIndex - 1])
-      ? ARCADE_MAPS[this.stageIndex - 1]
-      : { name: `ARENA ${this.stageIndex}` };
-    if (badge) { badge.style.display = 'inline-flex'; badge.textContent = `VERSUS 1v1 · R${roundNum}`; }
-    if (objText) { objText.style.display = 'block'; objText.textContent = `${mapMeta.name} — Best of 3`; }
+    if (badge) { badge.style.display = 'inline-flex'; badge.textContent = 'VERSUS 1v1'; }
+    if (epSep) epSep.style.display = 'inline';
+    if (waveLbl) waveLbl.textContent = `R${roundNum}`;
+    if (objText) { objText.style.display = 'none'; objText.textContent = ''; }
 
     this.initPlayerHeartPools();
-    this.player.revive(this.audio, this.particles);
+    this.player.revive(null, null);
     this.player.x = 300;
     this.player.y = this.groundY;
     this.player.vx = 0;
@@ -6924,7 +5636,7 @@ class StevenUniverseGame {
     this.player.hitstunTimer = 0;
 
     if (this.player2) {
-      this.player2.revive(this.audio, this.particles);
+      this.player2.revive(null, null);
       this.player2.x = 980;
       this.player2.y = this.groundY;
       this.player2.vx = 0;
@@ -6935,10 +5647,15 @@ class StevenUniverseGame {
       this.player2.hitstunTimer = 0;
     }
 
-    this.showCombatBadge(`ROUND ${roundNum} — FIGHT!`, '#fde047', 1.5);
-    if (this.audio) this.audio.playSfx('weaponSummon');
     this.updateHUD();
     this.updateActionBar();
+    this.startMatchCountdown(() => {
+      if (this.state !== 'playing' || this.gameMode !== 'versus') return;
+      if (this.audio) {
+        this.audio.playStageMusic(this.stageIndex, true);
+      }
+      this.showCombatBadge(`ROUND ${roundNum} — FIGHT!`, '#fde047', 1.5);
+    });
   }
 
   checkPvPHitCollisions(dt = 0.016) {
@@ -6949,6 +5666,12 @@ class StevenUniverseGame {
       const duelHearts = Math.max(0.45, Math.min(2.2, (rawDamage || 18) * 0.028));
       const damaged = defender.takeDamage(duelHearts, this.particles, this.audio, Object.assign({ attackerX: attacker.x }, hitOpts));
       if (damaged) {
+        if (!hitOpts.suppressVfx) {
+          const hsDur = (hitOpts.guardBreak || hitOpts.ultimate) ? 0.075 : (hitOpts.heavy ? 0.052 : 0.028);
+          const hsShake = (hitOpts.guardBreak || hitOpts.ultimate) ? 4.8 : (hitOpts.heavy ? 3.2 : 1.6);
+          const hitDir = (defender.x >= attacker.x) ? 1 : -1;
+          this.triggerHitstop(hsDur, hsShake, hitDir * (hitOpts.heavy ? 5.0 : 2.5), hitOpts.heavy ? -1.4 : -0.5);
+        }
         const heartsLeft = this.damagePlayerHearts(defender, duelHearts, defender._lastMitigatedHpLoss);
         if (attacker.playerId === 'p2') {
           this.starPowerMeterP2 = Math.min(100, (this.starPowerMeterP2 || 0) + 9);
@@ -7044,6 +5767,8 @@ class StevenUniverseGame {
       this.scheduleGameEvent(2.0, () => {
         if (this.state !== 'playing') return;
         this.state = 'victory';
+        this.ultCutin = null;
+        this.surgeCutin = null;
         this.releaseAllInputs();
         if (document.body) document.body.classList.remove('in-game');
         const hudEl = document.getElementById('hud');
@@ -7079,213 +5804,6 @@ class StevenUniverseGame {
     }
   }
 
-  // Paint the gem-type of each hotbar move (J / K / L) with its matchup colour.
-  syncMoveTypeChips() {
-    const paint = (owner, ids) => {
-      ['j', 'k', 'l'].forEach((slot, idx) => {
-        const el = document.getElementById(ids[idx]);
-        if (!el) return;
-        const typeEl = el.querySelector('.action-type');
-        if (!owner) {
-          if (typeEl) { typeEl.textContent = ['ATTACK', 'SPECIAL', 'SKILL'][idx]; typeEl.style.color = ''; }
-          return;
-        }
-        const type = owner.getMoveType(slot);
-        const meta = getTypeMeta(type);
-        if (typeEl) {
-          typeEl.textContent = `${meta.icon} ${meta.label}`;
-          typeEl.style.color = meta.color;
-        }
-        const stab = owner.getStabMultiplier(slot) > 1 ? ' (STAB +20%)' : '';
-        el.title = `${meta.label} move${stab}`;
-      });
-    };
-    paint(this.player, ['slotJ', 'slotK', 'slotL']);
-    paint(this.playerMode === '2p' ? this.player2 : null, ['slotP2_J', 'slotP2_K', 'slotP2_L']);
-  }
-
-  updateActionBar() {
-    this.syncMoveTypeChips();
-    const active = this.player.activeChar;
-    const isHyper = (this.isHyperAttack || this.isFused) && this.player.fusionData;
-    const current = isHyper ? this.player.fusionData : (GUARDIAN_DATA[active] || GUARDIAN_DATA.steven);
-
-    const actionBars = document.getElementById('actionBarsContainer') || document.getElementById('actionBar');
-    const barP1 = document.getElementById('actionBarP1');
-    const barP2 = document.getElementById('actionBarP2');
-    const barNameP1 = document.getElementById('barNameP1');
-    const barNameP2 = document.getElementById('barNameP2');
-
-    if (actionBars) {
-      const inCombatState = (this.state === 'playing' || this.state === 'paused' || this.state === 'arcade_wait');
-      actionBars.style.display = (this.isRealMobile || !inCombatState) ? 'none' : 'flex';
-    }
-
-    if (this.playerMode === '2p' && this.player2) {
-      if (actionBars) actionBars.classList.remove('mode-1p');
-      if (barP1) barP1.style.display = 'flex';
-      if (barP2) barP2.style.display = 'flex';
-
-      // Badges: P1 has F, G, H, E
-      const badgeJ = document.getElementById('badgeJ');
-      const badgeK = document.getElementById('badgeK');
-      const badgeL = document.getElementById('badgeL');
-      const badgeI = document.getElementById('badgeI');
-      if (badgeJ) badgeJ.textContent = 'F';
-      if (badgeK) badgeK.textContent = 'G';
-      if (badgeL) badgeL.textContent = 'H';
-      if (badgeI) badgeI.textContent = 'E';
-
-      // Badges: P2 has J, K, L, I
-      const badgeP2_J = document.getElementById('badgeP2_J');
-      const badgeP2_K = document.getElementById('badgeP2_K');
-      const badgeP2_L = document.getElementById('badgeP2_L');
-      const badgeP2_I = document.getElementById('badgeP2_I');
-      if (badgeP2_J) badgeP2_J.textContent = 'J';
-      if (badgeP2_K) badgeP2_K.textContent = 'K';
-      if (badgeP2_L) badgeP2_L.textContent = 'L';
-      if (badgeP2_I) badgeP2_I.textContent = 'I';
-
-      if (isHyper) {
-        const fid = this.player.fusionData.id;
-        const coop = COOP_FUSION_MOVES[fid] || {
-          p1: { j: { icon: '💥', name: 'Primary Strike' }, k: { icon: '✨', name: 'Fusion Special' }, l: { icon: '🌟', name: 'Screen Nuke' }, i: { icon: '🛡️', name: 'Invulnerable' } },
-          p2: { j: { icon: '🥊', name: 'Synergy Strike' }, k: { icon: '💫', name: 'Fusion Burst' }, l: { icon: '🌟', name: 'Screen Nuke' }, i: { icon: '🛡️', name: 'Invulnerable' } }
-        };
-
-        if (barNameP1) barNameP1.textContent = `TAG HYPER: ${this.player.fusionData.name}`.toUpperCase();
-        if (barNameP2) barNameP2.textContent = `TAG HYPER: ${this.player.fusionData.name}`.toUpperCase();
-
-        // P1 Slots
-        const iconJ = document.getElementById('iconJ');
-        const nameJ = document.getElementById('nameJ');
-        const iconK = document.getElementById('iconK');
-        const nameK = document.getElementById('nameK');
-        const iconL = document.getElementById('iconL');
-        const nameL = document.getElementById('nameL');
-        const iconI = document.getElementById('iconI');
-        const nameI = document.getElementById('nameI');
-        if (iconJ) iconJ.textContent = coop.p1.j.icon;
-        if (nameJ) nameJ.textContent = coop.p1.j.name;
-        if (iconK) iconK.textContent = coop.p1.k.icon;
-        if (nameK) nameK.textContent = coop.p1.k.name;
-        if (iconL) iconL.textContent = coop.p1.l.icon;
-        if (nameL) nameL.textContent = coop.p1.l.name;
-        if (iconI) iconI.textContent = coop.p1.i?.icon || '💨';
-        if (nameI) nameI.textContent = coop.p1.i?.name || 'Flash Step';
-
-        // P2 Slots
-        const iconP2_J = document.getElementById('iconP2_J');
-        const nameP2_J = document.getElementById('nameP2_J');
-        const iconP2_K = document.getElementById('iconP2_K');
-        const nameP2_K = document.getElementById('nameP2_K');
-        const iconP2_L = document.getElementById('iconP2_L');
-        const nameP2_L = document.getElementById('nameP2_L');
-        const iconP2_I = document.getElementById('iconP2_I');
-        const nameP2_I = document.getElementById('nameP2_I');
-        if (iconP2_J) iconP2_J.textContent = coop.p2.j.icon;
-        if (nameP2_J) nameP2_J.textContent = coop.p2.j.name;
-        if (iconP2_K) iconP2_K.textContent = coop.p2.k.icon;
-        if (nameP2_K) nameP2_K.textContent = coop.p2.k.name;
-        if (iconP2_L) iconP2_L.textContent = coop.p2.l.icon;
-        if (nameP2_L) nameP2_L.textContent = coop.p2.l.name;
-        if (iconP2_I) iconP2_I.textContent = coop.p2.i?.icon || '💨';
-        if (nameP2_I) nameP2_I.textContent = coop.p2.i?.name || 'Flash Step';
-      } else {
-        // Unfused 2-Player Mode: P1 on left bar, P2 on right bar
-        const d1 = GUARDIAN_DATA[this.player.activeChar] || GUARDIAN_DATA.steven;
-        const d2 = GUARDIAN_DATA[this.player2.activeChar] || GUARDIAN_DATA.garnet;
-
-        if (barNameP1) barNameP1.textContent = d1.name.toUpperCase();
-        if (barNameP2) barNameP2.textContent = d2.name.toUpperCase();
-
-        // P1 Slots
-        const iconJ = document.getElementById('iconJ');
-        const nameJ = document.getElementById('nameJ');
-        const iconK = document.getElementById('iconK');
-        const nameK = document.getElementById('nameK');
-        const iconL = document.getElementById('iconL');
-        const nameL = document.getElementById('nameL');
-        const iconI = document.getElementById('iconI');
-        const nameI = document.getElementById('nameI');
-        if (iconJ) iconJ.textContent = d1.j.icon;
-        if (nameJ) nameJ.textContent = d1.j.name;
-        if (iconK) iconK.textContent = d1.k.icon;
-        if (nameK) nameK.textContent = d1.k.name;
-        if (iconL) iconL.textContent = d1.l.icon;
-        if (nameL) nameL.textContent = d1.l.name;
-        if (iconI) iconI.textContent = '💨';
-        if (nameI) nameI.textContent = 'Dodge';
-
-        // P2 Slots
-        const iconP2_J = document.getElementById('iconP2_J');
-        const nameP2_J = document.getElementById('nameP2_J');
-        const iconP2_K = document.getElementById('iconP2_K');
-        const nameP2_K = document.getElementById('nameP2_K');
-        const iconP2_L = document.getElementById('iconP2_L');
-        const nameP2_L = document.getElementById('nameP2_L');
-        const iconP2_I = document.getElementById('iconP2_I');
-        const nameP2_I = document.getElementById('nameP2_I');
-        if (iconP2_J) iconP2_J.textContent = d2.j.icon;
-        if (nameP2_J) nameP2_J.textContent = d2.j.name;
-        if (iconP2_K) iconP2_K.textContent = d2.k.icon;
-        if (nameP2_K) nameP2_K.textContent = d2.k.name;
-        if (iconP2_L) iconP2_L.textContent = d2.l.icon;
-        if (nameP2_L) nameP2_L.textContent = d2.l.name;
-        if (iconP2_I) iconP2_I.textContent = '💨';
-        if (nameP2_I) nameP2_I.textContent = 'Dodge';
-      }
-    } else {
-      // 1-Player Mode (Centered Bottom Bar)
-      if (actionBars) actionBars.classList.add('mode-1p');
-      if (barP1) barP1.style.display = 'flex';
-      if (barP2) barP2.style.display = 'none';
-
-      if (barNameP1) barNameP1.textContent = (isHyper ? `TAG HYPER: ${this.player.fusionData.name}` : current.name).toUpperCase();
-
-      const badgeJ = document.getElementById('badgeJ');
-      const badgeK = document.getElementById('badgeK');
-      const badgeL = document.getElementById('badgeL');
-      const badgeI = document.getElementById('badgeI');
-      if (badgeJ) badgeJ.textContent = 'J';
-      if (badgeK) badgeK.textContent = 'K';
-      if (badgeL) badgeL.textContent = 'L';
-      if (badgeI) badgeI.textContent = 'I';
-
-      const iconJ = document.getElementById('iconJ');
-      const nameJ = document.getElementById('nameJ');
-      const iconK = document.getElementById('iconK');
-      const nameK = document.getElementById('nameK');
-      const iconL = document.getElementById('iconL');
-      const nameL = document.getElementById('nameL');
-      const iconI = document.getElementById('iconI');
-      const nameI = document.getElementById('nameI');
-
-      if (iconJ) iconJ.textContent = isHyper ? '💥' : current.j.icon;
-      if (nameJ) nameJ.textContent = isHyper ? (current.attack || 'Primary Blast') : current.j.name;
-      if (iconK) iconK.textContent = isHyper ? '✨' : current.k.icon;
-      if (nameK) nameK.textContent = isHyper ? (current.special || 'Special Wave') : current.k.name;
-      if (iconL) iconL.textContent = isHyper ? '🌟' : current.l.icon;
-      if (nameL) nameL.textContent = isHyper ? 'Screen Nuke' : current.l.name;
-      if (iconI) iconI.textContent = isHyper ? '🛡️' : '💨';
-      if (nameI) nameI.textContent = isHyper ? 'Invulnerable' : 'Dodge';
-    }
-
-    // 2. Sync Mobile Touch Controls
-    const touchIconAtk = document.getElementById('touchIconAttack');
-    const touchLblAtk = document.getElementById('touchLblAttack');
-    const touchIconSp = document.getElementById('touchIconSpecial');
-    const touchLblSp = document.getElementById('touchLblSpecial');
-    const touchIconSk = document.getElementById('touchIconSkill');
-    const touchLblSk = document.getElementById('touchLblSkill');
-
-    if (touchIconAtk) touchIconAtk.textContent = isHyper ? '💥' : current.j.icon;
-    if (touchLblAtk) touchLblAtk.textContent = (isHyper ? (current.attack || 'BLAST') : current.j.name).toUpperCase();
-    if (touchIconSp) touchIconSp.textContent = isHyper ? '✨' : current.k.icon;
-    if (touchLblSp) touchLblSp.textContent = (isHyper ? (current.special || 'SPECIAL') : current.k.name).toUpperCase();
-    if (touchIconSk) touchIconSk.textContent = isHyper ? '🌟' : current.l.icon;
-    if (touchLblSk) touchLblSk.textContent = (isHyper ? 'NUKE' : current.l.name).toUpperCase();
-  }
 
   quitGame() {
     const modal = document.getElementById('quitConfirmModal');
@@ -7368,7 +5886,22 @@ class StevenUniverseGame {
       if (ts) ts.classList.remove('splash-pending');
     }
     this.screenTransition = null;
+    this.hitstopTimer = 0;
+    this.hitShake = 0;
+    this.ultCutin = null;
+    this.surgeCutin = null;
+    this.practiceTrials = null;
+    this.isWaitingForStageExit = false;
+    this.stageExitTimer = 0;
+    this.stageExitPulse = 0;
+    const clearBannerTitle = document.getElementById('stageClearBanner');
+    if (clearBannerTitle) clearBannerTitle.style.display = 'none';
     this.setVeil(false);
+    this.countdownActive = false;
+    this.countdownTimer = 0;
+    this._countdownLastInt = 0;
+    this._countdownOnComplete = null;
+    this._countdownBoomFlash = 0;
     this.arcadeWavePending = false;
     this.cutsceneActive = false;
     this.puzzleActive = false;
@@ -7544,6 +6077,13 @@ class StevenUniverseGame {
       if (!this.audio.ctx || this.audio.ctx.state !== 'running') this.audio.init();
       this.releaseKeysOnModifierChange(e);
 
+      // F3: Toggle Live In-Game Performance Profiler HUD
+      if (e.code === 'F3') {
+        e.preventDefault();
+        this.showPerfHud = !this.showPerfHud;
+        return;
+      }
+
       // Modal Navigation Hotkeys (Arcade Intermission, Story Cutscene, Story Puzzle, Credits)
       if (this.arcadeWavePending || this.state === 'arcade_wait') {
         const nav = this.arcadeModalFocus || (this.arcadeModalFocus = { row: 'boon', boonIdx: 0, btnIdx: 0, boons: [] });
@@ -7639,6 +6179,15 @@ class StevenUniverseGame {
         return;
       }
 
+      // Episode Clear Manual Warp Advance: press Enter or Space after 1.2s to advance immediately
+      if (this.state === 'playing' && this.isWaitingForStageExit && (this.stageExitTimer || 0) >= 1.2) {
+        if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') && !e.repeat) {
+          e.preventDefault();
+          this.enterNextStageWarp();
+          return;
+        }
+      }
+
       // Pause-Only Restart Shortcut [R] (Strictly disabled during active gameplay!)
       if (e.code === 'KeyR' && this.state === 'paused') {
         e.preventDefault();
@@ -7655,17 +6204,37 @@ class StevenUniverseGame {
         return;
       }
 
+      const isTypingTarget = (() => {
+        const el = e.target || (typeof document !== 'undefined' ? document.activeElement : null);
+        return !!(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable));
+      })();
+      const isShown = (id) => {
+        const el = document.getElementById(id);
+        return !!(el && el.style && el.style.display && el.style.display !== 'none');
+      };
+      const closeableModals = ['quitConfirmModal', 'howToPlayScreen', 'controlsScreen', 'fusionGuideScreen', 'episodeSelectScreen', 'mapSelectScreen', 'difficultyScreen', 'creditsScreen'];
+
+      // In-game Pause / Resume Shortcut [Pause / F9] (zero-fullscreen-interference alongside Escape; keeps [P] free for 2P Overdrive & Screenshot)
+      if ((e.code === 'Pause' || e.code === 'F9') && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget && (this.state === 'playing' || this.state === 'paused')) {
+        if (!closeableModals.some(isShown) && !isShown('settingsScreen') && !isShown('characterSelectScreen')) {
+          e.preventDefault();
+          if (!e.repeat) {
+            if (this.state === 'playing') {
+              this.pauseGame();
+            } else {
+              this.resumeGame();
+            }
+          }
+          return;
+        }
+      }
+
       // Main Menu Shortcut [Esc / Return (Backspace)] for End Screens & Non-Pause Overlays
       if (e.code === 'Escape' || e.code === 'Backspace') {
-        const isShown = (id) => {
-          const el = document.getElementById(id);
-          return !!(el && el.style && el.style.display && el.style.display !== 'none');
-        };
         const blurActive = () => {
           try { if (typeof document !== 'undefined' && document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur(); } catch (err) {}
         };
         // Close top-most modal first (so Esc inside Combat Guide or Quit Confirm closes it instead of unpausing/quitting!)
-        const closeableModals = ['quitConfirmModal', 'howToPlayScreen', 'controlsScreen', 'fusionGuideScreen', 'episodeSelectScreen', 'mapSelectScreen', 'difficultyScreen', 'creditsScreen'];
         for (const modalId of closeableModals) {
           if (isShown(modalId)) {
             if (e.repeat) return;
@@ -7682,24 +6251,9 @@ class StevenUniverseGame {
           if (e.code === 'Escape' && !e.repeat) {
             e.preventDefault();
             if (this.state === 'playing') {
-              this.state = 'paused';
-              this.releaseAllInputs();
-              this.setOverlaysVisible(false);
-              if (this.syncVolumeUI) this.syncVolumeUI();
-              document.getElementById('pauseScreen').style.display = 'flex';
-              const touchBox = document.getElementById('touchControls');
-              if (touchBox) touchBox.style.display = 'none';
-            } else {
-              this.state = 'playing';
-              this.releaseAllInputs();
-              this.setOverlaysVisible(true);
-              this.lastTime = performance.now();
-              document.getElementById('pauseScreen').style.display = 'none';
-              const touchBox = document.getElementById('touchControls');
-              if (touchBox && this.isRealMobile) {
-                touchBox.classList.add('active');
-                touchBox.style.display = 'flex';
-              }
+              this.pauseGame();
+            } else if ((performance.now() - (this._fsExitPauseAt || 0)) >= 280) {
+              this.resumeGame();
             }
           }
           return;
@@ -7738,6 +6292,7 @@ class StevenUniverseGame {
           SafeStorage.setItem('su_targetFps', String(this.targetFps || 0));
           SafeStorage.setItem('su_fastPerf', this.fastPerfMode ? '1' : '0');
           SafeStorage.setItem('su_screenShake', this.screenShakeEnabled ? '1' : '0');
+          SafeStorage.setItem('su_showDamageNumbers', this.showDamageNumbers ? '1' : '0');
           SafeStorage.setItem('su_mobileTouch', this.isRealMobile ? '1' : '0');
           document.getElementById('settingsScreen').style.display = 'none';
           blurActive();
@@ -7765,13 +6320,13 @@ class StevenUniverseGame {
       }
 
       // Fusion / Quick Assist Trigger: [V] or [B] (1P Tag-Team & 2P Co-Op), plus [Enter] in 2P
-      if (this.state === 'playing' && !e.repeat) {
+      if (this.state === 'playing' && !this.countdownActive && !e.repeat) {
         if ((this.playerMode === '2p' && ['KeyV', 'KeyB', 'Enter'].includes(e.code)) ||
             (this.playerMode !== '2p' && ['KeyV', 'KeyB'].includes(e.code))) {
           this.triggerFusion();
         }
-        // 1P Tag-Team Swap: [Q]
-        if (this.playerMode !== '2p' && e.code === 'KeyQ') {
+        // 1P Tag-Team Swap: [Q] (clean no-op when playing Solo, 2P, Versus, or Fused)
+        if (e.code === 'KeyQ' && this.isTagSwapActive()) {
           this.swapTagPartner();
         }
       }
@@ -7780,9 +6335,18 @@ class StevenUniverseGame {
       const nowTap = performance.now();
       const handleSprintTap = (keysObj, dirKey, codeStr) => {
         if (e.repeat) return;
+        const oppKey = dirKey === 'left' ? 'right' : 'left';
         const alreadyHeld = !!keysObj[dirKey];
         if (!alreadyHeld) {
-          if (keysObj._lastTapCode === codeStr && (nowTap - (keysObj._lastTapTime || 0)) < 290) {
+          const oppHeld = !!keysObj[oppKey];
+          const oppPending = !!keysObj._lastTapCode && keysObj._lastTapCode !== codeStr && (nowTap - (keysObj._lastTapTime || 0)) < 260;
+          if (oppHeld || oppPending) {
+            keysObj.sprint = false;
+            keysObj._lastTapCode = null;
+            keysObj._lastTapTime = 0;
+            return;
+          }
+          if (keysObj._lastTapCode === codeStr && (nowTap - (keysObj._lastTapTime || 0)) < 260) {
             keysObj.sprint = true;
           } else {
             keysObj.sprint = false;
@@ -7791,6 +6355,9 @@ class StevenUniverseGame {
           keysObj._lastTapTime = nowTap;
         }
       };
+
+      // Freeze all gameplay combat/movement inputs during the silent 3-2-1-BOOM match countdown
+      if (this.countdownActive) return;
 
       const bufP1 = (act) => { if (!e.repeat && this.player && typeof this.player.bufferInput === 'function') this.player.bufferInput(act, 0.11); };
       const bufP2 = (act) => { if (!e.repeat && this.player2 && typeof this.player2.bufferInput === 'function') this.player2.bufferInput(act, 0.11); };
@@ -7806,7 +6373,7 @@ class StevenUniverseGame {
         if (e.code === 'KeyF') { this.keysP1.attack = true; bufP1('attack'); this.triggerSlotAnimation('slotJ'); }
         if (e.code === 'KeyG') { this.keysP1.special = true; bufP1('special'); this.triggerSlotAnimation('slotK'); }
         if (e.code === 'KeyH') { this.keysP1.skill = true; bufP1('skill'); this.triggerSlotAnimation('slotL'); }
-        if (e.code === 'KeyR') { this.activatePinkOverdrive('p1'); }
+        if (e.code === 'KeyR' && !this.countdownActive) { this.activatePinkOverdrive('p1'); }
 
         // Player 2 Controls (Right Hand side / Arrow keys — Guard decoupled from Down!)
         if (e.code === 'ArrowLeft') { handleSprintTap(this.keysP2, 'left', 'ArrowLeft'); this.keysP2.left = true; }
@@ -7818,7 +6385,7 @@ class StevenUniverseGame {
         if (e.code === 'KeyJ') { this.keysP2.attack = true; bufP2('attack'); this.triggerSlotAnimation('slotP2_J'); }
         if (e.code === 'KeyK') { this.keysP2.special = true; bufP2('special'); this.triggerSlotAnimation('slotP2_K'); }
         if (e.code === 'KeyL') { this.keysP2.skill = true; bufP2('skill'); this.triggerSlotAnimation('slotP2_L'); }
-        if (e.code === 'KeyO' || e.code === 'KeyP') { this.activatePinkOverdrive('p2'); }
+        if ((e.code === 'KeyO' || e.code === 'KeyP') && !this.countdownActive) { this.activatePinkOverdrive('p2'); }
       } else {
         // Solo 1-Player Mode: A/D Move, W/Space Jump (+W Launcher), S Crouch/Drop, Shift/C Guard, J/K/L Attacks, I Dodge/Parry, Q Tag, V Assist/Fuse, U/O Surge
         if (e.code === 'KeyA') { handleSprintTap(this.keysP1, 'left', 'KeyA'); this.keysP1.left = true; }
@@ -7848,7 +6415,7 @@ class StevenUniverseGame {
           bufP1('dodge');
           this.triggerSlotAnimation('slotI');
         }
-        if (e.code === 'KeyU' || e.code === 'KeyO') {
+        if ((e.code === 'KeyU' || e.code === 'KeyO') && !this.countdownActive) {
           this.activatePinkOverdrive('p1');
         }
       }
@@ -7942,19 +6509,19 @@ class StevenUniverseGame {
 
     // Main Menu Buttons (Frameless Concept UI Entry Points)
     safeClick('btnArcadeMode', () => {
-      this.audio.playSfx('warpPad');
+      this.audio.playSfx('menuBloop');
       this.openCharacterSelect('arcade');
     });
     safeClick('btnStoryModeEntry', () => {
-      this.audio.playSfx('warpPad');
+      this.audio.playSfx('menuBloop');
       this.openCharacterSelect('story');
     });
     safeClick('btnVersusModeEntry', () => {
-      this.audio.playSfx('warpPad');
+      this.audio.playSfx('menuBloop');
       this.openCharacterSelect('versus');
     });
     safeClick('btnPracticeModeEntry', () => {
-      this.audio.playSfx('warpPad');
+      this.audio.playSfx('menuBloop');
       this.openCharacterSelect('practice');
     });
     const openCombatGuide = () => {
@@ -7973,15 +6540,15 @@ class StevenUniverseGame {
     safeClick('btnHowToPlayGotIt', closeCombatGuide);
     safeClick('btnTagHud', () => this.swapTagPartner());
     safeClick('btnOpenCredits', () => {
-      this.audio.playSfx('warpPad');
+      this.audio.playSfx('menuBloop');
       this.openCreditsScreen();
     });
     safeClick('btnPlayStory', () => {
-      this.audio.playSfx('warpPad');
+      this.audio.playSfx('menuBloop');
       this.openCharacterSelect('story');
     });
     safeClick('btnPractice', () => {
-      this.audio.playSfx('warpPad');
+      this.audio.playSfx('menuBloop');
       this.startNewGame('practice');
     });
     safeClick('btnPlayerMode', () => {
@@ -7999,6 +6566,7 @@ class StevenUniverseGame {
       this.togglePlayerMode();
       this.syncCharModalMeta();
       if (this._syncCharSelectTabs) this._syncCharSelectTabs();
+      this.updateCharPreview(this.tempSelectedChar || this.selectedCharP1 || 'steven');
     });
     safeClick('btnCharEpisodes', () => {
       this.audio.playSfx('menuTap');
@@ -8028,7 +6596,7 @@ class StevenUniverseGame {
       this.showTitleScreen();
     });
     safeClick('btnPlayArcadeMap', () => {
-      this.audio.playSfx('warpPad');
+      this.audio.playSfx('menuBloop');
       const mScreen = document.getElementById('mapSelectScreen');
       if (mScreen) mScreen.style.display = 'none';
       if (this.selectedEntryMode === 'versus') {
@@ -8045,7 +6613,7 @@ class StevenUniverseGame {
       this.showTitleScreen();
     });
     safeClick('btnArcadeRetry', () => {
-      this.audio.playSfx('warpPad');
+      this.audio.playSfx('menuBloop');
       this.startArcadeRun(this.arcadeMapStage || 1);
     });
     // Story Cutscene & Puzzle Buttons
@@ -8064,7 +6632,7 @@ class StevenUniverseGame {
     safeClick('btnOpenDifficulty', () => this.openDifficultyScreen());
     safeClick('btnCloseDifficulty', () => this.closeDifficultyScreen());
     safeClick('btnConfirmDifficulty', () => {
-      this.audio.playSfx('warpPad');
+      this.audio.playSfx('menuBloop');
       this.closeDifficultyScreen();
       this.updateLobbyDifficulty();
     });
@@ -8101,7 +6669,7 @@ class StevenUniverseGame {
     });
 
     safeClick('btnNextStage', () => {
-      this.audio.playSfx('warpPad');
+      this.audio.playSfx('menuBloop');
       if (this.gameMode === 'versus') {
         this.startNewGame('versus', { stage: this.arcadeMapStage || 1 });
       } else {
@@ -8109,7 +6677,7 @@ class StevenUniverseGame {
       }
     });
     safeClick('btnVictoryCredits', () => {
-      this.audio.playSfx('warpPad');
+      this.audio.playSfx('menuBloop');
       this.openCreditsScreen();
     });
     safeClick('btnVictoryMenu', () => {
@@ -8117,7 +6685,7 @@ class StevenUniverseGame {
       this.showTitleScreen();
     });
     safeClick('btnRetry', () => {
-      this.audio.playSfx('warpPad');
+      this.audio.playSfx('menuBloop');
       if (this.gameMode === 'story') {
         // Retry the exact Episode where the player fell (never kick back to Episode 1!)
         this.startNewGame('story', { stage: this.stageIndex || 1, skipIntroFlow: true });
@@ -8130,7 +6698,7 @@ class StevenUniverseGame {
       }
     });
     safeClick('btnRestartStory1', () => {
-      this.audio.playSfx('warpPad');
+      this.audio.playSfx('menuBloop');
       this.startNewGame('story', { stage: 1 });
     });
     safeClick('btnGameOverMenu', () => {
@@ -8140,20 +6708,10 @@ class StevenUniverseGame {
 
     safeClick('btnResume', () => {
       this.audio.playSfx('menuTap');
-      this.state = 'playing';
-      this.releaseAllInputs();
-      this.setOverlaysVisible(true);
-      this.lastTime = performance.now();
-      const ps = document.getElementById('pauseScreen');
-      if (ps) ps.style.display = 'none';
-      const touchBox = document.getElementById('touchControls');
-      if (touchBox && this.isRealMobile) {
-        touchBox.classList.add('active');
-        touchBox.style.display = 'flex';
-      }
+      this.resumeGame();
     });
     safeClick('btnRestartStage', () => {
-      this.audio.playSfx('warpPad');
+      this.audio.playSfx('menuBloop');
       if (this.gameMode === 'arcade') {
         this.startArcadeRun(this.arcadeMapStage || 1);
       } else if (this.gameMode === 'versus') {
@@ -8228,6 +6786,7 @@ class StevenUniverseGame {
       SafeStorage.setItem('su_partnerChar1P', 'none');
       document.querySelectorAll('.char-grid-item[data-char]').forEach(c => c.classList.remove('active'));
       syncCharSelectTabs();
+      this.updateCharPreview(this.selectedCharP1 || 'steven');
       this.updateLobbyGuardian();
     });
 
@@ -8309,7 +6868,6 @@ class StevenUniverseGame {
         document.querySelectorAll('.char-grid-item[data-char]').forEach(c => c.classList.remove('active'));
         item.classList.add('active');
         this.tempSelectedChar = item.dataset.char;
-        this.updateCharPreview(this.tempSelectedChar);
 
         // Auto-save and lock in guardian immediately upon click!
         if (this.charSelectActiveTab === 'p2') {
@@ -8330,6 +6888,7 @@ class StevenUniverseGame {
           }
         }
         syncCharSelectTabs();
+        this.updateCharPreview(this.tempSelectedChar);
         this.updateLobbyGuardian();
 
         // Shimmering weapon summon audio feedback!
@@ -8357,7 +6916,7 @@ class StevenUniverseGame {
       }
       this.updateLobbyGuardian();
       if (charModal) charModal.style.display = 'none';
-      this.audio.playSfx('warpPad');
+      this.audio.playSfx('menuBloop');
       if (this.selectedEntryMode === 'arcade' || this.selectedEntryMode === 'versus') {
         this.openMapSelectScreen();
       } else if (this.selectedEntryMode === 'practice') {
@@ -8431,6 +6990,19 @@ class StevenUniverseGame {
     }
 
     this.screenShakeEnabled = SafeStorage.getItem('su_screenShake') !== '0';
+    this.showDamageNumbers = SafeStorage.getItem('su_showDamageNumbers') !== '0';
+
+    // Dynamically ensure Damage Numbers toggle button exists in Graphics panel alongside Screen Shake
+    let btnSettingDmgNumbers = document.getElementById('btnSettingDmgNumbers');
+    if (!btnSettingDmgNumbers && btnSettingShake && btnSettingShake.parentElement) {
+      btnSettingShake.parentElement.style.gridTemplateColumns = '1fr 1fr';
+      btnSettingDmgNumbers = document.createElement('button');
+      btnSettingDmgNumbers.type = 'button';
+      btnSettingDmgNumbers.className = 'toggle-btn';
+      btnSettingDmgNumbers.id = 'btnSettingDmgNumbers';
+      btnSettingDmgNumbers.textContent = this.showDamageNumbers ? 'Damage Numbers: ON' : 'Damage Numbers: OFF';
+      btnSettingShake.parentElement.appendChild(btnSettingDmgNumbers);
+    }
 
     // Jukebox Background Music (BGM) Track Selector Listeners (Lobby, Settings & Pause)
     const selectBgm = document.getElementById('selectBgmTrack');
@@ -8455,8 +7027,14 @@ class StevenUniverseGame {
 
     const onBgmChange = (val) => {
       this.audio.init();
+      this.audio.musicEnabled = true;
       this.audio.isManuallyPaused = false;
+      SafeStorage.setItem('su_musicEnabled', 'true');
       this.audio.setBgmOverride(val);
+      if (typeof this.audio.playTrackById === 'function') {
+        this.audio.playTrackById(val, false);
+      }
+      if (btnSettingMusic) btnSettingMusic.textContent = 'Synth Music (BGM): ON';
       syncBgmUI();
       if (this.updateLobbyMusicButton) this.updateLobbyMusicButton(true);
       this.audio.playSfx('menuTap');
@@ -8499,6 +7077,7 @@ class StevenUniverseGame {
       if (btnSettingSound) btnSettingSound.textContent = this.audio.soundEnabled ? 'Sound Effects: ON' : 'Sound Effects: OFF';
       if (btnSettingMusic) btnSettingMusic.textContent = this.audio.musicEnabled ? 'Synth Music (BGM): ON' : 'Synth Music (BGM): OFF';
       if (btnSettingShake) btnSettingShake.textContent = this.screenShakeEnabled ? 'Screen Shake: ON' : 'Screen Shake: OFF';
+      if (btnSettingDmgNumbers) btnSettingDmgNumbers.textContent = this.showDamageNumbers ? 'Damage Numbers: ON' : 'Damage Numbers: OFF';
       if (btnSettingTouch) btnSettingTouch.textContent = this.isRealMobile ? 'Mobile Controls: FORCED ON' : 'Mobile Controls: AUTO';
       this.switchSettingsTab('audio');
       this.syncGraphicsUI();
@@ -8564,6 +7143,7 @@ class StevenUniverseGame {
       this.audio.playSfx('menuTap');
       const enabled = this.audio.toggleMusic();
       if (btnSettingMusic) btnSettingMusic.textContent = enabled ? 'Synth Music (BGM): ON' : 'Synth Music (BGM): OFF';
+      if (this.updateLobbyMusicButton) this.updateLobbyMusicButton(enabled);
     });
 
     safeClick('btnSettingShake', () => {
@@ -8571,6 +7151,39 @@ class StevenUniverseGame {
       this.screenShakeEnabled = !this.screenShakeEnabled;
       SafeStorage.setItem('su_screenShake', this.screenShakeEnabled ? '1' : '0');
       if (btnSettingShake) btnSettingShake.textContent = this.screenShakeEnabled ? 'Screen Shake: ON' : 'Screen Shake: OFF';
+    });
+
+    safeClick('btnSettingDmgNumbers', () => {
+      this.audio.playSfx('menuTap');
+      this.showDamageNumbers = !this.showDamageNumbers;
+      SafeStorage.setItem('su_showDamageNumbers', this.showDamageNumbers ? '1' : '0');
+      if (btnSettingDmgNumbers) btnSettingDmgNumbers.textContent = this.showDamageNumbers ? 'Damage Numbers: ON' : 'Damage Numbers: OFF';
+    });
+
+    document.addEventListener('fullscreenchange', () => {
+      const isFs = !!document.fullscreenElement;
+      if (isFs) {
+        this._pendingFullscreenRestore = false;
+        if (this.displayMode !== 'fullscreen') {
+          this.applyDisplayMode('fullscreen', { persist: true, skipFullscreenRequest: true });
+        } else {
+          this._lockEscapeKey();
+          this.syncResolutionUI();
+        }
+      } else if (this.displayMode === 'fullscreen') {
+        // Preserve displayMode = 'fullscreen' when the browser/webview forces fullscreen exit
+        // (e.g. Escape when Keyboard Lock is unsupported), and auto-pause active gameplay.
+        this._pendingFullscreenRestore = true;
+        this._unlockEscapeKey();
+        if (this.state === 'playing') {
+          this._fsExitPauseAt = performance.now();
+          this.pauseGame();
+        }
+        if (typeof fitGameToViewport === 'function') fitGameToViewport();
+        this.syncResolutionUI();
+      } else {
+        this.syncResolutionUI();
+      }
     });
 
     safeClick('btnSettingTouch', () => {
@@ -8585,6 +7198,12 @@ class StevenUniverseGame {
 
     safeClick('btnSaveSettings', () => {
       this.audio.playSfx('menuTap');
+      SafeStorage.setItem('su_graphicsQuality', this.graphicsQuality || 'high');
+      SafeStorage.setItem('su_targetFps', String(this.targetFps || 0));
+      SafeStorage.setItem('su_screenShake', this.screenShakeEnabled ? '1' : '0');
+      SafeStorage.setItem('su_showDamageNumbers', this.showDamageNumbers ? '1' : '0');
+      SafeStorage.setItem('su_resolutionPreset', this.resolutionPreset || 'auto');
+      SafeStorage.setItem('su_displayMode', this.displayMode || 'fullscreen');
       if (settingsModal) settingsModal.style.display = 'none';
     });
 
@@ -8608,14 +7227,7 @@ class StevenUniverseGame {
     safeClick('btnScreenshot', () => this.takeScreenshot());
 
     safeClick('btnPause', () => {
-      if (this.state === 'playing') {
-        this.state = 'paused';
-        this.releaseAllInputs();
-        this.setOverlaysVisible(false);
-        syncVolumeUI();
-        const ps = document.getElementById('pauseScreen');
-        if (ps) ps.style.display = 'flex';
-      }
+      this.pauseGame();
     });
 
     // Touch controls binding
@@ -8711,6 +7323,15 @@ class StevenUniverseGame {
       this.triggerSlotAnimation('slotI');
       setTimeout(() => { this.keysP1.dodge = false; }, 80);
     });
+    safeClick('slotQ', () => {
+      if (!this.isTagSwapActive()) return;
+      this.triggerSlotAnimation('slotQ');
+      this.swapTagPartner();
+    });
+    safeClick('slotV', () => {
+      this.triggerSlotAnimation('slotV');
+      this.triggerFusion();
+    });
 
     // P2 Clickable Action Bar Slots (Desktop)
     safeClick('slotP2_J', () => {
@@ -8732,6 +7353,10 @@ class StevenUniverseGame {
       this.keysP2.dodge = true;
       this.triggerSlotAnimation('slotP2_I');
       setTimeout(() => { this.keysP2.dodge = false; }, 80);
+    });
+    safeClick('slotP2_V', () => {
+      this.triggerSlotAnimation('slotP2_V');
+      this.triggerFusion();
     });
 
     // Overdrive Button Listeners
@@ -8765,42 +7390,66 @@ class StevenUniverseGame {
   updateCooldowns() {
     if (!this._cdDom && typeof document !== 'undefined') {
       this._cdDom = {
-        cdJ: document.getElementById('cdJ'),
-        cdK: document.getElementById('cdK'),
-        cdL: document.getElementById('cdL'),
-        cdI: document.getElementById('cdI'),
-        cdP2_J: document.getElementById('cdP2_J'),
-        cdP2_K: document.getElementById('cdP2_K'),
-        cdP2_L: document.getElementById('cdP2_L'),
-        cdP2_I: document.getElementById('cdP2_I'),
+        slotJ: document.getElementById('slotJ'), cdJ: document.getElementById('cdJ'), cdTimerJ: document.getElementById('cdTimerJ'),
+        slotK: document.getElementById('slotK'), cdK: document.getElementById('cdK'), cdTimerK: document.getElementById('cdTimerK'),
+        slotL: document.getElementById('slotL'), cdL: document.getElementById('cdL'), cdTimerL: document.getElementById('cdTimerL'),
+        slotI: document.getElementById('slotI'), cdI: document.getElementById('cdI'), cdTimerI: document.getElementById('cdTimerI'),
+        slotQ: document.getElementById('slotQ'), cdQ: document.getElementById('cdQ'), cdTimerQ: document.getElementById('cdTimerQ'),
+        slotP2_J: document.getElementById('slotP2_J'), cdP2_J: document.getElementById('cdP2_J'), cdTimerP2_J: document.getElementById('cdTimerP2_J'),
+        slotP2_K: document.getElementById('slotP2_K'), cdP2_K: document.getElementById('cdP2_K'), cdTimerP2_K: document.getElementById('cdTimerP2_K'),
+        slotP2_L: document.getElementById('slotP2_L'), cdP2_L: document.getElementById('cdP2_L'), cdTimerP2_L: document.getElementById('cdTimerP2_L'),
+        slotP2_I: document.getElementById('slotP2_I'), cdP2_I: document.getElementById('cdP2_I'), cdTimerP2_I: document.getElementById('cdTimerP2_I'),
         touchCdDodge: document.getElementById('touchCdDodge'),
         cache: {}
       };
     }
     const cd = this._cdDom;
     if (!cd) return;
-    const setH = (key, el, val, max) => {
-      if (!el) return;
-      const pct = val <= 0 ? '0%' : `${Math.min(100, Math.max(0, (val / max) * 100)).toFixed(1)}%`;
-      if (cd.cache[key] !== pct) {
-        cd.cache[key] = pct;
-        el.style.height = pct;
+
+    const setRadial = (key, slotEl, overlayEl, timerEl, val, max) => {
+      if (!overlayEl) return;
+      const clamped = Math.max(0, val || 0);
+      const ratio = max > 0 ? Math.min(1, clamped / max) : 0;
+      const deg = clamped <= 0.02 ? '0deg' : `${(ratio * 360).toFixed(1)}deg`;
+      const txt = clamped <= 0.08 ? '' : (clamped >= 1 ? `${Math.ceil(clamped)}` : `${clamped.toFixed(1)}`);
+      const onCd = clamped > 0.04;
+      const cacheVal = `${deg}|${txt}|${onCd ? 1 : 0}`;
+      if (cd.cache[key] !== cacheVal) {
+        cd.cache[key] = cacheVal;
+        overlayEl.style.setProperty('--cd-deg', deg);
+        if (timerEl) timerEl.textContent = txt;
+        if (slotEl) slotEl.classList.toggle('on-cooldown', onCd);
       }
     };
-    setH('j', cd.cdJ, this.player.attackCooldown, this.player.maxAttackCd || 0.28);
-    setH('k', cd.cdK, this.player.specialCooldown, this.player.maxSpecialCd || 0.95);
-    setH('l', cd.cdL, this.player.skillCooldown, this.player.maxSkillCd || 3.4);
-    setH('i', cd.cdI, this.player.dodgeCooldown, 0.55);
+
+    setRadial('j', cd.slotJ, cd.cdJ, cd.cdTimerJ, this.player.attackCooldown, this.player.maxAttackCd || 0.28);
+    setRadial('k', cd.slotK, cd.cdK, cd.cdTimerK, this.player.specialCooldown, this.player.maxSpecialCd || 0.95);
+    setRadial('l', cd.slotL, cd.cdL, cd.cdTimerL, this.player.skillCooldown, this.player.maxSkillCd || 3.4);
+    setRadial('i', cd.slotI, cd.cdI, cd.cdTimerI, this.player.dodgeCooldown, 0.55);
+    const hasTagPartner = this.isTagSwapActive();
+    if (cd.slotQ) {
+      if (!hasTagPartner) {
+        cd.slotQ.style.display = 'none';
+      } else {
+        setRadial('q', cd.slotQ, cd.cdQ, cd.cdTimerQ, this.tagSwapCooldown || 0, 4.5);
+      }
+    }
 
     if (this.playerMode === '2p' && this.player2) {
       const merged = !!(this.isFused && this.player2.isMergedInFusion);
-      setH('p2j', cd.cdP2_J, merged ? (this.player2AttackCooldown || 0) : this.player2.attackCooldown, this.player2.maxAttackCd || 0.28);
-      setH('p2k', cd.cdP2_K, merged ? (this.player2SpecialCooldown || 0) : this.player2.specialCooldown, this.player2.maxSpecialCd || 1.05);
-      setH('p2l', cd.cdP2_L, merged ? (this.player2SkillCooldown || 0) : this.player2.skillCooldown, this.player2.maxSkillCd || 3.6);
-      setH('p2i', cd.cdP2_I, merged ? this.player.dodgeCooldown : this.player2.dodgeCooldown, 0.55);
+      setRadial('p2j', cd.slotP2_J, cd.cdP2_J, cd.cdTimerP2_J, merged ? (this.player2AttackCooldown || 0) : this.player2.attackCooldown, this.player2.maxAttackCd || 0.28);
+      setRadial('p2k', cd.slotP2_K, cd.cdP2_K, cd.cdTimerP2_K, merged ? (this.player2SpecialCooldown || 0) : this.player2.specialCooldown, this.player2.maxSpecialCd || 1.05);
+      setRadial('p2l', cd.slotP2_L, cd.cdP2_L, cd.cdTimerP2_L, merged ? (this.player2SkillCooldown || 0) : this.player2.skillCooldown, this.player2.maxSkillCd || 3.6);
+      setRadial('p2i', cd.slotP2_I, cd.cdP2_I, cd.cdTimerP2_I, merged ? this.player.dodgeCooldown : this.player2.dodgeCooldown, 0.55);
     }
 
-    setH('td', cd.touchCdDodge, this.player.dodgeCooldown, 0.55);
+    if (cd.touchCdDodge) {
+      const pct = this.player.dodgeCooldown <= 0 ? '0%' : `${Math.min(100, Math.max(0, (this.player.dodgeCooldown / 0.55) * 100)).toFixed(1)}%`;
+      if (cd.cache.td !== pct) {
+        cd.cache.td = pct;
+        cd.touchCdDodge.style.height = pct;
+      }
+    }
   }
 
   // ============================================================================
@@ -8861,6 +7510,10 @@ class StevenUniverseGame {
     document.querySelectorAll('.fps-btn[data-fps]').forEach(btn => {
       btn.classList.toggle('active', parseInt(btn.dataset.fps || '0', 10) === (this.targetFps || 0));
     });
+    const btnDmg = document.getElementById('btnSettingDmgNumbers');
+    if (btnDmg) btnDmg.textContent = this.showDamageNumbers ? 'Damage Numbers: ON' : 'Damage Numbers: OFF';
+    const btnShk = document.getElementById('btnSettingShake');
+    if (btnShk) btnShk.textContent = this.screenShakeEnabled ? 'Screen Shake: ON' : 'Screen Shake: OFF';
     const statusEl = document.getElementById('gfxPresetStatus');
     if (statusEl) {
       const qLabel = (this.graphicsQuality || 'high').toUpperCase();
@@ -8879,8 +7532,9 @@ class StevenUniverseGame {
     this.graphicsQuality = valid;
     this.fastPerfMode = valid === 'low';
     this.gfxShadowMult = valid === 'low' ? 0 : (valid === 'medium' ? 0.5 : 1.0);
-    if (this.particles && typeof this.particles.setQualityPreset === 'function') {
-      this.particles.setQualityPreset(valid);
+    if (this.particles) {
+      if (typeof this.particles.setQuality === 'function') this.particles.setQuality(valid);
+      if (typeof this.particles.setQualityPreset === 'function') this.particles.setQualityPreset(valid);
     }
     if (this.environment) {
       this.environment.quality = valid;
@@ -8907,15 +7561,14 @@ class StevenUniverseGame {
   updateCanvasResolution() {
     if (!this.canvas) return;
     const preset = this.resolutionPreset || 'auto';
-    // Graphics quality directly scales internal render resolution on Auto,
-    // and Resolution presets explicitly set the backing render buffer (720p / 900p / 1080p)
-    const qMult = this.graphicsQuality === 'low' ? 0.65 : (this.graphicsQuality === 'medium' ? 0.85 : 1.0);
+    // Explicit resolution presets set exact backing buffer (720p / 900p / 1080p);
+    // Auto Fit caps cleanly at 1280x720 (1.0x logical resolution) on HIGH so 1080p displays lock 60 FPS.
     let resScale = this.graphicsQuality === 'low'
       ? 0.65
-      : (this.graphicsQuality === 'medium' ? 0.90 : Math.min(1.25, Math.max(1.0, window.devicePixelRatio || 1)));
-    if (preset === '1280x720') resScale = 1.0 * qMult;
-    else if (preset === '1600x900') resScale = 1.25 * qMult;
-    else if (preset === '1920x1080') resScale = 1.5 * qMult;
+      : (this.graphicsQuality === 'medium' ? 0.85 : 1.0);
+    if (preset === '1280x720') resScale = 1.0;
+    else if (preset === '1600x900') resScale = 1.25;
+    else if (preset === '1920x1080') resScale = 1.5;
 
     this.renderScale = resScale;
     const targetW = Math.round(1280 * resScale);
@@ -8936,11 +7589,11 @@ class StevenUniverseGame {
       btn.classList.toggle('active', btn.dataset.res === (this.resolutionPreset || 'auto'));
     });
     document.querySelectorAll('.display-mode-btn[data-dmode]').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.dmode === (this.displayMode || 'borderless'));
+      btn.classList.toggle('active', btn.dataset.dmode === (this.displayMode || 'fullscreen'));
     });
     const statusEl = document.getElementById('resModeStatus');
     if (statusEl) {
-      const mLabel = (this.displayMode || 'borderless').toUpperCase();
+      const mLabel = (this.displayMode || 'fullscreen').toUpperCase();
       const rLabel = (this.resolutionPreset === 'auto') ? 'AUTO FIT' : this.resolutionPreset;
       const bufW = this.canvas ? this.canvas.width : 1280;
       const bufH = this.canvas ? this.canvas.height : 720;
@@ -8948,8 +7601,67 @@ class StevenUniverseGame {
     }
   }
 
-  applyDisplayMode(mode = 'borderless', opts = {}) {
-    const valid = ['windowed', 'borderless', 'fullscreen'].includes(mode) ? mode : 'borderless';
+  _lockEscapeKey() {
+    try {
+      navigator.keyboard?.lock?.(['Escape']).catch(() => {});
+    } catch (e) {}
+  }
+
+  _unlockEscapeKey() {
+    try {
+      navigator.keyboard?.unlock?.();
+    } catch (e) {}
+  }
+
+  _requestFullscreenWithEscapeLock() {
+    this._pendingFullscreenRestore = false;
+    if (typeof document === 'undefined' || !document.documentElement?.requestFullscreen) return;
+    if (document.fullscreenElement) {
+      this._lockEscapeKey();
+      return;
+    }
+    try {
+      document.documentElement.requestFullscreen()
+        .then(() => this._lockEscapeKey())
+        .catch(() => {});
+    } catch (e) {}
+  }
+
+  pauseGame() {
+    if (this.state !== 'playing') return;
+    this.state = 'paused';
+    this.releaseAllInputs();
+    this.setOverlaysVisible(false);
+    if (this.syncVolumeUI) this.syncVolumeUI();
+    const ps = document.getElementById('pauseScreen');
+    if (ps) ps.style.display = 'flex';
+    const touchBox = document.getElementById('touchControls');
+    if (touchBox) touchBox.style.display = 'none';
+  }
+
+  resumeGame() {
+    if (this.state !== 'paused') return;
+    this.state = 'playing';
+    this.releaseAllInputs();
+    this.setOverlaysVisible(true);
+    this.lastTime = performance.now();
+    const ps = document.getElementById('pauseScreen');
+    if (ps) ps.style.display = 'none';
+    const touchBox = document.getElementById('touchControls');
+    if (touchBox && this.isRealMobile) {
+      touchBox.classList.add('active');
+      touchBox.style.display = 'flex';
+    }
+    if (this.displayMode === 'fullscreen' && !document.fullscreenElement) {
+      this._requestFullscreenWithEscapeLock();
+    } else if (this.displayMode === 'fullscreen' && document.fullscreenElement) {
+      this._pendingFullscreenRestore = false;
+      this._lockEscapeKey();
+    }
+  }
+
+  applyDisplayMode(mode = 'fullscreen', opts = {}) {
+    const valid = ['windowed', 'borderless', 'fullscreen'].includes(mode) ? mode : 'fullscreen';
     this.displayMode = valid;
     if (opts.persist !== false) {
       SafeStorage.setItem('su_displayMode', valid);
@@ -8958,14 +7670,36 @@ class StevenUniverseGame {
     if (typeof document !== 'undefined' && document.body) {
       document.body.classList.remove('display-mode-windowed', 'display-mode-borderless', 'display-mode-fullscreen');
       document.body.classList.add(`display-mode-${valid}`);
+      // Ensure the OS window itself is the clean frame (no fake inner rounded box or margin)
+      const stage = document.getElementById('game-container');
+      if (stage) {
+        stage.style.borderRadius = '0';
+        stage.style.border = 'none';
+        stage.style.boxShadow = 'none';
+        stage.style.margin = '0';
+      }
     }
     try {
-      if (valid === 'fullscreen' && !opts.skipFullscreenRequest) {
-        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-          document.documentElement.requestFullscreen().catch(() => {});
+      if (valid === 'fullscreen') {
+        if (!opts.skipFullscreenRequest) {
+          this._requestFullscreenWithEscapeLock();
+        } else if (document.fullscreenElement) {
+          this._pendingFullscreenRestore = false;
+          this._lockEscapeKey();
         }
-      } else if (valid !== 'fullscreen' && document.fullscreenElement && document.exitFullscreen) {
-        document.exitFullscreen().catch(() => {});
+      } else {
+        this._pendingFullscreenRestore = false;
+        this._unlockEscapeKey();
+        if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+      }
+      if (valid === 'windowed' && !opts.skipWindowResize && typeof window !== 'undefined' && typeof window.resizeTo === 'function') {
+        const preset = this.resolutionPreset || 'auto';
+        const [targetW, targetH] = preset === '1920x1080' ? [1920, 1080]
+          : preset === '1600x900' ? [1600, 900]
+            : [1280, 720];
+        window.resizeTo(targetW, targetH);
       }
     } catch (e) {}
     if (typeof fitGameToViewport === 'function') fitGameToViewport();
@@ -8980,6 +7714,14 @@ class StevenUniverseGame {
     }
     if (typeof window !== 'undefined') window.__suResolutionPreset = valid;
     this.updateCanvasResolution();
+    if (this.displayMode === 'windowed' && !opts.skipWindowResize && valid !== 'auto' && typeof window !== 'undefined' && typeof window.resizeTo === 'function') {
+      try {
+        const [targetW, targetH] = valid === '1920x1080' ? [1920, 1080]
+          : valid === '1600x900' ? [1600, 900]
+            : [1280, 720];
+        window.resizeTo(targetW, targetH);
+      } catch (e) {}
+    }
     if (typeof fitGameToViewport === 'function') fitGameToViewport();
     this.syncResolutionUI();
   }
@@ -9037,135 +7779,6 @@ class StevenUniverseGame {
     if (screen) screen.style.display = 'flex';
   }
 
-  renderMapSelectCards() {
-    const grid = document.getElementById('mapSelectGrid');
-    if (!grid || typeof ARCADE_MAPS === 'undefined') return;
-    grid.innerHTML = '';
-    const selected = this.arcadeMapStage || 1;
-    ARCADE_MAPS.forEach((m) => {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'map-card-item' + (m.stage === selected ? ' selected' : '');
-      card.dataset.stage = String(m.stage);
-
-      const cvs = document.createElement('canvas');
-      cvs.className = 'map-thumb-canvas';
-      cvs.width = 320;
-      cvs.height = 180;
-      const pctx = cvs.getContext('2d');
-      if (pctx && typeof EnvironmentRenderer === 'function') {
-        try {
-          if (!this._previewRenderer) this._previewRenderer = new EnvironmentRenderer(1280, 720, 1280);
-          pctx.save();
-          pctx.scale(0.25, 0.25);
-          this._previewRenderer.drawBackground(pctx, m.stage, 160, false);
-          this._previewRenderer.drawForeground(pctx, m.stage, false);
-          pctx.restore();
-        } catch (err) {
-          pctx.fillStyle = '#0f172a';
-          pctx.fillRect(0, 0, 320, 180);
-        }
-      }
-
-      const cap = document.createElement('div');
-      cap.className = 'map-card-caption';
-      cap.innerHTML = `<span class="map-card-title">${m.name}</span><span class="map-card-tag">${m.tag}</span>`;
-
-      card.appendChild(cvs);
-      card.appendChild(cap);
-      card.addEventListener('click', () => {
-        this.arcadeMapStage = m.stage;
-        SafeStorage.setItem('su_arcadeMapStage', String(m.stage));
-        grid.querySelectorAll('.map-card-item').forEach(el => el.classList.remove('selected'));
-        card.classList.add('selected');
-        if (this.audio) this.audio.playSfx('menuTap');
-      });
-      grid.appendChild(card);
-    });
-  }
-
-  startArcadeRun(mapStage = 1) {
-    const st = Math.max(1, Math.min(10, parseInt(mapStage, 10) || 1));
-    this.arcadeMapStage = st;
-    SafeStorage.setItem('su_arcadeMapStage', String(st));
-    this.startNewGame('arcade', { stage: st });
-  }
-
-  startArcadeWave(waveNum = 1) {
-    this.arcadeWave = Math.max(1, waveNum);
-    this.arcadeWavePending = false;
-    this.isWaitingForWaveClear = false;
-    this.isWaitingForBoss = false;
-    this.waveSpawnQueue = [];
-    const diff = DIFFICULTY_CONFIG[this.difficulty] || DIFFICULTY_CONFIG.medium;
-    this.enemyManager.reset(this.stageIndex, diff, this.pickups);
-    this.enemyManager.wave = this.arcadeWave;
-    this.enemyManager.maxWaves = this.arcadeWave + 1;
-
-    const mapInfo = (typeof ARCADE_MAPS !== 'undefined' && ARCADE_MAPS[this.stageIndex - 1])
-      ? ARCADE_MAPS[this.stageIndex - 1]
-      : { name: `ARENA ${this.stageIndex}`, mobs: ['centipeetle', 'acid_centipeetle', 'blade_quartz'], boss: 'boss_spitter', bossName: 'CORRUPTED BOSS' };
-
-    const badge = document.getElementById('hudStageBadge');
-    if (badge) {
-      badge.textContent = `ARCADE · ${mapInfo.name.toUpperCase()}`;
-      badge.style.display = 'block';
-    }
-    const objText = document.getElementById('hudObjectiveText');
-    if (objText) {
-      objText.style.display = 'none';
-    }
-    this.arcadeDefeatedBossThisWave = false;
-
-    // Roguelite Endless Progression: genuine wave scaling past Wave 7 + escalating arena mix
-    this.enemyManager.arcadeWaveMult = 1 + (this.arcadeWave - 1) * 0.085;
-    const count = Math.min(16, 4 + Math.floor(this.arcadeWave * 1.15));
-    const allMixPool = ['centipeetle', 'acid_centipeetle', 'winged_centipeetle', 'blade_quartz', 'spire_harpy', 'cluster', 'obsidian', 'volcanic_firebird', 'ice_monster', 'snow_monster', 'carnelian_enforcer', 'destabilizer_soldier', 'robonoid_scout'];
-    const pool = this.arcadeWave >= 4 ? mapInfo.mobs.concat(allMixPool) : mapInfo.mobs;
-
-    for (let i = 0; i < count; i++) {
-      const mType = pool[Math.floor(Math.random() * pool.length)];
-      const spawnX = (i % 2 === 0 ? 1120 + (i * 85) : 140 + (i * 55)) % 2200 + 180;
-      this.waveSpawnQueue.push({
-        type: mType,
-        spawnX: Math.max(160, Math.min(this.stageWidth - 180, spawnX)),
-        timer: i * 0.20
-      });
-    }
-
-    // Spawn a roaring Boss every 3rd wave (and Double Boss gauntlet from Wave 9+!)
-    const isBossWave = (this.arcadeWave % (this.arcadeBossEvery || 3) === 0);
-    if (isBossWave) {
-      const altBosses = (typeof ARCADE_MAPS !== 'undefined') ? ARCADE_MAPS : [mapInfo];
-      const chosenBossInfo = this.arcadeWave === 3 ? mapInfo : altBosses[(this.stageIndex + this.arcadeWave - 1) % altBosses.length];
-      this.waveSpawnQueue.push({
-        type: chosenBossInfo.boss,
-        spawnX: Math.min(this.stageWidth - 260, (this.player ? this.player.x : 400) + 520),
-        timer: 0.75
-      });
-      if (this.arcadeWave >= 9) {
-        const secondBoss = altBosses[(this.stageIndex + this.arcadeWave + 2) % altBosses.length];
-        this.waveSpawnQueue.push({
-          type: secondBoss.boss,
-          spawnX: Math.max(220, (this.player ? this.player.x : 400) - 460),
-          timer: 1.55
-        });
-      }
-      const bossHud = document.getElementById('bossHud');
-      if (bossHud) {
-        bossHud.classList.add('story-mode-boss');
-        bossHud.style.display = 'flex';
-        const bName = document.getElementById('bossName');
-        if (bName) bName.textContent = (this.arcadeWave >= 9 ? 'DOUBLE BOSS: ' : '') + (chosenBossInfo.bossName || 'ARCADE BOSS');
-      }
-      this.triggerWaveWarning(this.arcadeWave >= 9 ? `WAVE ${this.arcadeWave} · DOUBLE BOSS!` : `WAVE ${this.arcadeWave} · BOSS INCOMING!`, true);
-    } else {
-      const bossHud = document.getElementById('bossHud');
-      if (bossHud) bossHud.style.display = 'none';
-      this.triggerWaveWarning(`ARCADE WAVE ${this.arcadeWave}`, false);
-    }
-    this.updateWaveLine();
-  }
 
   applyArcadeBoon(boonId) {
     if (!boonId || typeof ARCADE_BOONS === 'undefined') return;
@@ -9211,14 +7824,54 @@ class StevenUniverseGame {
 
   getBoonEmblemSvg(boonId) {
     const svgs = {
-      rose_blessing: `<svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true"><polygon points="20,4 33,14 28,34 12,34 7,14" fill="#f472b6" stroke="#831843" stroke-width="2" stroke-linejoin="round"/><polygon points="20,10 27,16 24,28 16,28 13,16" fill="#fbcfe8"/><polygon points="20,14 23,20 20,25 17,20" fill="#fff1f2"/></svg>`,
-      forge_temper: `<svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true"><rect x="17" y="18" width="6" height="18" rx="2" fill="#94a3b8" stroke="#1e293b" stroke-width="2"/><polygon points="7,10 33,10 29,20 11,20" fill="#f97316" stroke="#7c2d12" stroke-width="2" stroke-linejoin="round"/><rect x="13" y="13" width="14" height="3" fill="#fde047"/></svg>`,
-      starlight_dynamo: `<svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true"><polygon points="20,4 24,15 36,16 26,23 30,35 20,28 10,35 14,23 4,16 16,15" fill="#facc15" stroke="#854d0e" stroke-width="2" stroke-linejoin="round"/><polygon points="20,11 22,17 28,18 23,21 25,27 20,24 15,27 17,21 12,18 18,17" fill="#fef9c3"/></svg>`,
-      fencer_focus: `<svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true"><polygon points="20,4 34,20 20,36 6,20" fill="#38bdf8" stroke="#0c4a6e" stroke-width="2" stroke-linejoin="round"/><polygon points="20,10 28,20 20,30 12,20" fill="#bae6fd"/><circle cx="20" cy="20" r="3.5" fill="#ffffff"/></svg>`,
-      rapid_resonance: `<svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true"><polygon points="10,6 30,6 22,20 30,34 10,34 18,20" fill="#c084fc" stroke="#581c87" stroke-width="2" stroke-linejoin="round"/><polygon points="15,10 25,10 20,18" fill="#f3e8ff"/><polygon points="15,30 25,30 20,22" fill="#e9d5ff"/></svg>`,
-      sky_acrobat: `<svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true"><path d="M6,26 Q14,8 34,10 Q28,18 22,22 Q27,22 30,26 Q18,30 6,26 Z" fill="#67e8f9" stroke="#155e75" stroke-width="2" stroke-linejoin="round"/><path d="M12,23 Q18,14 28,14" fill="none" stroke="#ecfeff" stroke-width="2" stroke-linecap="round"/></svg>`,
-      parry_nova: `<svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true"><circle cx="20" cy="20" r="14" fill="#166534" stroke="#4ade80" stroke-width="2.5"/><polygon points="20,8 23,17 32,20 23,23 20,32 17,23 8,20 17,17" fill="#bbf7d0" stroke="#14532d" stroke-width="1.5"/></svg>`,
-      aegis_wall: `<svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true"><path d="M20,5 L33,10 L31,24 Q28,32 20,36 Q12,32 9,24 L7,10 Z" fill="#60a5fa" stroke="#1e3a8a" stroke-width="2" stroke-linejoin="round"/><path d="M20,10 L27,13 L26,22 Q24,27 20,30 Q16,27 14,22 L13,13 Z" fill="#dbeafe"/></svg>`
+      rose_blessing: `<svg viewBox="0 0 48 48" width="38" height="38" aria-hidden="true">
+        <polygon points="24,5 40,17 34,40 14,40 8,17" fill="#fb7185" stroke="#1e1b4b" stroke-width="2.6" stroke-linejoin="round"/>
+        <polygon points="24,11 33,19 29,34 19,34 15,19" fill="#fda4af" stroke="#881337" stroke-width="1.8" stroke-linejoin="round"/>
+        <polygon points="24,16 28,23 24,30 20,23" fill="#fff1f2"/>
+        <line x1="24" y1="5" x2="24" y2="11" stroke="#881337" stroke-width="1.6"/>
+        <line x1="8" y1="17" x2="15" y2="19" stroke="#881337" stroke-width="1.6"/>
+        <line x1="40" y1="17" x2="33" y2="19" stroke="#881337" stroke-width="1.6"/>
+      </svg>`,
+      forge_temper: `<svg viewBox="0 0 48 48" width="38" height="38" aria-hidden="true">
+        <rect x="20" y="21" width="8" height="22" rx="2.5" fill="#94a3b8" stroke="#1e1b4b" stroke-width="2.6"/>
+        <polygon points="8,10 40,10 35,23 13,23" fill="#f97316" stroke="#1e1b4b" stroke-width="2.6" stroke-linejoin="round"/>
+        <polygon points="12,13 36,13 33,18 15,18" fill="#fde047"/>
+        <rect x="17" y="38" width="14" height="5" rx="2" fill="#475569" stroke="#1e1b4b" stroke-width="2"/>
+      </svg>`,
+      starlight_dynamo: `<svg viewBox="0 0 48 48" width="38" height="38" aria-hidden="true">
+        <polygon points="24,4 29,18 44,19 32,28 36,43 24,34 12,43 16,28 4,19 19,18" fill="#facc15" stroke="#1e1b4b" stroke-width="2.6" stroke-linejoin="round"/>
+        <polygon points="24,12 27,20 35,21 29,26 31,34 24,29 17,34 19,26 13,21 21,20" fill="#fef9c3"/>
+      </svg>`,
+      fencer_focus: `<svg viewBox="0 0 48 48" width="38" height="38" aria-hidden="true">
+        <polygon points="39,9 26,28 20,22" fill="#38bdf8" stroke="#1e1b4b" stroke-width="2.6" stroke-linejoin="round"/>
+        <polygon points="36,12 25,25 22,22" fill="#e0f2fe"/>
+        <line x1="15" y1="21" x2="27" y2="33" stroke="#facc15" stroke-width="4" stroke-linecap="round"/>
+        <line x1="15" y1="21" x2="27" y2="33" stroke="#1e1b4b" stroke-width="1.6" stroke-linecap="round"/>
+        <line x1="21" y1="27" x2="11" y2="37" stroke="#f472b6" stroke-width="5" stroke-linecap="round"/>
+        <circle cx="10" cy="38" r="3.5" fill="#fde047" stroke="#1e1b4b" stroke-width="2"/>
+      </svg>`,
+      rapid_resonance: `<svg viewBox="0 0 48 48" width="38" height="38" aria-hidden="true">
+        <polygon points="11,7 37,7 27,24 37,41 11,41 21,24" fill="#c084fc" stroke="#1e1b4b" stroke-width="2.6" stroke-linejoin="round"/>
+        <polygon points="17,11 31,11 24,21" fill="#f3e8ff"/>
+        <polygon points="17,37 31,37 24,27" fill="#e9d5ff"/>
+        <rect x="9" y="5" width="30" height="4" rx="2" fill="#a855f7" stroke="#1e1b4b" stroke-width="2"/>
+        <rect x="9" y="39" width="30" height="4" rx="2" fill="#a855f7" stroke="#1e1b4b" stroke-width="2"/>
+      </svg>`,
+      sky_acrobat: `<svg viewBox="0 0 48 48" width="38" height="38" aria-hidden="true">
+        <polygon points="7,31 19,11 41,11 32,22 39,24 27,31 33,35 16,37" fill="#38bdf8" stroke="#1e1b4b" stroke-width="2.6" stroke-linejoin="round"/>
+        <polygon points="13,28 21,15 35,15 26,24" fill="#bae6fd"/>
+        <polygon points="17,33 27,27 32,33" fill="#e0f2fe"/>
+      </svg>`,
+      parry_nova: `<svg viewBox="0 0 48 48" width="38" height="38" aria-hidden="true">
+        <polygon points="24,5 30,17 43,14 34,24 43,34 30,31 24,43 18,31 5,34 14,24 5,14 18,17" fill="#4ade80" stroke="#1e1b4b" stroke-width="2.5" stroke-linejoin="round"/>
+        <circle cx="24" cy="24" r="8" fill="#bbf7d0" stroke="#14532d" stroke-width="2.2"/>
+        <polygon points="24,18 28,24 24,30 20,24" fill="#ffffff"/>
+      </svg>`,
+      aegis_wall: `<svg viewBox="0 0 48 48" width="38" height="38" aria-hidden="true">
+        <path d="M24,5 L40,12 L37,29 Q33,38 24,43 Q15,38 11,29 L8,12 Z" fill="#60a5fa" stroke="#1e1b4b" stroke-width="2.6" stroke-linejoin="round"/>
+        <path d="M24,11 L34,16 L32,27 Q29,34 24,37 Q19,34 16,27 L14,16 Z" fill="#dbeafe" stroke="#1e3a8a" stroke-width="1.8"/>
+        <polygon points="24,16 29,24 24,32 19,24" fill="#38bdf8"/>
+      </svg>`
     };
     return svgs[boonId] || svgs.starlight_dynamo;
   }
@@ -9283,1220 +7936,4 @@ class StevenUniverseGame {
     if (modal) modal.style.display = 'flex';
   }
 
-  syncArcadeModalFocus() {
-    const nav = this.arcadeModalFocus || { row: 'boon', boonIdx: 0, btnIdx: 0, boons: [] };
-    const boonGrid = document.getElementById('arcadeBoonGrid');
-    if (boonGrid) {
-      const cards = boonGrid.querySelectorAll('.arcade-boon-card');
-      cards.forEach((c, idx) => {
-        c.classList.toggle('selected', idx === nav.boonIdx);
-        c.classList.toggle('kb-focused', nav.row === 'boon' && idx === nav.boonIdx);
-      });
-    }
-    const btnCont = document.getElementById('btnArcadeContinue');
-    const btnGem = document.getElementById('btnArcadeGemOut');
-    if (btnCont) btnCont.classList.toggle('kb-focused', nav.row === 'action' && nav.btnIdx === 0);
-    if (btnGem) btnGem.classList.toggle('kb-focused', nav.row === 'action' && nav.btnIdx === 1);
-  }
-
-  continueArcadeWave() {
-    if (this.gameMode !== 'arcade') return;
-    this.arcadeWavePending = false;
-    const modal = document.getElementById('arcadeWaveModal');
-    if (modal) modal.style.display = 'none';
-    if (this.selectedArcadeBoonId) {
-      this.applyArcadeBoon(this.selectedArcadeBoonId);
-      this.selectedArcadeBoonId = null;
-    }
-    this.healPlayerHearts(false, 1);
-    if (this.playerMode === '2p' && this.player2) {
-      this.healPlayerHearts(true, 1);
-    }
-    this.state = 'playing';
-    this.lastTime = performance.now();
-    this.updateHUD();
-    if (this.audio) this.audio.playSfx('warpPad');
-    this.startArcadeWave(this.arcadeWave + 1);
-  }
-
-  gemOutArcade() {
-    this.arcadeWavePending = false;
-    const modal = document.getElementById('arcadeWaveModal');
-    if (modal) modal.style.display = 'none';
-    if (this.score > this.highScore) {
-      this.highScore = this.score;
-      SafeStorage.setItem('su_highScore', this.highScore.toString());
-    }
-    this.showArcadeResultScreen('GEMMED OUT WITH TREASURE!');
-  }
-
-  showArcadeResultScreen(headline = 'ARCADE COMPLETE') {
-    this.state = 'gameover';
-    this.arcadeWavePending = false;
-    this.releaseAllInputs();
-    if (this.audio) this.audio.stopMusic();
-    if (document.body) document.body.classList.remove('in-game');
-    const hudEl = document.getElementById('hud');
-    if (hudEl) hudEl.style.display = 'none';
-    const abEl = document.getElementById('actionBarsContainer') || document.getElementById('actionBar');
-    if (abEl) abEl.style.display = 'none';
-    const bhEl = document.getElementById('bossHud');
-    if (bhEl) bhEl.style.display = 'none';
-    const mapInfo = (typeof ARCADE_MAPS !== 'undefined' && ARCADE_MAPS[this.stageIndex - 1])
-      ? ARCADE_MAPS[this.stageIndex - 1]
-      : { name: `Arena ${this.stageIndex}` };
-    const scr = document.getElementById('arcadeResultScreen');
-    const tEl = document.getElementById('arcadeResultTitle');
-    const mEl = document.getElementById('arcadeResultMapLabel');
-    const sEl = document.getElementById('arcadeResultScore');
-    const bEl = document.getElementById('arcadeResultBubbled');
-    const wEl = document.getElementById('arcadeResultWaves');
-    if (tEl) tEl.textContent = headline;
-    if (mEl) mEl.textContent = `Arena: ${mapInfo.name}`;
-    if (sEl) sEl.textContent = String(this.score || 0);
-    if (bEl) bEl.textContent = String(this.bubbledGemsCount || 0);
-    if (wEl) wEl.textContent = String(this.arcadeWave || 1);
-    if (scr) scr.style.display = 'flex';
-  }
-
-  startStoryEpisodeFlow(epNum) {
-    const ep = Math.max(1, Math.min(10, parseInt(epNum, 10) || 1));
-    this.stageIndex = ep;
-    const diff = DIFFICULTY_CONFIG[this.difficulty] || DIFFICULTY_CONFIG.medium;
-    this.enemyManager.reset(ep, diff, this.pickups);
-    this.audio.lastStageIndex = ep;
-    this.audio.playStageMusic(ep, false);
-
-    const launchCombat = () => {
-      this.state = 'playing';
-      this.lastTime = performance.now();
-      this.startStageWave();
-    };
-    const runPuzzleThenCombat = () => {
-      // Paced Story Flow: puzzles appear at milestone episodes (1, 3, 6, 9) so combat momentum stays crisp
-      const puzzleMilestones = [1, 3, 6, 9];
-      const hasDomPuzzle = !!(typeof document !== 'undefined' && document.getElementById('storyPuzzleScreen'));
-      if (this.storyMode !== false && puzzleMilestones.includes(ep) && typeof STORY_PUZZLE_CONFIGS !== 'undefined' && STORY_PUZZLE_CONFIGS[ep] && hasDomPuzzle) {
-        this.startStoryPuzzle(ep, launchCombat);
-      } else {
-        launchCombat();
-      }
-    };
-    const hasDomCutscene = !!(typeof document !== 'undefined' && document.getElementById('cutsceneScreen'));
-    if (this.storyMode !== false && typeof STORY_CUTSCENES !== 'undefined' && STORY_CUTSCENES[ep] && hasDomCutscene) {
-      this.playStoryCutscene(STORY_CUTSCENES[ep], runPuzzleThenCombat);
-    } else {
-      runPuzzleThenCombat();
-    }
-  }
-
-  playStoryCutscene(sceneObj, onDone) {
-    if (!sceneObj || !sceneObj.lines || sceneObj.lines.length === 0) {
-      if (onDone) onDone();
-      return;
-    }
-    const screen = document.getElementById('cutsceneScreen');
-    if (!screen) {
-      if (onDone) onDone();
-      return;
-    }
-    this.cutsceneActive = true;
-    this.cutsceneData = sceneObj;
-    this.cutsceneIndex = 0;
-    this.cutsceneOnDone = onDone || null;
-    this.state = 'cutscene';
-    this.releaseAllInputs();
-    screen.style.display = 'flex';
-    this.renderCutsceneLine();
-  }
-
-  renderCutsceneLine() {
-    if (!this.cutsceneData || !this.cutsceneData.lines) { this.finishCutscene(); return; }
-    const line = this.cutsceneData.lines[this.cutsceneIndex];
-    if (!line) { this.finishCutscene(); return; }
-
-    const tagEl = document.getElementById('cutsceneEpisodeTag');
-    const spEl = document.getElementById('cutsceneSpeaker');
-    const txtEl = document.getElementById('cutsceneText');
-    const portEl = document.getElementById('cutscenePortrait');
-    const nextBtn = document.getElementById('btnCutsceneNext');
-
-    const speaker = (typeof this.resolveStorySpeaker === 'function')
-      ? this.resolveStorySpeaker(line)
-      : { id: line.w || 'steven', name: (line.w || 'Steven').toUpperCase(), color: '#ff4f8b' };
-
-    if (tagEl) tagEl.textContent = this.cutsceneData.tag || 'STORY CUTSCENE';
-    if (spEl) {
-      spEl.textContent = speaker.name;
-      spEl.style.color = speaker.color || '#ffd700';
-    }
-    if (txtEl) txtEl.textContent = line.t || '';
-    if (portEl) {
-      portEl.innerHTML = (typeof getGuardianAvatarHtml === 'function')
-        ? getGuardianAvatarHtml(speaker.id, 78)
-        : '';
-    }
-    if (nextBtn) {
-      nextBtn.textContent = (this.cutsceneIndex >= this.cutsceneData.lines.length - 1) ? 'CONTINUE ➔' : 'NEXT ▸';
-    }
-    this.renderCutsceneCanvas(line.scene || 'beach');
-  }
-
-  renderCutsceneCanvas(sceneKind = 'beach') {
-    const cvs = document.getElementById('cutsceneCanvas');
-    if (!cvs) return;
-    const ctx = cvs.getContext('2d');
-    if (!ctx) return;
-    const w = cvs.width, h = cvs.height;
-    ctx.clearRect(0, 0, w, h);
-
-    // Paint rich atmospheric lore backdrop per cutscene beat
-    const palettes = {
-      beach: ['#0f172a', '#be185d', '#fb923c'],
-      warp: ['#090d26', '#1e3a8a', '#38bdf8'],
-      mantle: ['#1f0a0a', '#7f1d1d', '#ef4444'],
-      ice: ['#0c1c36', '#1e40af', '#bae6fd'],
-      homeworld: ['#1a0b2e', '#581c87', '#e879f9'],
-      mecha: ['#0f172a', '#475569', '#f8fafc'],
-      pink_merge: ['#3b0764', '#db2777', '#fbcfe8'],
-      white_blush: ['#1e293b', '#f472b6', '#ffffff'],
-      fountain: ['#064e3b', '#0284c7', '#f9a8d4'],
-      era3: ['#1e1b4b', '#ec4899', '#fde047']
-    };
-    const pal = palettes[sceneKind] || palettes.beach;
-    const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, pal[0]);
-    grad.addColorStop(0.58, pal[1]);
-    grad.addColorStop(1, pal[2]);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
-
-    // Stars & Warp Shimmer
-    ctx.fillStyle = 'rgba(255,255,255,0.65)';
-    for (let i = 0; i < 36; i++) {
-      const sx = (i * 97 + 41) % w;
-      const sy = (i * 53 + 17) % (h * 0.65);
-      const r = (i % 3 === 0) ? 2.2 : 1.1;
-      ctx.beginPath();
-      ctx.arc(sx, sy, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Scene focal centerpiece
-    if (sceneKind === 'pink_merge' || sceneKind === 'white_blush' || sceneKind === 'mecha') {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
-      ctx.lineWidth = 3;
-      const cx = w / 2, cy = h * 0.48;
-      ctx.fillStyle = sceneKind === 'pink_merge' ? 'rgba(255, 118, 178, 0.35)' : 'rgba(255, 255, 255, 0.18)';
-      ctx.beginPath();
-      ctx.moveTo(cx, cy - 82);
-      ctx.lineTo(cx + 62, cy);
-      ctx.lineTo(cx, cy + 82);
-      ctx.lineTo(cx - 62, cy);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    } else if (sceneKind === 'fountain' || sceneKind === 'era3') {
-      const glow = ctx.createRadialGradient(w / 2, h * 0.65, 10, w / 2, h * 0.65, 240);
-      glow.addColorStop(0, 'rgba(255, 214, 102, 0.75)');
-      glow.addColorStop(0.5, 'rgba(236, 72, 153, 0.35)');
-      glow.addColorStop(1, 'rgba(236, 72, 153, 0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, w, h);
-    } else {
-      // Crystal Warp Pad silhouette
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
-      ctx.fillRect(w * 0.42, 0, w * 0.16, h * 0.84);
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.ellipse(w * 0.5, h * 0.84, 170, 24, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Horizon ground silhouette
-    ctx.fillStyle = 'rgba(10, 15, 32, 0.85)';
-    ctx.fillRect(0, h * 0.82, w, h * 0.18);
-  }
-
-  advanceCutscene() {
-    if (!this.cutsceneActive) return;
-    this.cutsceneIndex++;
-    if (this.audio) this.audio.playSfx('menuTap');
-    if (!this.cutsceneData || this.cutsceneIndex >= this.cutsceneData.lines.length) {
-      this.finishCutscene();
-    } else {
-      this.renderCutsceneLine();
-    }
-  }
-
-  finishCutscene() {
-    this.cutsceneActive = false;
-    const screen = document.getElementById('cutsceneScreen');
-    if (screen) screen.style.display = 'none';
-    const cb = this.cutsceneOnDone;
-    this.cutsceneOnDone = null;
-    this.cutsceneData = null;
-    if (cb) cb();
-  }
-
-  // ---- INTERACTIVE STORY GEM PUZZLES (4 DISTINCT SOLVABLE MECHANICS) ----
-  getPuzzleEmblemSvg(key, size = 34) {
-    const s = size;
-    const svgs = {
-      rose_shield: `<svg viewBox="0 0 64 64" width="${s}" height="${s}" aria-hidden="true">
-        <circle cx="32" cy="32" r="24" fill="#fb7185" stroke="#881337" stroke-width="3"/>
-        <circle cx="32" cy="32" r="16" fill="#fda4af" stroke="#be123c" stroke-width="2"/>
-        <polygon points="32,20 35.5,28.5 44.5,29 37.5,34.5 40,43.5 32,38.5 24,43.5 26.5,34.5 19.5,29 28.5,28.5" fill="#fff1f2" stroke="#9f1239" stroke-width="1.5" stroke-linejoin="round"/>
-      </svg>`,
-      garnet_gauntlet: `<svg viewBox="0 0 64 64" width="${s}" height="${s}" aria-hidden="true">
-        <path d="M18 26 Q18 14 32 14 Q46 14 46 26 L48 44 Q48 52 38 52 L26 52 Q16 52 16 44 Z" fill="#dc2626" stroke="#450a0a" stroke-width="3" stroke-linejoin="round"/>
-        <rect x="20" y="16" width="6" height="10" rx="3" fill="#f87171" stroke="#450a0a" stroke-width="1.8"/>
-        <rect x="29" y="14" width="6" height="11" rx="3" fill="#f87171" stroke="#450a0a" stroke-width="1.8"/>
-        <rect x="38" y="16" width="6" height="10" rx="3" fill="#f87171" stroke="#450a0a" stroke-width="1.8"/>
-        <polygon points="32,29 39,36 32,43 25,36" fill="#fde047" stroke="#78350f" stroke-width="1.8"/>
-      </svg>`,
-      pearl_spear: `<svg viewBox="0 0 64 64" width="${s}" height="${s}" aria-hidden="true">
-        <line x1="14" y1="50" x2="40" y2="24" stroke="#bae6fd" stroke-width="5" stroke-linecap="round"/>
-        <polygon points="52,12 42,32 37,27 32,22" fill="#38bdf8" stroke="#0c4a6e" stroke-width="2.5" stroke-linejoin="round"/>
-        <polygon points="48,16 39,28 36,25" fill="#e0f2fe"/>
-        <ellipse cx="32" cy="32" rx="4.5" ry="4.5" fill="#f8fafc" stroke="#0369a1" stroke-width="2"/>
-      </svg>`,
-      amethyst_whip: `<svg viewBox="0 0 64 64" width="${s}" height="${s}" aria-hidden="true">
-        <path d="M16 48 C14 32 28 20 40 24 C48 27 46 39 36 38 C28 37 28 24 38 18 L50 14" fill="none" stroke="#c084fc" stroke-width="5" stroke-linecap="round"/>
-        <path d="M16 48 C14 32 28 20 40 24 C48 27 46 39 36 38" fill="none" stroke="#581c87" stroke-width="2" stroke-linecap="round"/>
-        <polygon points="52,13 46,19 45,12" fill="#e9d5ff" stroke="#581c87" stroke-width="1.6"/>
-        <circle cx="16" cy="48" r="5" fill="#a855f7" stroke="#3b0764" stroke-width="2"/>
-      </svg>`,
-      star: `<svg viewBox="0 0 64 64" width="${s}" height="${s}" aria-hidden="true">
-        <polygon points="32,10 38.5,24.5 54,26 42.5,36.5 45.5,52 32,44.5 18.5,52 21.5,36.5 10,26 25.5,24.5" fill="#facc15" stroke="#78350f" stroke-width="2.5" stroke-linejoin="round"/>
-        <polygon points="32,17 36,26.5 46,27.5 38.5,34 40.5,44 32,39.5" fill="#fef08a" opacity="0.65"/>
-      </svg>`,
-      diamond: `<svg viewBox="0 0 64 64" width="${s}" height="${s}" aria-hidden="true">
-        <polygon points="32,10 52,24 44,52 20,52 12,24" fill="#38bdf8" stroke="#0c4a6e" stroke-width="2.5" stroke-linejoin="round"/>
-        <polygon points="32,17 44,26 39,45 25,45 20,26" fill="#bae6fd" opacity="0.65"/>
-        <line x1="12" y1="24" x2="20" y2="26" stroke="#0369a1" stroke-width="1.8"/>
-        <line x1="52" y1="24" x2="44" y2="26" stroke="#0369a1" stroke-width="1.8"/>
-        <line x1="32" y1="10" x2="32" y2="17" stroke="#0369a1" stroke-width="1.8"/>
-      </svg>`,
-      ice: `<svg viewBox="0 0 64 64" width="${s}" height="${s}" aria-hidden="true">
-        <polygon points="32,8 46,20 46,44 32,56 18,44 18,20" fill="#7dd3fc" stroke="#075985" stroke-width="2.5" stroke-linejoin="round"/>
-        <polygon points="32,15 40,23 40,41 32,49 24,41 24,23" fill="#e0f2fe" opacity="0.7"/>
-        <line x1="32" y1="8" x2="32" y2="56" stroke="#0284c7" stroke-width="1.8"/>
-      </svg>`,
-      forge: `<svg viewBox="0 0 64 64" width="${s}" height="${s}" aria-hidden="true">
-        <path d="M32 10 C42 22 48 30 48 40 C48 49 41 54 32 54 C23 54 16 49 16 40 C16 32 22 25 25 22 C25 28 29 30 30 24 Z" fill="#fb923c" stroke="#7c2d12" stroke-width="2.5" stroke-linejoin="round"/>
-        <path d="M32 27 C37 33 40 38 40 43 C40 47 36 50 32 50 C28 50 24 47 24 43 C24 38 28 33 32 27 Z" fill="#fde047"/>
-      </svg>`,
-      wave: `<svg viewBox="0 0 64 64" width="${s}" height="${s}" aria-hidden="true">
-        <path d="M10 44 C14 26 28 16 42 18 C36 22 34 28 38 32 C42 36 50 34 54 28 C52 44 40 52 24 52 C16 52 12 49 10 44 Z" fill="#0ea5e9" stroke="#0c4a6e" stroke-width="2.5" stroke-linejoin="round"/>
-        <path d="M16 42 C20 30 30 24 37 24" fill="none" stroke="#e0f2fe" stroke-width="2.5" stroke-linecap="round"/>
-      </svg>`,
-      orb: `<svg viewBox="0 0 64 64" width="${s}" height="${s}" aria-hidden="true">
-        <circle cx="32" cy="32" r="21" fill="#c084fc" stroke="#581c87" stroke-width="2.5"/>
-        <ellipse cx="26" cy="24" rx="7" ry="4" transform="rotate(-25 26 24)" fill="#f3e8ff" opacity="0.8"/>
-        <polygon points="32,26 36,32 32,38 28,32" fill="#e9d5ff" stroke="#6b21a8" stroke-width="1.5"/>
-      </svg>`,
-      bubble: `<svg viewBox="0 0 64 64" width="${s}" height="${s}" aria-hidden="true">
-        <circle cx="32" cy="32" r="21" fill="rgba(244,114,182,0.35)" stroke="#f472b6" stroke-width="3"/>
-        <path d="M20 24 A14 14 0 0 1 32 16" fill="none" stroke="#fbcfe8" stroke-width="3" stroke-linecap="round"/>
-        <polygon points="32,25 38,32 32,39 26,32" fill="#f9a8d4" stroke="#9d174d" stroke-width="1.5"/>
-      </svg>`,
-      shield: `<svg viewBox="0 0 64 64" width="${s}" height="${s}" aria-hidden="true">
-        <path d="M16 14 L48 14 L48 34 C48 45 32 53 32 53 C32 53 16 45 16 34 Z" fill="#f472b6" stroke="#831843" stroke-width="2.5" stroke-linejoin="round"/>
-        <polygon points="32,22 35,29 42,30 36.5,34.5 38,41.5 32,37.5 26,41.5 27.5,34.5 22,30 29,29" fill="#fef08a"/>
-      </svg>`,
-      question: `<svg viewBox="0 0 64 64" width="${s}" height="${s}" aria-hidden="true">
-        <polygon points="32,12 49,26 42,50 22,50 15,26" fill="rgba(148,163,184,0.16)" stroke="#64748b" stroke-width="2.2" stroke-linejoin="round"/>
-        <polygon points="32,23 35,30 42,31 36.5,35.5 38,42 32,38 26,42 27.5,35.5 22,31 29,30" fill="#94a3b8" opacity="0.55"/>
-      </svg>`,
-      emitter: `<svg viewBox="0 0 64 64" width="${s}" height="${s}" aria-hidden="true">
-        <circle cx="24" cy="32" r="13" fill="#f472b6" stroke="#831843" stroke-width="2.5"/>
-        <circle cx="24" cy="32" r="6" fill="#fef08a"/>
-        <path d="M40 32 L54 32 M47 25 L55 32 L47 39" fill="none" stroke="#fde047" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>`,
-      blocker: `<svg viewBox="0 0 64 64" width="${s}" height="${s}" aria-hidden="true">
-        <polygon points="16,50 18,22 30,13 46,20 48,50" fill="#334155" stroke="#0f172a" stroke-width="2.5" stroke-linejoin="round"/>
-        <polygon points="30,13 46,20 40,36 26,30" fill="#475569"/>
-        <line x1="22" y1="36" x2="36" y2="42" stroke="#1e293b" stroke-width="2"/>
-      </svg>`
-    };
-    return svgs[key] || svgs.diamond;
-  }
-
-  getConduitPipeSvg(mask, isLit, isSolved) {
-    const outerCol = '#1e293b';
-    const rimCol = isSolved ? '#34d399' : (isLit ? '#f472b6' : '#64748b');
-    const coreCol = isSolved ? '#a7f3d0' : (isLit ? '#fef08a' : '#334155');
-    const segs = [];
-    if (mask & 1) segs.push({ x: 32, y: 0 });
-    if (mask & 2) segs.push({ x: 64, y: 32 });
-    if (mask & 4) segs.push({ x: 32, y: 64 });
-    if (mask & 8) segs.push({ x: 0, y: 32 });
-
-    const lines = (stroke, width) => segs.map(pt =>
-      `<line x1="32" y1="32" x2="${pt.x}" y2="${pt.y}" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round"/>`
-    ).join('');
-
-    return `<svg viewBox="0 0 64 64" width="54" height="54" aria-hidden="true">
-      ${lines(outerCol, 18)}
-      ${lines(rimCol, 13)}
-      ${lines(coreCol, 5)}
-      <circle cx="32" cy="32" r="8" fill="${rimCol}" stroke="${outerCol}" stroke-width="2"/>
-      <circle cx="32" cy="32" r="3.5" fill="${coreCol}"/>
-    </svg>`;
-  }
-
-  getMirrorTileSvg(mir, isLit, isSolved) {
-    const frameCol = isSolved ? '#34d399' : (isLit ? '#fde047' : '#cbd5e1');
-    const glassCol = isSolved ? '#a7f3d0' : (isLit ? '#fef9c3' : '#7dd3fc');
-    const coords = mir === '/'
-      ? { x1: 14, y1: 50, x2: 50, y2: 14 }
-      : { x1: 14, y1: 14, x2: 50, y2: 50 };
-    return `<svg viewBox="0 0 64 64" width="46" height="46" aria-hidden="true">
-      <line x1="${coords.x1}" y1="${coords.y1}" x2="${coords.x2}" y2="${coords.y2}" stroke="#0f172a" stroke-width="11" stroke-linecap="round"/>
-      <line x1="${coords.x1}" y1="${coords.y1}" x2="${coords.x2}" y2="${coords.y2}" stroke="${frameCol}" stroke-width="7" stroke-linecap="round"/>
-      <line x1="${coords.x1}" y1="${coords.y1}" x2="${coords.x2}" y2="${coords.y2}" stroke="${glassCol}" stroke-width="2.5" stroke-linecap="round"/>
-    </svg>`;
-  }
-
-  syncPuzzleHintUI() {
-    const box = document.getElementById('puzzleHintBox');
-    const textEl = document.getElementById('puzzleHintText');
-    const btn = document.getElementById('btnPuzzleHint');
-    const visible = !!(this.puzzleState && this.puzzleState.hintVisible);
-    const hintText = (this.puzzleState && this.puzzleState.cfg && this.puzzleState.cfg.hint)
-      ? this.puzzleState.cfg.hint
-      : 'Study the Crystal board carefully and test your pattern step by step.';
-    if (textEl) textEl.textContent = hintText;
-    if (box) box.style.display = visible ? 'block' : 'none';
-    if (btn) {
-      btn.textContent = visible ? 'HIDE HINT' : 'SHOW HINT';
-      btn.setAttribute('aria-expanded', visible ? 'true' : 'false');
-    }
-  }
-
-  startStoryPuzzle(epNum, onSolved) {
-    const ep = Math.max(1, Math.min(10, parseInt(epNum, 10) || 1));
-    const cfg = (typeof STORY_PUZZLE_CONFIGS !== 'undefined' && STORY_PUZZLE_CONFIGS[ep])
-      ? STORY_PUZZLE_CONFIGS[ep]
-      : {
-          kind: 'pattern',
-          title: `EPISODE ${ep} TEMPLE SEAL`,
-          desc: 'Align the Gem Harmony sequence!',
-          hint: 'Watch the chime order closely and repeat the 4 tiles.'
-        };
-
-    const screen = document.getElementById('storyPuzzleScreen');
-    if (!screen) { if (onSolved) onSolved(); return; }
-
-    this.puzzleActive = true;
-    this.state = 'puzzle';
-    this.releaseAllInputs();
-    this._puzzleGen = (this._puzzleGen || 0) + 1;
-    this.puzzleState = {
-      ep,
-      cfg,
-      gen: this._puzzleGen,
-      hintVisible: false,
-      onSolved: onSolved || null
-    };
-
-    const epTagEl = document.getElementById('puzzleEpTag');
-    const titleEl = document.getElementById('puzzleTitle');
-    const descEl = document.getElementById('puzzleLoreDesc');
-    if (epTagEl) epTagEl.textContent = `EPISODE ${ep} · PUZZLE`;
-    if (titleEl) titleEl.textContent = cfg.title;
-    if (descEl) descEl.textContent = cfg.desc;
-    this.syncPuzzleHintUI();
-    screen.style.display = 'flex';
-    this.buildPuzzleState();
-  }
-
-  resetCurrentPuzzle() {
-    if (!this.puzzleActive || !this.puzzleState) return;
-    if (this.audio) this.audio.playSfx('menuTap');
-    this._puzzleGen = (this._puzzleGen || 0) + 1;
-    this.puzzleState.gen = this._puzzleGen;
-    this.buildPuzzleState();
-  }
-
-  skipCurrentPuzzle() {
-    if (!this.puzzleActive) return;
-    const cb = this.puzzleState ? this.puzzleState.onSolved : null;
-    this._puzzleGen = (this._puzzleGen || 0) + 1;
-    this.puzzleActive = false;
-    this.puzzleState = null;
-    this.syncPuzzleHintUI();
-    const screen = document.getElementById('storyPuzzleScreen');
-    if (screen) screen.style.display = 'none';
-    if (cb) cb();
-  }
-
-  completeCurrentPuzzle() {
-    if (!this.puzzleActive || !this.puzzleState) return;
-    const gen = this.puzzleState.gen;
-    const statusEl = document.getElementById('puzzleStatusBar');
-    if (statusEl) {
-      statusEl.textContent = 'GEM SEAL UNLOCKED · +500 SCORE · +50% SURGE · +1 BONUS HEART!';
-      statusEl.style.color = '#34d399';
-    }
-    this.score = (this.score || 0) + 500;
-    this.starPowerMeter = Math.min(100, (this.starPowerMeter || 0) + 50);
-    if (this.playerMode === '2p') {
-      this.starPowerMeterP2 = Math.min(100, (this.starPowerMeterP2 || 0) + 50);
-    }
-    this.healPlayerHearts(false, 1);
-    if (this.playerMode === '2p' && this.player2) this.healPlayerHearts(true, 1);
-    this.updateHUD();
-    if (this.audio) this.audio.playSfx('victory');
-    const cb = this.puzzleState ? this.puzzleState.onSolved : null;
-    setTimeout(() => {
-      if (this._puzzleGen !== gen) return;
-      this.puzzleActive = false;
-      this.puzzleState = null;
-      this.syncPuzzleHintUI();
-      const screen = document.getElementById('storyPuzzleScreen');
-      if (screen) screen.style.display = 'none';
-      if (cb) cb();
-    }, 620);
-  }
-
-  shufflePuzzleArray(arr) {
-    const copy = [...arr];
-    for (let i = copy.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [copy[i], copy[j]] = [copy[j], copy[i]];
-    }
-    return copy;
-  }
-
-  buildPuzzleState() {
-    if (!this.puzzleState) return;
-    const { cfg, ep } = this.puzzleState;
-    const board = document.getElementById('puzzleBoard');
-    const status = document.getElementById('puzzleStatusBar');
-    if (!board) return;
-    board.innerHTML = '';
-    if (status) status.style.color = '#7dd3fc';
-
-    if (cfg.kind === 'pattern') {
-      const gems = [
-        { label: 'ROSE SHIELD', color: '#ff4f8b', key: 'rose_shield' },
-        { label: 'GARNET GAUNTLET', color: '#ef4444', key: 'garnet_gauntlet' },
-        { label: 'PEARL SPEAR', color: '#38bdf8', key: 'pearl_spear' },
-        { label: 'AMETHYST WHIP', color: '#a855f7', key: 'amethyst_whip' }
-      ];
-      const sequence = this.shufflePuzzleArray([0, 1, 2, 3]);
-      this.puzzleState.data = { sequence, input: [], locked: false };
-      board.style.gridTemplateColumns = 'repeat(2, 124px)';
-      if (status) status.textContent = `Watch closely · Step 0 / ${sequence.length}`;
-
-      const btns = gems.map((g, idx) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'puzzle-tile';
-        b.style.width = '124px';
-        b.style.height = '94px';
-        b.style.gap = '6px';
-        b.style.borderColor = g.color;
-        b.innerHTML = `${this.getPuzzleEmblemSvg(g.key, 40)}<span style="font-size:10px;letter-spacing:0.6px;color:#e2e8f0;">${g.label}</span>`;
-        b.addEventListener('click', () => this.handlePatternTileClick(idx, btns));
-        board.appendChild(b);
-        return b;
-      });
-      this.puzzleState.data.btns = btns;
-      this.playPatternPreview();
-    } else if (cfg.kind === 'memory') {
-      const pairs = ep === 6
-        ? ['ice', 'forge', 'shield', 'diamond', 'ice', 'forge', 'shield', 'diamond']
-        : ['star', 'wave', 'orb', 'bubble', 'star', 'wave', 'orb', 'bubble'];
-      const order = this.shufflePuzzleArray(pairs);
-      this.puzzleState.data = { deck: order, revealed: [], matched: new Set(), busy: false };
-      board.style.gridTemplateColumns = 'repeat(4, 74px)';
-      if (status) status.textContent = 'Pairs Matched: 0 / 4 · Click two tiles to flip';
-
-      const qMarkup = this.getPuzzleEmblemSvg('question', 36);
-      order.forEach((_, idx) => {
-        const t = document.createElement('button');
-        t.type = 'button';
-        t.className = 'puzzle-tile';
-        t.style.width = '74px';
-        t.style.height = '74px';
-        t.innerHTML = qMarkup;
-        t.addEventListener('click', () => this.handleMemoryTileClick(idx));
-        board.appendChild(t);
-      });
-    } else if (cfg.kind === 'conduit') {
-      // RNG shortest monotone circuit from (0,0) W-inlet to (2,2) E-outlet
-      const steps = this.shufflePuzzleArray(['R', 'R', 'D', 'D']);
-      const path = [0];
-      let pr = 0, pc = 0;
-      for (const s of steps) {
-        if (s === 'R') pc += 1;
-        else pr += 1;
-        path.push(pr * 3 + pc);
-      }
-      const maskToPiece = {
-        10: { type: 'straight', base: 10, sol: 0 },
-        5:  { type: 'straight', base: 10, sol: 1 },
-        6:  { type: 'elbow',    base: 6,  sol: 0 },
-        12: { type: 'elbow',    base: 6,  sol: 1 },
-        9:  { type: 'elbow',    base: 6,  sol: 2 },
-        3:  { type: 'elbow',    base: 6,  sol: 3 }
-      };
-      const pathSet = new Set(path);
-      const cells = Array.from({ length: 9 }, () => ({
-        type: Math.random() < 0.35 ? 'straight' : 'elbow',
-        base: 6,
-        sol: 0,
-        rot: Math.floor(Math.random() * 4),
-        isPath: false
-      }));
-      cells.forEach(c => { if (c.type === 'straight') c.base = 10; });
-
-      for (let k = 0; k < path.length; k++) {
-        const idx = path[k];
-        const r = Math.floor(idx / 3), c = idx % 3;
-        let inBit = 8;
-        if (k > 0) {
-          const prev = path[k - 1];
-          const prPrev = Math.floor(prev / 3), pcPrev = prev % 3;
-          inBit = (prPrev < r) ? 1 : (pcPrev < c ? 8 : (prPrev > r ? 4 : 2));
-        }
-        let outBit = 2;
-        if (k < path.length - 1) {
-          const next = path[k + 1];
-          const nrNext = Math.floor(next / 3), ncNext = next % 3;
-          outBit = (ncNext > c) ? 2 : (nrNext > r ? 4 : (ncNext < c ? 8 : 1));
-        }
-        const piece = maskToPiece[inBit | outBit] || maskToPiece[6];
-        cells[idx] = {
-          type: piece.type,
-          base: piece.base,
-          sol: piece.sol,
-          rot: piece.sol,
-          isPath: true
-        };
-      }
-
-      // Scramble 3 path tiles by only 1-2 clicks so each play is intuitive & fresh
-      const scramblePick = this.shufflePuzzleArray(path).slice(0, 3);
-      for (const idx of scramblePick) {
-        const cell = cells[idx];
-        const offset = cell.type === 'straight' ? 1 : (Math.random() < 0.65 ? 3 : 2);
-        cell.rot = (cell.sol + offset) % 4;
-      }
-
-      this.puzzleState.data = { cells, solutionPath: path, pathSet, lit: new Set() };
-      if (this.evaluateConduitPower()) {
-        cells[0].rot = (cells[0].rot + 1) % 4;
-      }
-      board.style.gridTemplateColumns = 'repeat(3, 80px)';
-      this.renderConduitBoard();
-    } else if (cfg.kind === 'mirrors') {
-      // RNG 4x4 beam path: Emitter (0,0) East -> corner mirrors '\\' -> Diamond Lock (3,3)
-      const c1 = 1 + Math.floor(Math.random() * 2);
-      const r1 = 1 + Math.floor(Math.random() * 3);
-      const solutions = {};
-      const beamCells = new Set(['0,0']);
-      for (let c = 1; c <= c1; c++) beamCells.add(`0,${c}`);
-      solutions[`0,${c1}`] = '\\';
-      for (let r = 1; r <= r1; r++) beamCells.add(`${r},${c1}`);
-      solutions[`${r1},${c1}`] = '\\';
-      if (r1 < 3) {
-        for (let c = c1 + 1; c <= 3; c++) beamCells.add(`${r1},${c}`);
-        solutions[`${r1},3`] = '\\';
-        for (let r = r1 + 1; r <= 3; r++) beamCells.add(`${r},3`);
-      } else {
-        for (let c = c1 + 1; c <= 3; c++) beamCells.add(`3,${c}`);
-      }
-
-      const spareCells = [];
-      for (let r = 0; r < 4; r++) {
-        for (let c = 0; c < 4; c++) {
-          const k = `${r},${c}`;
-          if (!beamCells.has(k) && k !== '0,0' && k !== '3,3') spareCells.push(k);
-        }
-      }
-      const shuffledSpare = this.shufflePuzzleArray(spareCells);
-      const blockers = shuffledSpare.slice(0, 2);
-      const mirrors = { ...solutions };
-      shuffledSpare.slice(2, 4).forEach(k => {
-        mirrors[k] = '/';
-      });
-
-      const solKeys = this.shufflePuzzleArray(Object.keys(solutions));
-      const flipCount = Math.min(solKeys.length, 2 + Math.floor(Math.random() * 2));
-      for (let i = 0; i < flipCount; i++) {
-        mirrors[solKeys[i]] = '/';
-      }
-      // Always flip the first corner mirror so initial beam exits North and never pre-solves via decoys
-      mirrors[`0,${c1}`] = '/';
-
-      this.puzzleState.data = {
-        size: 4,
-        mirrors,
-        solutions,
-        blockers: new Set(blockers),
-        beam: new Set(),
-        reached: false
-      };
-      board.style.gridTemplateColumns = 'repeat(4, 68px)';
-      this.renderMirrorBoard();
-    }
-  }
-
-  playPatternPreview() {
-    if (!this.puzzleActive || !this.puzzleState || this.puzzleState.cfg.kind !== 'pattern') return;
-    const gen = this.puzzleState.gen;
-    const d = this.puzzleState.data;
-    d.locked = true;
-    d.input = [];
-    const status = document.getElementById('puzzleStatusBar');
-    if (status) status.textContent = 'Watch closely · Temple gems are chiming';
-    d.sequence.forEach((padIdx, step) => {
-      setTimeout(() => {
-        if (!this.puzzleActive || !this.puzzleState || this.puzzleState.gen !== gen || !d.btns || !d.btns[padIdx]) return;
-        const btn = d.btns[padIdx];
-        btn.classList.add('lit');
-        if (status) status.textContent = `Watch closely · Step ${step + 1} / ${d.sequence.length}`;
-        if (this.audio) this.audio.playSfx('menuTap');
-        setTimeout(() => btn.classList.remove('lit'), 380);
-        if (step === d.sequence.length - 1) {
-          setTimeout(() => {
-            if (!this.puzzleActive || !this.puzzleState || this.puzzleState.gen !== gen) return;
-            d.locked = false;
-            if (status) status.textContent = `Your turn · Tap Step 1 / ${d.sequence.length}`;
-          }, 460);
-        }
-      }, step * 580 + 200);
-    });
-  }
-
-  handlePatternTileClick(idx, btns) {
-    if (!this.puzzleActive || !this.puzzleState || this.puzzleState.cfg.kind !== 'pattern') return;
-    const gen = this.puzzleState.gen;
-    const d = this.puzzleState.data;
-    if (d.locked) return;
-    const btn = btns[idx];
-    if (btn) {
-      btn.classList.add('lit');
-      setTimeout(() => btn.classList.remove('lit'), 220);
-    }
-    const expected = d.sequence[d.input.length];
-    if (idx === expected) {
-      d.input.push(idx);
-      if (this.audio) this.audio.playSfx('menuTap');
-      const status = document.getElementById('puzzleStatusBar');
-      if (status) status.textContent = `Harmony ${d.input.length} / ${d.sequence.length} Matched`;
-      if (d.input.length >= d.sequence.length) {
-        this.completeCurrentPuzzle();
-      }
-    } else {
-      if (this.audio) this.audio.playSfx('hit');
-      const status = document.getElementById('puzzleStatusBar');
-      if (status) status.textContent = 'Wrong chime · Replaying sequence';
-      d.input = [];
-      setTimeout(() => {
-        if (this.puzzleActive && this.puzzleState && this.puzzleState.gen === gen) {
-          this.playPatternPreview();
-        }
-      }, 500);
-    }
-  }
-
-  handleMemoryTileClick(idx) {
-    if (!this.puzzleActive || !this.puzzleState || this.puzzleState.cfg.kind !== 'memory') return;
-    const gen = this.puzzleState.gen;
-    const d = this.puzzleState.data;
-    if (d.busy || d.matched.has(idx) || d.revealed.includes(idx)) return;
-    const tiles = document.querySelectorAll('#puzzleBoard .puzzle-tile');
-    d.revealed.push(idx);
-    if (tiles[idx]) {
-      tiles[idx].innerHTML = this.getPuzzleEmblemSvg(d.deck[idx], 40);
-      tiles[idx].classList.add('lit');
-    }
-    if (this.audio) this.audio.playSfx('menuTap');
-
-    if (d.revealed.length === 1) {
-      const status = document.getElementById('puzzleStatusBar');
-      if (status) status.textContent = `Pairs Matched: ${d.matched.size / 2} / ${d.deck.length / 2} · Pick a matching tile`;
-    } else if (d.revealed.length === 2) {
-      const [a, b] = d.revealed;
-      if (d.deck[a] === d.deck[b]) {
-        d.matched.add(a);
-        d.matched.add(b);
-        d.revealed = [];
-        [a, b].forEach(i => tiles[i] && tiles[i].classList.add('solved'));
-        const status = document.getElementById('puzzleStatusBar');
-        if (status) status.textContent = `Pairs Matched: ${d.matched.size / 2} / ${d.deck.length / 2}`;
-        if (d.matched.size === d.deck.length) {
-          this.completeCurrentPuzzle();
-        }
-      } else {
-        d.busy = true;
-        setTimeout(() => {
-          if (!this.puzzleActive || !this.puzzleState || this.puzzleState.gen !== gen) return;
-          d.revealed = [];
-          d.busy = false;
-          const qMarkup = this.getPuzzleEmblemSvg('question', 36);
-          [a, b].forEach(i => {
-            if (tiles[i] && !d.matched.has(i)) {
-              tiles[i].innerHTML = qMarkup;
-              tiles[i].classList.remove('lit');
-            }
-          });
-        }, 760);
-      }
-    }
-  }
-
-  getConduitMask(cell) {
-    let m = cell.base;
-    for (let r = 0; r < (cell.rot % 4); r++) {
-      m = ((m << 1) | (m >> 3)) & 15;
-    }
-    return m;
-  }
-
-  evaluateConduitPower() {
-    if (!this.puzzleState || this.puzzleState.cfg.kind !== 'conduit') return false;
-    const d = this.puzzleState.data;
-    const lit = new Set();
-    const firstMask = this.getConduitMask(d.cells[0]);
-    if ((firstMask & 8) !== 0) {
-      const queue = [0];
-      lit.add(0);
-      while (queue.length) {
-        const cur = queue.shift();
-        const r = Math.floor(cur / 3), c = cur % 3;
-        const mask = this.getConduitMask(d.cells[cur]);
-        const dirs = [
-          { dr: -1, dc: 0, outBit: 1, inBit: 4 },
-          { dr: 0, dc: 1, outBit: 2, inBit: 8 },
-          { dr: 1, dc: 0, outBit: 4, inBit: 1 },
-          { dr: 0, dc: -1, outBit: 8, inBit: 2 }
-        ];
-        for (const dir of dirs) {
-          if ((mask & dir.outBit) === 0) continue;
-          const nr = r + dir.dr, nc = c + dir.dc;
-          if (nr < 0 || nr > 2 || nc < 0 || nc > 2) continue;
-          const ni = nr * 3 + nc;
-          if (lit.has(ni)) continue;
-          if ((this.getConduitMask(d.cells[ni]) & dir.inBit) !== 0) {
-            lit.add(ni);
-            queue.push(ni);
-          }
-        }
-      }
-    }
-    d.lit = lit;
-    return lit.has(8) && (this.getConduitMask(d.cells[8]) & 2) !== 0;
-  }
-
-  renderConduitBoard() {
-    const board = document.getElementById('puzzleBoard');
-    const status = document.getElementById('puzzleStatusBar');
-    if (!board || !this.puzzleState || this.puzzleState.cfg.kind !== 'conduit') return;
-    const d = this.puzzleState.data;
-    const isSolved = this.evaluateConduitPower();
-    board.innerHTML = '';
-
-    d.cells.forEach((cell, idx) => {
-      const m = this.getConduitMask(cell);
-      const isLit = d.lit.has(idx);
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'puzzle-tile' + (isLit ? ' lit' : '') + (isSolved && isLit ? ' solved' : '');
-      btn.style.width = '80px';
-      btn.style.height = '80px';
-      const tag = idx === 0
-        ? '<small style="position:absolute;top:3px;left:5px;font-size:9px;font-weight:800;letter-spacing:0.5px;color:#38bdf8;pointer-events:none;">➔ IN</small>'
-        : idx === 8
-          ? '<small style="position:absolute;bottom:3px;right:5px;font-size:9px;font-weight:800;letter-spacing:0.5px;color:#34d399;pointer-events:none;">OUT ➔</small>'
-          : '';
-      btn.innerHTML = `${tag}${this.getConduitPipeSvg(m, isLit, isSolved)}`;
-      btn.addEventListener('click', () => {
-        if (!this.puzzleActive) return;
-        cell.rot = (cell.rot + 1) % 4;
-        if (this.audio) this.audio.playSfx('menuTap');
-        this.renderConduitBoard();
-      });
-      board.appendChild(btn);
-    });
-    if (status) {
-      if (isSolved) {
-        status.textContent = 'CONDUIT ALIGNED';
-      } else if (!d.lit.has(0)) {
-        status.textContent = 'Step 1: Click ➔ IN (top-left) so its pipe opens LEFT to catch power';
-      } else {
-        status.textContent = `Power active (${d.lit.size} lit) · Click dark pipes next to pink flow toward OUT ➔`;
-      }
-    }
-    if (isSolved && this.puzzleActive) this.completeCurrentPuzzle();
-  }
-
-  evaluateMirrorBeam() {
-    if (!this.puzzleState || this.puzzleState.cfg.kind !== 'mirrors') return false;
-    const d = this.puzzleState.data;
-    d.beam = new Set();
-    let r = 0, c = 0, dir = 1; // 0:N, 1:E, 2:S, 3:W
-    const dr = [-1, 0, 1, 0], dc = [0, 1, 0, -1];
-    for (let steps = 0; steps < 25; steps++) {
-      if (r < 0 || r >= d.size || c < 0 || c >= d.size) break;
-      const key = `${r},${c}`;
-      if (d.blockers.has(key)) break;
-      d.beam.add(key);
-      if (r === d.size - 1 && c === d.size - 1) {
-        d.reached = true;
-        return true;
-      }
-      const mir = d.mirrors[key];
-      if (mir === '/') {
-        dir = dir === 1 ? 0 : dir === 0 ? 1 : dir === 2 ? 3 : 2;
-      } else if (mir === '\\') {
-        dir = dir === 1 ? 2 : dir === 2 ? 1 : dir === 0 ? 3 : 0;
-      }
-      r += dr[dir];
-      c += dc[dir];
-    }
-    d.reached = false;
-    return false;
-  }
-
-  renderMirrorBoard() {
-    const board = document.getElementById('puzzleBoard');
-    const status = document.getElementById('puzzleStatusBar');
-    if (!board || !this.puzzleState || this.puzzleState.cfg.kind !== 'mirrors') return;
-    const d = this.puzzleState.data;
-    const reached = this.evaluateMirrorBeam();
-    board.innerHTML = '';
-
-    for (let r = 0; r < d.size; r++) {
-      for (let c = 0; c < d.size; c++) {
-        const key = `${r},${c}`;
-        const mir = d.mirrors[key];
-        const isBlk = d.blockers.has(key);
-        const isLit = d.beam.has(key);
-        const isStart = (r === 0 && c === 0);
-        const isEnd = (r === d.size - 1 && c === d.size - 1);
-
-        const tile = document.createElement('button');
-        tile.type = 'button';
-        tile.className = 'puzzle-tile' + (isLit ? ' lit' : '') + (reached && isLit ? ' solved' : '');
-        tile.style.width = '68px';
-        tile.style.height = '68px';
-
-        if (isStart) {
-          tile.innerHTML = `${this.getPuzzleEmblemSvg('emitter', 36)}<small style="position:absolute;top:2px;left:4px;font-size:8px;font-weight:800;color:#38bdf8;pointer-events:none;">IN ➔</small>`;
-          tile.disabled = true;
-        } else if (isEnd) {
-          tile.innerHTML = `${this.getPuzzleEmblemSvg('diamond', 34)}<small style="position:absolute;bottom:2px;right:4px;font-size:8px;font-weight:800;color:${reached ? '#34d399' : '#38bdf8'};pointer-events:none;">LOCK</small>`;
-          tile.style.borderColor = reached ? '#34d399' : '#38bdf8';
-          tile.disabled = true;
-        } else if (isBlk) {
-          tile.innerHTML = this.getPuzzleEmblemSvg('blocker', 36);
-          tile.disabled = true;
-        } else if (mir) {
-          tile.innerHTML = this.getMirrorTileSvg(mir, isLit, reached);
-          tile.addEventListener('click', () => {
-            if (!this.puzzleActive) return;
-            d.mirrors[key] = d.mirrors[key] === '/' ? '\\' : '/';
-            if (this.audio) this.audio.playSfx('menuTap');
-            this.renderMirrorBoard();
-          });
-        } else {
-          tile.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="${isLit ? 5 : 2.5}" fill="${isLit ? '#fde047' : '#64748b'}" opacity="${isLit ? '0.95' : '0.45'}"/></svg>`;
-          tile.disabled = true;
-        }
-        board.appendChild(tile);
-      }
-    }
-    if (status) {
-      status.textContent = reached
-        ? 'DIAMOND LOCK ILLUMINATED'
-        : `Beam fires RIGHT from IN ➔ · Click / or \\ mirrors to reach LOCK (${d.beam.size} lit)`;
-    }
-    if (reached && this.puzzleActive) this.completeCurrentPuzzle();
-  }
-
-  showPuzzleHint() {
-    if (!this.puzzleActive || !this.puzzleState) return;
-    this.puzzleState.hintVisible = !this.puzzleState.hintVisible;
-    this.syncPuzzleHintUI();
-    if (this.audio) this.audio.playSfx('menuTap');
-  }
-
-  bindCreditsHoldControls() {
-    if (this._creditsHoldBound) return;
-    this._creditsHoldBound = true;
-    const speedBtn = document.getElementById('btnCreditsSpeed');
-    const viewport = document.querySelector('#creditsScreen .credits-viewport');
-    const startFast = (e) => {
-      if (!this.creditsActive) return;
-      if (e && e.cancelable && e.type === 'touchstart') e.preventDefault();
-      this.setCreditsSpeedUp(true);
-    };
-    const stopFast = () => {
-      if (this.creditsSpeedUp) this.setCreditsSpeedUp(false);
-    };
-    [speedBtn, viewport].forEach((target) => {
-      if (!target) return;
-      target.addEventListener('pointerdown', startFast);
-      target.addEventListener('mousedown', startFast);
-      target.addEventListener('touchstart', startFast, { passive: false });
-      target.addEventListener('pointerleave', stopFast);
-      target.addEventListener('pointercancel', stopFast);
-    });
-    if (typeof window !== 'undefined') {
-      window.addEventListener('pointerup', stopFast);
-      window.addEventListener('mouseup', stopFast);
-      window.addEventListener('touchend', stopFast);
-      window.addEventListener('blur', stopFast);
-      window.addEventListener('keydown', (e) => {
-        if (!this.creditsActive) return;
-        if (e.code === 'Space' || e.code === 'ArrowDown') {
-          e.preventDefault();
-          this.setCreditsSpeedUp(true);
-        }
-      });
-      window.addEventListener('keyup', (e) => {
-        if (e.code === 'Space' || e.code === 'ArrowDown') stopFast();
-      });
-    }
-  }
-
-  setCreditsSpeedUp(active) {
-    this.creditsSpeedUp = !!active;
-    this.creditsSpeed = this.creditsSpeedUp ? 4 : 1;
-    const speedBtn = document.getElementById('btnCreditsSpeed');
-    if (speedBtn) {
-      if (this.creditsSpeedUp) {
-        speedBtn.classList.add('fast-active');
-        speedBtn.textContent = '⏩ SPEEDING UP (4X)';
-      } else {
-        speedBtn.classList.remove('fast-active');
-        speedBtn.textContent = 'HOLD TO SPEED UP (4X)';
-      }
-    }
-  }
-
-  openCreditsScreen() {
-    this.hideAllScreens();
-    this.creditsActive = true;
-    this.state = 'credits';
-    this.setCreditsSpeedUp(false);
-    this.bindCreditsHoldControls();
-    this.releaseAllInputs();
-    const screen = document.getElementById('creditsScreen');
-    const track = document.getElementById('creditsTrack');
-    const viewport = document.querySelector('#creditsScreen .credits-viewport');
-    if (screen) screen.style.display = 'flex';
-    const vpH = (viewport && viewport.clientHeight) ? viewport.clientHeight : 520;
-    this.creditsScrollY = Math.round(vpH * 0.32);
-    if (track) {
-      track.style.animation = 'none';
-      track.style.transform = `translate3d(0, ${this.creditsScrollY}px, 0)`;
-    }
-    this._creditsLastTs = 0;
-    if (this._creditsRaf) cancelAnimationFrame(this._creditsRaf);
-    const stepCredits = (ts) => {
-      if (!this.creditsActive) {
-        this._creditsRaf = 0;
-        return;
-      }
-      if (!this._creditsLastTs) this._creditsLastTs = ts;
-      const dt = Math.min(0.05, Math.max(0.001, (ts - this._creditsLastTs) / 1000));
-      this._creditsLastTs = ts;
-      const tr = document.getElementById('creditsTrack');
-      const vp = document.querySelector('#creditsScreen .credits-viewport');
-      const curVpH = (vp && vp.clientHeight) ? vp.clientHeight : 520;
-      const trH = (tr && tr.scrollHeight) ? tr.scrollHeight : 1400;
-      const pxPerSec = this.creditsSpeedUp ? 220 : 44;
-      this.creditsScrollY -= pxPerSec * dt;
-      if (this.creditsScrollY < -(trH + 40)) {
-        this.creditsScrollY = curVpH - 30;
-      }
-      if (tr) tr.style.transform = `translate3d(0, ${this.creditsScrollY.toFixed(1)}px, 0)`;
-      this._creditsRaf = requestAnimationFrame(stepCredits);
-    };
-    this._creditsRaf = requestAnimationFrame(stepCredits);
-    if (this.audio) {
-      this.audio.isManuallyPaused = false;
-      this.audio.playTrackById('intro_launch', false);
-    }
-  }
-
-  toggleCreditsSpeed() {
-    this.setCreditsSpeedUp(!this.creditsSpeedUp);
-  }
-
-  closeCreditsScreen() {
-    this.creditsActive = false;
-    this.setCreditsSpeedUp(false);
-    if (this._creditsRaf) {
-      cancelAnimationFrame(this._creditsRaf);
-      this._creditsRaf = 0;
-    }
-    const screen = document.getElementById('creditsScreen');
-    if (screen) screen.style.display = 'none';
-    this.showTitleScreen();
-  }
-}
-// Bulletproof Game Bootstrapper (works whether DOM is loading, interactive, or complete)
-// ---------------------------------------------------------------------------
-// RESPONSIVE STAGE SCALING
-// The game is authored at a fixed 1280x720. Scaling the whole stage (canvas, HUD,
-// menus) as one unit makes the native window and every browser behave identically
-// at any window size, with no HUD overflow on letterboxed viewports.
-// ---------------------------------------------------------------------------
-function fitGameToViewport() {
-  const w = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 1280;
-  const h = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 720;
-  const preset = (typeof window !== 'undefined' && window.__suResolutionPreset) || 'auto';
-  const dmode = (typeof window !== 'undefined' && window.__suDisplayMode) || 'borderless';
-  const baseFit = Math.min(w / 1280, h / 720);
-  let scale = Math.max(0.35, baseFit);
-  if (dmode === 'windowed') {
-    // Restore-Down windowed presentation: visibly framed inside the viewport,
-    // with distinct window sizes for 1280x720, 1600x900, 1920x1080, and Auto.
-    const presetFactor = preset === '1280x720' ? 0.70
-      : preset === '1600x900' ? 0.80
-        : preset === '1920x1080' ? 0.90
-          : 0.78;
-    scale = Math.max(0.35, baseFit * presetFactor);
-  }
-  document.documentElement.style.setProperty('--gc-scale', String(scale));
-}
-
-// ---------------------------------------------------------------------------
-// THEMED DROPDOWNS
-// Native <select> widgets are painted by the platform (WebKitGTK ignores most CSS on
-// them, which is why the jukebox turned white-on-white in the desktop window). Each
-// select is kept in the DOM for its value/change API, but hidden behind a fully
-// styled dropdown so the control looks identical in every browser and native shell.
-// ---------------------------------------------------------------------------
-function enhanceSelect(select) {
-  if (!select || select.dataset.suEnhanced === 'true') return;
-  select.dataset.suEnhanced = 'true';
-
-  const wrap = document.createElement('div');
-  wrap.className = 'su-dropdown';
-
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'su-dropdown-btn';
-
-  const label = document.createElement('span');
-  label.className = 'su-dropdown-label';
-
-  const chevron = document.createElement('span');
-  chevron.className = 'su-dropdown-chevron';
-  chevron.setAttribute('aria-hidden', 'true');
-  chevron.textContent = '▾';
-
-  btn.appendChild(label);
-  btn.appendChild(chevron);
-
-  const list = document.createElement('div');
-  list.className = 'su-dropdown-list';
-  list.setAttribute('role', 'listbox');
-
-  wrap.appendChild(btn);
-  wrap.appendChild(list);
-  select.parentNode.insertBefore(wrap, select);
-  select.classList.add('su-native-hidden');
-
-  const close = () => wrap.classList.remove('open');
-  const isOpen = () => wrap.classList.contains('open');
-
-  const syncLabel = () => {
-    const opt = select.options[select.selectedIndex];
-    label.textContent = opt ? opt.textContent : '';
-    list.querySelectorAll('.su-dropdown-item').forEach((item, i) => {
-      item.classList.toggle('selected', i === select.selectedIndex);
-    });
-  };
-
-  const rebuild = () => {
-    list.innerHTML = '';
-    Array.from(select.options).forEach((opt, index) => {
-      const item = document.createElement('button');
-      item.type = 'button';
-      item.className = 'su-dropdown-item';
-      item.textContent = opt.textContent;
-      item.setAttribute('role', 'option');
-      if (index === select.selectedIndex) item.classList.add('selected');
-      item.addEventListener('click', (e) => {
-        e.stopPropagation();
-        select.selectedIndex = index;
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-        syncLabel();
-        close();
-      });
-      list.appendChild(item);
-    });
-  };
-
-  btn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (isOpen()) { close(); return; }
-    rebuild();
-    wrap.classList.add('open');
-  });
-
-  document.addEventListener('click', close);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
-  select.addEventListener('change', syncLabel);
-
-  select.syncDropdownLabel = syncLabel;
-  syncLabel();
-}
-
-function enhanceAllSelects() {
-  document.querySelectorAll('select.su-select').forEach(enhanceSelect);
-}
-
-function bootStevenUniverseGame() {
-  if (window.__suGameInitialized) return;
-  window.__suGameInitialized = true;
-
-  try {
-    const game = new StevenUniverseGame();
-    enhanceAllSelects();
-    game.start();
-    window.game = game;
-    console.log('⭐ Steven Universe: Crystal Guardians Unleashed initialized successfully!');
-  } catch (err) {
-    console.error('Failed to initialize Steven Universe game:', err);
-    const errBox = document.createElement('div');
-    errBox.style.cssText = 'position:fixed;bottom:10px;left:10px;right:10px;background:#ef4444;color:#fff;padding:12px;border-radius:8px;font-family:sans-serif;font-size:12px;z-index:99999;box-shadow:0 4px 15px rgba(0,0,0,0.5);';
-    errBox.innerHTML = `⚠️ <b>Game Initialization Alert:</b> ${err.message || err}`;
-    if (document.body) document.body.appendChild(errBox);
-  }
-}
-
-window.addEventListener('resize', fitGameToViewport);
-window.addEventListener('orientationchange', fitGameToViewport);
-window.addEventListener('fullscreenchange', fitGameToViewport);
-if (typeof ResizeObserver === 'function' && document.documentElement) {
-  try {
-    new ResizeObserver(() => fitGameToViewport()).observe(document.documentElement);
-  } catch (e) {}
-}
-fitGameToViewport();
-setTimeout(fitGameToViewport, 60);
-setTimeout(fitGameToViewport, 220);
-setTimeout(fitGameToViewport, 500);
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', fitGameToViewport);
-}
-
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', bootStevenUniverseGame);
-} else {
-  // DOM is already parsed (interactive or complete), boot immediately!
-  bootStevenUniverseGame();
 }
