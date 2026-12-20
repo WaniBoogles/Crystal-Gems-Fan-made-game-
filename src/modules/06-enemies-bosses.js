@@ -24,7 +24,7 @@ const PERSISTENT_AOE_TYPES = new Set([
 ]);
 
 const MAGIC_PROJ_TYPES = new Set([
-  'hydroFist', 'tidalWave', 'spearBeam', 'pearlLaser', 'holoPearl',
+  'hydroFist', 'tidalWave', 'ultLapisTsunami', 'spearBeam', 'pearlLaser', 'holoPearl',
   'scrapSalvo', 'metalGirder', 'scrapGear', 'trashLid', 'flaskRobonoid',
   'magneticVortex', 'purpleGeyser', 'bubbleShockwave', 'roseShockwave', 'roseSwordWave',
   'fusionCyclone', 'fusionPrismCannon', 'fusionSupernova', 'fusionTsunamiCage',
@@ -39,22 +39,22 @@ const EPISODE_WAVES = {
   1: {
     waves: [
       { enemies: ['centipeetle', 'centipeetle', 'centipeetle', 'centipeetle'] },
-      { enemies: ['winged_centipeetle', 'acid_centipeetle', 'centipeetle', 'winged_centipeetle', 'centipeetle'] },
-      { enemies: ['winged_centipeetle', 'acid_centipeetle', 'acid_centipeetle', 'centipeetle', 'centipeetle', 'winged_centipeetle'] },
-      { isHugeWave: true, enemies: ['winged_centipeetle', 'winged_centipeetle', 'acid_centipeetle', 'acid_centipeetle', 'centipeetle', 'centipeetle', 'centipeetle', 'centipeetle'] }
+      { enemies: ['acid_centipeetle', 'acid_centipeetle', 'centipeetle', 'acid_centipeetle', 'centipeetle'] },
+      { enemies: ['acid_centipeetle', 'acid_centipeetle', 'acid_centipeetle', 'centipeetle', 'centipeetle', 'acid_centipeetle'] },
+      { isHugeWave: true, enemies: ['acid_centipeetle', 'acid_centipeetle', 'acid_centipeetle', 'acid_centipeetle', 'centipeetle', 'centipeetle', 'centipeetle', 'centipeetle'] }
     ],
     boss: 'boss_spitter',
-    bossName: 'MOTHER CENTIPEETLE'
+    bossName: 'MOTHER CENTIPEETLE (NEPHRITE)'
   },
   2: {
     waves: [
       { enemies: ['blade_quartz', 'blade_quartz', 'ice_monster', 'blade_quartz'] },
-      { enemies: ['spire_harpy', 'blade_quartz', 'ice_monster', 'spire_harpy', 'blade_quartz'] },
-      { enemies: ['spire_harpy', 'spire_harpy', 'blade_quartz', 'ice_monster', 'blade_quartz', 'spire_harpy'] },
-      { isHugeWave: true, enemies: ['spire_harpy', 'spire_harpy', 'blade_quartz', 'blade_quartz', 'ice_monster', 'ice_monster', 'blade_quartz'] }
+      { enemies: ['robonoid_scout', 'blade_quartz', 'ice_monster', 'robonoid_scout', 'blade_quartz'] },
+      { enemies: ['robonoid_scout', 'robonoid_scout', 'blade_quartz', 'ice_monster', 'blade_quartz', 'robonoid_scout'] },
+      { isHugeWave: true, enemies: ['robonoid_scout', 'robonoid_scout', 'blade_quartz', 'blade_quartz', 'ice_monster', 'ice_monster', 'blade_quartz'] }
     ],
     boss: 'boss_giant_bird',
-    bossName: 'ANCIENT SPIRE GIANT BIRD'
+    bossName: 'GIANT CORRUPTED BIRD'
   },
   3: {
     waves: [
@@ -64,17 +64,17 @@ const EPISODE_WAVES = {
       { isHugeWave: true, enemies: ['cluster', 'cluster', 'cluster', 'blade_quartz', 'blade_quartz', 'blade_quartz', 'cluster', 'cluster'] }
     ],
     boss: 'boss_cluster_titan',
-    bossName: 'KINDERGARTEN AMALGAM TITAN'
+    bossName: 'CLUSTER GEM MUTANT'
   },
   4: {
     waves: [
       { enemies: ['cluster', 'cluster', 'acid_centipeetle', 'cluster'] },
-      { enemies: ['volcanic_firebird', 'cluster', 'acid_centipeetle', 'volcanic_firebird', 'cluster'] },
-      { enemies: ['volcanic_firebird', 'cluster', 'cluster', 'acid_centipeetle', 'cluster', 'volcanic_firebird'] },
-      { isHugeWave: true, enemies: ['volcanic_firebird', 'volcanic_firebird', 'cluster', 'cluster', 'acid_centipeetle', 'cluster', 'cluster'] }
+      { enemies: ['obsidian', 'cluster', 'acid_centipeetle', 'obsidian', 'cluster'] },
+      { enemies: ['obsidian', 'cluster', 'cluster', 'acid_centipeetle', 'cluster', 'obsidian'] },
+      { isHugeWave: true, enemies: ['obsidian', 'obsidian', 'cluster', 'cluster', 'acid_centipeetle', 'cluster', 'cluster'] }
     ],
     boss: 'boss_cluster_core',
-    bossName: 'GEO-WEAPON CLUSTER CORE'
+    bossName: 'THE CLUSTER (GEO-WEAPON)'
   },
   5: {
     waves: [
@@ -84,17 +84,17 @@ const EPISODE_WAVES = {
       { isHugeWave: true, enemies: ['forge_automaton', 'forge_automaton', 'destabilizer_soldier', 'destabilizer_soldier', 'blade_quartz', 'blade_quartz', 'forge_automaton'] }
     ],
     boss: 'boss_forge_guardian',
-    bossName: 'ANCIENT FORGE SENTINEL'
+    bossName: 'CORRUPTED FORGE GUARDIAN'
   },
   6: {
     waves: [
       { enemies: ['ice_monster', 'ice_monster', 'blade_quartz', 'ice_monster'] },
-      { enemies: ['ice_gargoyle', 'ice_monster', 'blade_quartz', 'ice_gargoyle', 'ice_monster'] },
-      { enemies: ['ice_gargoyle', 'ice_monster', 'blade_quartz', 'ice_gargoyle', 'blade_quartz', 'ice_monster'] },
-      { isHugeWave: true, enemies: ['ice_gargoyle', 'ice_gargoyle', 'ice_monster', 'ice_monster', 'blade_quartz', 'blade_quartz', 'ice_monster'] }
+      { enemies: ['snow_monster', 'ice_monster', 'blade_quartz', 'snow_monster', 'ice_monster'] },
+      { enemies: ['snow_monster', 'ice_monster', 'blade_quartz', 'snow_monster', 'blade_quartz', 'ice_monster'] },
+      { isHugeWave: true, enemies: ['snow_monster', 'snow_monster', 'ice_monster', 'ice_monster', 'blade_quartz', 'blade_quartz', 'ice_monster'] }
     ],
     boss: 'boss_jasper',
-    bossName: 'CORRUPTED JASPER & SNOW TITAN'
+    bossName: 'CORRUPTED JASPER'
   },
   7: {
     waves: [
@@ -104,7 +104,7 @@ const EPISODE_WAVES = {
       { isHugeWave: true, enemies: ['robonoid_scout', 'robonoid_scout', 'robonoid_scout', 'destabilizer_soldier', 'destabilizer_soldier', 'destabilizer_soldier', 'blade_quartz'] }
     ],
     boss: 'boss_agate_warden',
-    bossName: 'HOLY BLUE AGATE WARDEN'
+    bossName: 'HOLLY BLUE AGATE'
   },
   8: {
     waves: [
@@ -114,7 +114,7 @@ const EPISODE_WAVES = {
       { isHugeWave: true, enemies: ['destabilizer_soldier', 'destabilizer_soldier', 'robonoid_scout', 'robonoid_scout', 'robonoid_scout', 'destabilizer_soldier', 'destabilizer_soldier'] }
     ],
     boss: 'boss_topaz_fusion',
-    bossName: 'FUSED TOPAZ ENFORCER'
+    bossName: 'TOPAZ FUSION'
   },
   9: {
     waves: [
@@ -124,7 +124,7 @@ const EPISODE_WAVES = {
       { isHugeWave: true, enemies: ['robonoid_scout', 'robonoid_scout', 'destabilizer_soldier', 'destabilizer_soldier', 'destabilizer_soldier', 'robonoid_scout', 'robonoid_scout'] }
     ],
     boss: 'boss_robonoid_titan',
-    bossName: 'ROBONOID HUNTER COLOSSUS'
+    bossName: 'HOMEWORLD ROBONOID COLOSSUS'
   },
   10: {
     waves: [
@@ -134,7 +134,7 @@ const EPISODE_WAVES = {
       { isHugeWave: true, enemies: ['robonoid_scout', 'robonoid_scout', 'robonoid_scout', 'destabilizer_soldier', 'destabilizer_soldier', 'destabilizer_soldier', 'blade_quartz', 'blade_quartz'] }
     ],
     boss: 'boss_white_diamond',
-    bossName: 'WHITE DIAMOND SUPREME MECHA'
+    bossName: 'WHITE DIAMOND'
   }
 };
 
@@ -183,6 +183,75 @@ const ENEMY_TELEGRAPH_BASE = {
   forge_automaton: 0.58
 };
 
+// Lazy zero-alloc GPU cache for 2x supersampled 2-frame enemy/boss cel sprite sheets (window.ENEMY_SPRITES)
+const ENEMY_SPRITE_CACHE = {};
+let _ENEMY_FLASH_CANVAS = null;
+let _ENEMY_FLASH_CTX = null;
+
+function getEnemyFlashBuffer(w, h) {
+  if (typeof document === 'undefined') return null;
+  if (!_ENEMY_FLASH_CANVAS) {
+    try {
+      _ENEMY_FLASH_CANVAS = document.createElement('canvas');
+      _ENEMY_FLASH_CANVAS.width = Math.max(256, w);
+      _ENEMY_FLASH_CANVAS.height = Math.max(256, h);
+      _ENEMY_FLASH_CTX = _ENEMY_FLASH_CANVAS.getContext('2d');
+    } catch (err) {
+      _ENEMY_FLASH_CANVAS = null;
+      _ENEMY_FLASH_CTX = null;
+    }
+  } else if (_ENEMY_FLASH_CANVAS.width < w || _ENEMY_FLASH_CANVAS.height < h) {
+    _ENEMY_FLASH_CANVAS.width = Math.max(_ENEMY_FLASH_CANVAS.width, w);
+    _ENEMY_FLASH_CANVAS.height = Math.max(_ENEMY_FLASH_CANVAS.height, h);
+    _ENEMY_FLASH_CTX = _ENEMY_FLASH_CANVAS.getContext('2d');
+  }
+  return (_ENEMY_FLASH_CANVAS && _ENEMY_FLASH_CTX) ? { canvas: _ENEMY_FLASH_CANVAS, ctx: _ENEMY_FLASH_CTX } : null;
+}
+
+function getEnemySpriteImg(type) {
+  if (typeof window === 'undefined' || !window.ENEMY_SPRITES || !window.ENEMY_SPRITES[type]) return null;
+  let img = ENEMY_SPRITE_CACHE[type];
+  if (!img && typeof Image !== 'undefined') {
+    img = new Image();
+    img.src = window.ENEMY_SPRITES[type];
+    ENEMY_SPRITE_CACHE[type] = img;
+  }
+  return (img && img.complete && img.naturalWidth > 0) ? img : null;
+}
+
+// Calibrated 256x256 cell world heights so painted monster/boss bodies sit right below their HP bars
+const ENEMY_SPRITE_WORLD_HEIGHTS = {
+  centipeetle: 118,
+  acid_centipeetle: 130,
+  winged_centipeetle: 125,
+  blade_quartz: 134,
+  cluster: 135,
+  ice_monster: 109,
+  snow_monster: 117,
+  ice_gargoyle: 118,
+  spire_harpy: 125,
+  volcanic_firebird: 141,
+  forge_automaton: 124,
+  destabilizer_soldier: 117,
+  robonoid_scout: 89,
+  carnelian_enforcer: 110,
+  obsidian: 112,
+  boss_spitter: 244,
+  boss_centipeetle: 233,
+  boss_ice_guardian: 227,
+  boss_cluster_titan: 210,
+  boss_cluster_core: 203,
+  boss_forge_guardian: 210,
+  boss_jasper: 197,
+  boss_quartz_beast: 203,
+  boss_agate_warden: 195,
+  boss_topaz_fusion: 257,
+  boss_robonoid_titan: 215,
+  boss_white_diamond: 262,
+  boss_giant_bird: 300,
+  boss_jasper_dummy: 127
+};
+
 class EnemyManager {
   constructor(groundY, stageWidth = 2600) {
     this.groundY = (typeof groundY === 'number' && !isNaN(groundY) && groundY > 0) ? groundY : 600;
@@ -204,6 +273,8 @@ class EnemyManager {
     this.stageHpScale = 1.0;
     this.telegraphMult = 1.0;
     this.maxAttackers = 2;
+    this.maxAttackTokens = 2;
+    this.activeAttackTokens = 0;
     this.evasionChance = 0;
     this.aiUnpredictability = 0;
     this.eliteChance = 0;
@@ -244,6 +315,7 @@ class EnemyManager {
     this.bossDefeated = false;
     this.pickupsRef = pickupsRef;
     this.enemiesDefeatedInStage = 0;
+    this.activeAttackTokens = 0;
 
     if (difficultyConfig) {
       this.dropRate = difficultyConfig.cookieDropRate ?? difficultyConfig.dropRate ?? 0.38;
@@ -288,7 +360,7 @@ class EnemyManager {
   spawnDummy(x = 1300) {
     this.enemies = [{
       type: 'boss_jasper_dummy',
-      name: 'HOLO-JASPER (TRAINING DUMMY)',
+      name: 'HOLO-JASPER (TRAINING)',
       x,
       y: this.groundY,
       vx: 0,
@@ -307,7 +379,11 @@ class EnemyManager {
       isImmortalDummy: true,
       gemColor: '#f97316',
       gemShape: 'jasper_nose',
-      animTime: 0
+      animTime: 0,
+      warpAnimTimer: 0.36,
+      maxWarpAnim: 0.36,
+      _prevX: x,
+      _prevY: this.groundY
     }];
     this.isBossAlive = true;
     this.bossDefeated = false;
@@ -315,8 +391,8 @@ class EnemyManager {
 
   spawnEnemy(type, x = 1200, customY = null) {
     const isBoss = type.startsWith('boss_');
-    const isFlyer = (type.includes('wing') || type.includes('harpy') || type.includes('bird') || type.includes('gargoyle') || type.includes('scout') || type.includes('drone') || type === 'boss_giant_bird' || type === 'boss_cluster_core' || type === 'boss_white_diamond');
-    const isJumper = (type === 'cluster' || type === 'blade_quartz' || type === 'acid_centipeetle' || type === 'snow_monster' || type === 'carnelian_enforcer' || type === 'boss_jasper' || type === 'boss_cluster_titan');
+    const isFlyer = (type.includes('harpy') || type.includes('bird') || type.includes('gargoyle') || type.includes('scout') || type.includes('drone') || type === 'boss_giant_bird' || type === 'boss_cluster_core' || type === 'boss_white_diamond');
+    const isJumper = (type === 'cluster' || type === 'blade_quartz' || type === 'acid_centipeetle' || type === 'winged_centipeetle' || type === 'snow_monster' || type === 'carnelian_enforcer' || type === 'boss_jasper' || type === 'boss_cluster_titan');
 
     const movementType = isFlyer ? 'fly' : (isJumper ? 'jump' : 'walk');
     const initialY = customY !== null ? customY : (isFlyer ? (210 + Math.random() * 80) : this.groundY);
@@ -340,16 +416,28 @@ class EnemyManager {
       attackTimer: 0,
       hurtTimer: 0,
       movementType,
+      isFlyer,
+      isGrounded: !isFlyer,
       isBoss,
       spawnAnimTimer: isBoss ? 0.92 : 0.52,
       maxSpawnAnim: isBoss ? 0.92 : 0.52,
+      warpAnimTimer: 0,
+      maxWarpAnim: 0.32,
+      _prevX: x,
+      _prevY: initialY,
       flyAltitude: isFlyer ? initialY : null,
-      jumpCooldown: isJumper ? (1.5 + Math.random() * 1.5) : null,
+      jumpCooldown: 0.8 + Math.random() * 1.4,
+      dropThroughTimer: 0,
+      isCeilingCrawl: false,
+      ceilingPlatform: null,
+      ceilingCrawlTimer: 0,
+      ceilingCrawlCooldown: 2.0 + Math.random() * 2.5,
+      scuttleBurstCooldown: 1.5 + Math.random() * 2.0,
       feintCooldown: 1.0 + Math.random() * 1.5,
       burstTimer: 0,
       diveTimer: 0,
       isFrenzied: false,
-      name: 'Corrupted Gem',
+      name: 'CORRUPTED GEM',
       animTime: Math.random() * 10,
       hitRecoilX: 0,
       shieldActive: (type === 'destabilizer_soldier' || type === 'boss_agate_warden'),
@@ -369,7 +457,7 @@ class EnemyManager {
       enemy.visualScale = 1.50;
       enemy.gemColor = '#22c55e';
       enemy.gemShape = 'centipeetle';
-      enemy.name = 'Centipeetle Hatchling';
+      enemy.name = 'CENTIPEETLE HATCHLING';
     } else if (type === 'acid_centipeetle') {
       enemy.hp = Math.round(45 * this.hpMult);
       enemy.maxHp = enemy.hp;
@@ -379,7 +467,7 @@ class EnemyManager {
       enemy.visualScale = 1.52;
       enemy.gemColor = '#4ade80';
       enemy.gemShape = 'centipeetle';
-      enemy.name = 'Acid Centipeetle';
+      enemy.name = 'ACID CENTIPEETLE';
     } else if (type === 'blade_quartz') {
       enemy.hp = Math.round(90 * this.hpMult);
       enemy.maxHp = enemy.hp;
@@ -389,7 +477,7 @@ class EnemyManager {
       enemy.visualScale = 1.42;
       enemy.gemColor = '#f43f5e';
       enemy.gemShape = 'teardrop';
-      enemy.name = 'Blade Quartz Beast';
+      enemy.name = 'CORRUPTED QUARTZ SOLDIER';
     } else if (type === 'cluster') {
       enemy.hp = Math.round(65 * this.hpMult);
       enemy.maxHp = enemy.hp;
@@ -399,7 +487,7 @@ class EnemyManager {
       enemy.visualScale = 1.58;
       enemy.gemColor = '#c084fc';
       enemy.gemShape = 'cluster_shard';
-      enemy.name = 'Cluster Fusion Mutant';
+      enemy.name = 'CLUSTER SHARD MUTANT';
     } else if (type === 'ice_monster') {
       enemy.hp = Math.round(85 * this.hpMult);
       enemy.maxHp = enemy.hp;
@@ -409,7 +497,7 @@ class EnemyManager {
       enemy.visualScale = 1.42;
       enemy.gemColor = '#38bdf8';
       enemy.gemShape = 'ice_prism';
-      enemy.name = 'Ice Spire Puffer';
+      enemy.name = 'CORRUPTED ICE QUARTZ';
     } else if (type === 'boss_spitter') {
       enemy.hp = Math.round(350 * this.hpMult);
       enemy.maxHp = enemy.hp;
@@ -419,10 +507,10 @@ class EnemyManager {
       enemy.visualScale = 1.38;
       enemy.gemColor = '#15803d';
       enemy.gemShape = 'centipeetle_mother';
-      enemy.name = 'Alpha Centipeetle Leader';
+      enemy.name = 'MOTHER CENTIPEETLE (NEPHRITE)';
       this.isBossAlive = true;
     } else if (type === 'boss_quartz_beast') {
-      enemy.hp = Math.round(550 * this.hpMult);
+      enemy.hp = Math.round(465 * this.hpMult);
       enemy.maxHp = enemy.hp;
       enemy.speed = Math.round(105 * this.speedMult);
       enemy.width = 165;
@@ -430,10 +518,10 @@ class EnemyManager {
       enemy.visualScale = 1.36;
       enemy.gemColor = '#0284c7';
       enemy.gemShape = 'ocean_jasper';
-      enemy.name = 'Corrupted Quartz Titan';
+      enemy.name = 'CORRUPTED OCEAN JASPER';
       this.isBossAlive = true;
     } else if (type === 'boss_cluster_titan') {
-      enemy.hp = Math.round(650 * this.hpMult);
+      enemy.hp = Math.round(545 * this.hpMult);
       enemy.maxHp = enemy.hp;
       enemy.speed = Math.round(115 * this.speedMult);
       enemy.width = 148;
@@ -441,10 +529,10 @@ class EnemyManager {
       enemy.visualScale = 1.36;
       enemy.gemColor = '#9333ea';
       enemy.gemShape = 'cluster_shard';
-      enemy.name = 'Kindergarten Amalgam Titan';
+      enemy.name = 'CLUSTER GEM MUTANT';
       this.isBossAlive = true;
     } else if (type === 'boss_ice_guardian') {
-      enemy.hp = Math.round(750 * this.hpMult);
+      enemy.hp = Math.round(630 * this.hpMult);
       enemy.maxHp = enemy.hp;
       enemy.speed = Math.round(110 * this.speedMult);
       enemy.width = 158;
@@ -452,10 +540,10 @@ class EnemyManager {
       enemy.visualScale = 1.35;
       enemy.gemColor = '#0284c7';
       enemy.gemShape = 'ice_prism';
-      enemy.name = 'Ancient Spire Colossus';
+      enemy.name = 'CORRUPTED ICE MONSTER';
       this.isBossAlive = true;
     } else if (type === 'boss_jasper') {
-      enemy.hp = Math.round(1200 * this.hpMult);
+      enemy.hp = Math.round(985 * this.hpMult);
       enemy.maxHp = enemy.hp;
       enemy.speed = Math.round(140 * this.speedMult);
       enemy.width = 136;
@@ -463,10 +551,10 @@ class EnemyManager {
       enemy.visualScale = 1.35;
       enemy.gemColor = '#ea580c';
       enemy.gemShape = 'jasper_diamond';
-      enemy.name = 'CORRUPTED JASPER & SNOW TITAN';
+      enemy.name = 'CORRUPTED JASPER';
       this.isBossAlive = true;
     } else if (type === 'boss_cluster_core') {
-      enemy.hp = Math.round(850 * this.hpMult);
+      enemy.hp = Math.round(710 * this.hpMult);
       enemy.maxHp = enemy.hp;
       enemy.speed = Math.round(85 * this.speedMult);
       enemy.width = 148;
@@ -474,10 +562,10 @@ class EnemyManager {
       enemy.visualScale = 1.34;
       enemy.gemColor = '#c084fc';
       enemy.gemShape = 'cluster_shard';
-      enemy.name = 'GEO-WEAPON CLUSTER CORE';
+      enemy.name = 'THE CLUSTER (GEO-WEAPON)';
       this.isBossAlive = true;
     } else if (type === 'boss_forge_guardian') {
-      enemy.hp = Math.round(950 * this.hpMult);
+      enemy.hp = Math.round(790 * this.hpMult);
       enemy.maxHp = enemy.hp;
       enemy.speed = Math.round(100 * this.speedMult);
       enemy.width = 150;
@@ -485,10 +573,10 @@ class EnemyManager {
       enemy.visualScale = 1.34;
       enemy.gemColor = '#ea580c';
       enemy.gemShape = 'teardrop';
-      enemy.name = 'ANCIENT FORGE SENTINEL';
+      enemy.name = 'CORRUPTED FORGE GUARDIAN';
       this.isBossAlive = true;
     } else if (type === 'boss_agate_warden') {
-      enemy.hp = Math.round(1050 * this.hpMult);
+      enemy.hp = Math.round(880 * this.hpMult);
       enemy.maxHp = enemy.hp;
       enemy.speed = Math.round(115 * this.speedMult);
       enemy.width = 124;
@@ -496,10 +584,10 @@ class EnemyManager {
       enemy.visualScale = 1.32;
       enemy.gemColor = '#0284c7';
       enemy.gemShape = 'ocean_jasper';
-      enemy.name = 'HOLY BLUE AGATE WARDEN';
+      enemy.name = 'HOLLY BLUE AGATE';
       this.isBossAlive = true;
     } else if (type === 'boss_topaz_fusion') {
-      enemy.hp = Math.round(1200 * this.hpMult);
+      enemy.hp = Math.round(1000 * this.hpMult);
       enemy.maxHp = enemy.hp;
       enemy.speed = Math.round(95 * this.speedMult);
       enemy.width = 145;
@@ -507,10 +595,10 @@ class EnemyManager {
       enemy.visualScale = 1.32;
       enemy.gemColor = '#fbbf24';
       enemy.gemShape = 'cluster_shard';
-      enemy.name = 'FUSED TOPAZ ENFORCER';
+      enemy.name = 'TOPAZ FUSION';
       this.isBossAlive = true;
     } else if (type === 'boss_robonoid_titan') {
-      enemy.hp = Math.round(1350 * this.hpMult);
+      enemy.hp = Math.round(1120 * this.hpMult);
       enemy.maxHp = enemy.hp;
       enemy.speed = Math.round(100 * this.speedMult);
       enemy.width = 155;
@@ -518,11 +606,11 @@ class EnemyManager {
       enemy.visualScale = 1.34;
       enemy.gemColor = '#10b981';
       enemy.gemShape = 'centipeetle';
-      enemy.name = 'ROBONOID HUNTER COLOSSUS';
+      enemy.name = 'HOMEWORLD ROBONOID COLOSSUS';
       this.isBossAlive = true;
     } else if (type === 'boss_white_diamond') {
       // Grand Climax Supreme Boss (Era 3 Healing & Peace)
-      enemy.hp = Math.round(1800 * this.hpMult);
+      enemy.hp = Math.round(1480 * this.hpMult);
       enemy.maxHp = enemy.hp;
       enemy.speed = Math.round(85 * this.speedMult);
       enemy.width = 175;
@@ -530,7 +618,7 @@ class EnemyManager {
       enemy.visualScale = 1.40;
       enemy.gemColor = '#ffffff';
       enemy.gemShape = 'jasper_diamond';
-      enemy.name = 'WHITE DIAMOND SUPREME MECHA';
+      enemy.name = 'WHITE DIAMOND';
       this.isBossAlive = true;
     } else if (type === 'robonoid_scout') {
       enemy.hp = Math.round(55 * this.hpMult);
@@ -541,7 +629,7 @@ class EnemyManager {
       enemy.visualScale = 1.45;
       enemy.gemColor = '#84cc16';
       enemy.gemShape = 'centipeetle';
-      enemy.name = 'Flask Robonoid Scout';
+      enemy.name = 'FLASK ROBONOID';
     } else if (type === 'forge_automaton') {
       enemy.hp = Math.round(75 * this.hpMult);
       enemy.maxHp = enemy.hp;
@@ -551,7 +639,7 @@ class EnemyManager {
       enemy.visualScale = 1.42;
       enemy.gemColor = '#f97316';
       enemy.gemShape = 'teardrop';
-      enemy.name = 'Forge Automaton';
+      enemy.name = 'HOMEWORLD FORGE CONSTRUCT';
     } else if (type === 'destabilizer_soldier') {
       enemy.hp = Math.round(80 * this.hpMult);
       enemy.maxHp = enemy.hp;
@@ -561,7 +649,7 @@ class EnemyManager {
       enemy.visualScale = 1.38;
       enemy.gemColor = '#38bdf8';
       enemy.gemShape = 'ice_prism';
-      enemy.name = 'Destabilizer Guard';
+      enemy.name = 'HOMEWORLD RUBY GUARD';
     } else if (type === 'winged_centipeetle') {
       // Lore: Aerial winged spitters from Gem Glow
       enemy.hp = Math.round(45 * this.hpMult);
@@ -572,7 +660,7 @@ class EnemyManager {
       enemy.visualScale = 1.48;
       enemy.gemColor = '#22c55e';
       enemy.gemShape = 'centipeetle';
-      enemy.name = 'Winged Centipeetle';
+      enemy.name = 'WINGED CENTIPEETLE';
     } else if (type === 'spire_harpy') {
       // Lore: Celestial Spire winged corrupted gem
       enemy.hp = Math.round(60 * this.hpMult);
@@ -583,7 +671,7 @@ class EnemyManager {
       enemy.visualScale = 1.48;
       enemy.gemColor = '#06b6d4';
       enemy.gemShape = 'teardrop';
-      enemy.name = 'Spire Harpy';
+      enemy.name = 'CORRUPTED SPIRE BIRD';
     } else if (type === 'volcanic_firebird') {
       // Lore: Magma mantle flying corruption
       enemy.hp = Math.round(65 * this.hpMult);
@@ -594,9 +682,9 @@ class EnemyManager {
       enemy.visualScale = 1.48;
       enemy.gemColor = '#f97316';
       enemy.gemShape = 'teardrop';
-      enemy.name = 'Volcanic Firebird';
+      enemy.name = 'CORRUPTED FIREBIRD';
     } else if (type === 'ice_gargoyle') {
-      // Lore: Glacial northern tundra flying gargoyle
+      // Lore: Glacial northern tundra flying corruption
       enemy.hp = Math.round(70 * this.hpMult);
       enemy.maxHp = enemy.hp;
       enemy.speed = Math.round(135 * this.speedMult);
@@ -605,7 +693,7 @@ class EnemyManager {
       enemy.visualScale = 1.48;
       enemy.gemColor = '#38bdf8';
       enemy.gemShape = 'ice_prism';
-      enemy.name = 'Glacial Ice Gargoyle';
+      enemy.name = 'CORRUPTED FROST BIRD';
     } else if (type === 'snow_monster') {
       enemy.hp = Math.round(92 * this.hpMult);
       enemy.maxHp = enemy.hp;
@@ -615,7 +703,7 @@ class EnemyManager {
       enemy.visualScale = 1.44;
       enemy.gemColor = '#bae6fd';
       enemy.gemShape = 'ice_prism';
-      enemy.name = 'Tundra Snow Beast';
+      enemy.name = 'CORRUPTED SNOW MONSTER';
     } else if (type === 'carnelian_enforcer') {
       enemy.hp = Math.round(98 * this.hpMult);
       enemy.maxHp = enemy.hp;
@@ -625,7 +713,7 @@ class EnemyManager {
       enemy.visualScale = 1.44;
       enemy.gemColor = '#fb923c';
       enemy.gemShape = 'teardrop';
-      enemy.name = 'Carnelian Enforcer';
+      enemy.name = 'CARNELIAN QUARTZ GUARD';
     } else if (type === 'obsidian') {
       enemy.hp = Math.round(110 * this.hpMult);
       enemy.maxHp = enemy.hp;
@@ -635,9 +723,9 @@ class EnemyManager {
       enemy.visualScale = 1.45;
       enemy.gemColor = '#f43f5e';
       enemy.gemShape = 'teardrop';
-      enemy.name = 'Obsidian Forge Brute';
+      enemy.name = 'CORRUPTED OBSIDIAN';
     } else if (type === 'boss_centipeetle') {
-      enemy.hp = Math.round(420 * this.hpMult);
+      enemy.hp = Math.round(355 * this.hpMult);
       enemy.maxHp = enemy.hp;
       enemy.speed = Math.round(100 * this.speedMult);
       enemy.width = 140;
@@ -645,10 +733,10 @@ class EnemyManager {
       enemy.visualScale = 1.38;
       enemy.gemColor = '#22c55e';
       enemy.gemShape = 'centipeetle_mother';
-      enemy.name = 'Mother Centipeetle Queen';
+      enemy.name = 'MOTHER CENTIPEETLE (NEPHRITE)';
       this.isBossAlive = true;
     } else if (type === 'boss_giant_bird') {
-      enemy.hp = Math.round(620 * this.hpMult);
+      enemy.hp = Math.round(520 * this.hpMult);
       enemy.maxHp = enemy.hp;
       enemy.speed = Math.round(125 * this.speedMult);
       enemy.width = 165;
@@ -656,7 +744,7 @@ class EnemyManager {
       enemy.visualScale = 1.38;
       enemy.gemColor = '#38bdf8';
       enemy.gemShape = 'ice_prism';
-      enemy.name = 'Ancient Spire Giant Bird';
+      enemy.name = 'GIANT CORRUPTED BIRD';
       this.isBossAlive = true;
     }
 
@@ -742,7 +830,53 @@ class EnemyManager {
     return { sepVx, crowdedSameSide };
   }
 
+  countActiveAttackTokens() {
+    let activeCount = 0;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const en = this.enemies[i];
+      if (!en || en.isBoss || en.isPoofed || en.isPoofing || en.isImmortalDummy) continue;
+      const holdingAttack = (en.windup > 0) || ((en.attackVisualTimer || 0) > 0.05) || !!en.hasAttackToken;
+      if (holdingAttack) activeCount++;
+    }
+    return activeCount;
+  }
+
+  tryAcquireAttackToken(enemy) {
+    if (!enemy || enemy.isPoofed || enemy.isPoofing || enemy.isImmortalDummy) return false;
+    if (enemy.isBoss) return true; // Independent boss attack token
+    if (enemy.hasAttackToken) return true;
+    const cap = Math.min(this.maxAttackTokens || 2, this.maxAttackers || 2);
+    if ((this.activeAttackTokens || 0) < cap) {
+      enemy.hasAttackToken = true;
+      this.activeAttackTokens = (this.activeAttackTokens || 0) + 1;
+      return true;
+    }
+    return false;
+  }
+
+  releaseAttackToken(enemy) {
+    if (!enemy) return;
+    if (enemy.hasAttackToken) {
+      enemy.hasAttackToken = false;
+      this.activeAttackTokens = Math.max(0, (this.activeAttackTokens || 0) - 1);
+    }
+  }
+
   update(dt, player, audioEngine, particles, projectiles, onPoofed, platforms = [], player2 = null) {
+    // Reconcile & count active non-boss attack tokens at the start of each frame (MAX_ATTACK_TOKENS = 2)
+    for (let ti = 0; ti < this.enemies.length; ti++) {
+      const te = this.enemies[ti];
+      if (!te || te.isBoss) continue;
+      const isActivelyAttacking = (te.windup > 0) || ((te.attackVisualTimer || 0) > 0.05);
+      if (!isActivelyAttacking && te.aiState === 'windup') {
+        te.aiState = 'approach';
+      }
+      if (te.hasAttackToken && (!isActivelyAttacking || te.isPoofed || te.isPoofing || (te.hurtTimer > 0 && !(te.hyperArmorTimer > 0)))) {
+        te.hasAttackToken = false;
+      }
+    }
+    this.activeAttackTokens = this.countActiveAttackTokens();
+
     // Top-Center Boss Bar Synchronization (Cached DOM references for zero frame hitches)
     if (!this.domBoss && typeof document !== 'undefined') {
       this.domBoss = {
@@ -776,10 +910,12 @@ class EnemyManager {
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (e.isPoofed) {
+        this.releaseAttackToken(e);
         this.enemies.splice(i, 1);
         continue;
       }
       if (e.isPoofing) {
+        this.releaseAttackToken(e);
         e.poofTimer -= dt;
         e.vx *= 0.8;
         e.vy *= 0.8;
@@ -805,14 +941,35 @@ class EnemyManager {
         continue;
       }
       e.animTime += dt;
+      if (e.warpAnimTimer && e.warpAnimTimer > 0) {
+        e.warpAnimTimer = Math.max(0, e.warpAnimTimer - dt);
+      }
+      if (e._prevX !== undefined && Math.hypot(e.x - e._prevX, e.y - e._prevY) > 150) {
+        e.warpAnimTimer = 0.32;
+        e.maxWarpAnim = 0.32;
+      }
       if (e.spawnAnimTimer && e.spawnAnimTimer > 0) {
         e.spawnAnimTimer = Math.max(0, e.spawnAnimTimer - dt);
         if (e.spawnAnimTimer <= 0 && particles) {
           particles.addSparkle(e.x, e.y - e.height * 0.45, e.gemColor || '#c084fc', e.isBoss ? 24 : 10, 5);
         }
+        e._prevX = e.x;
+        e._prevY = e.y;
         continue;
       }
       if (e.hurtTimer > 0) e.hurtTimer -= dt;
+      if (e._launchSmokeCd > 0) e._launchSmokeCd = Math.max(0, e._launchSmokeCd - dt);
+      if (e._wallBounceCd > 0) e._wallBounceCd = Math.max(0, e._wallBounceCd - dt);
+      if (e.hurtTimer > 0.05 && (Math.abs(e.vx) > 250 || e.vy < -250)) {
+        if ((e._launchSmokeCd || 0) <= 0) {
+          e._launchSmokeCd = 0.045;
+          if (particles && particles.addLaunchSmokePuff) {
+            const trailX = e.x - Math.sign(e.vx || 0) * 10;
+            const trailY = e.y - (e.height || 48) * 0.45;
+            particles.addLaunchSmokePuff(trailX, trailY, e.vx, e.vy, e.gemColor || '#e2e8f0');
+          }
+        }
+      }
       if (e.hitRecoilX) {
         e.hitRecoilX *= Math.pow(0.0015, dt);
         if (Math.abs(e.hitRecoilX) < 0.25) e.hitRecoilX = 0;
@@ -854,6 +1011,12 @@ class EnemyManager {
           particles.addSparkle(e.x + (Math.random() * 18 - 9), e.y - e.height * (0.35 + Math.random() * 0.4), '#f97316', 2, 2);
         }
         if (e.hp <= 0 && !e.isPoofed) {
+          if (e.isBoss && !e.isPoofing && !e.isImmortalDummy) {
+            const koY = e.y - (e.height || 48) * 0.5;
+            if (particles && particles.addBossKOLightning) particles.addBossKOLightning(e.x, koY, e.gemColor || '#f43f5e');
+            if (this.gameRef && this.gameRef.triggerHitstop) this.gameRef.triggerHitstop(0.09, 7.5, (e.facing || 1) * -6, -3);
+            if (this.gameRef && this.gameRef.triggerCameraZoom) this.gameRef.triggerCameraZoom(0.14, 0.38, e.x, koY);
+          }
           e.isPoofed = true;
           this.poofEnemy(e, i, particles, audioEngine, onPoofed);
           continue;
@@ -864,6 +1027,7 @@ class EnemyManager {
       if (e.hurtTimer > 0 && e.windup > 0 && !(e.hyperArmorTimer > 0)) {
         e.windup = 0;
         e.aiState = 'staggered';
+        this.releaseAttackToken(e);
       }
 
       // Low-HP Corruption Frenzy (Medium+ difficulties): desperate speed burst & erratic aggression
@@ -882,6 +1046,8 @@ class EnemyManager {
         e.attackCooldown = Math.max(0.75, e.attackCooldown * 0.72);
         e.speed *= 1.22;
         e.windup = 0;
+        e.warpAnimTimer = 0.32;
+        e.maxWarpAnim = 0.32;
         audioEngine.playSfx('overdrive');
         for (const dir of [-1, 1]) {
           projectiles.push({
@@ -912,37 +1078,85 @@ class EnemyManager {
       }
       const dx = targetPlayer.x - e.x;
       const dy = targetPlayer.y - e.y;
-      e.facing = dx >= 0 ? 1 : -1;
+      if (!(e.hurtTimer > 0)) {
+        e.facing = dx >= 0 ? 1 : -1;
+      }
 
       if (e.feintCooldown > 0) e.feintCooldown -= dt;
       if (e.burstTimer > 0) e.burstTimer -= dt;
       if (e.diveTimer > 0) e.diveTimer -= dt;
       if (e.bossDashCooldown > 0) e.bossDashCooldown -= dt;
+      if (e.dropThroughTimer > 0) e.dropThroughTimer = Math.max(0, e.dropThroughTimer - dt);
+      if (e.ceilingCrawlCooldown > 0) e.ceilingCrawlCooldown = Math.max(0, e.ceilingCrawlCooldown - dt);
+      if (e.scuttleBurstCooldown > 0) e.scuttleBurstCooldown = Math.max(0, e.scuttleBurstCooldown - dt);
+      if (e.jumpCooldown === undefined || e.jumpCooldown === null) e.jumpCooldown = 0.8 + Math.random() * 1.4;
+      if (e.jumpCooldown > 0) e.jumpCooldown = Math.max(0, e.jumpCooldown - dt);
 
-      // Difficulty-driven erratic feint / ambush roll (bosses are ALWAYS highly unpredictable)
+      const isCentipeetle = (e.type === 'centipeetle' || e.type === 'acid_centipeetle' || e.type === 'winged_centipeetle');
+      const isFlyerNow = (e.movementType === 'fly');
+
+      // Difficulty-driven erratic feint / ambush roll (bosses have varied unpredictable cadence: leap-pounce, hop-back evade, teleport flank)
       const effUnpred = e.isBoss ? Math.max(unpred, e.phase2 ? 0.94 : 0.80) : unpred;
-      if (effUnpred > 0.1 && !e.isImmortalDummy && e.hurtTimer <= 0 && e.windup <= 0 && (e.feintCooldown || 0) <= 0) {
+      if (effUnpred > 0.1 && !e.isImmortalDummy && !e.isCeilingCrawl && e.hurtTimer <= 0 && e.windup <= 0 && (e.feintCooldown || 0) <= 0) {
         e.feintCooldown = e.isBoss
-          ? Math.max(0.55, (1.65 - effUnpred * 0.9) + Math.random() * 0.85)
+          ? Math.max(0.55, (1.55 - effUnpred * 0.85) + Math.random() * 0.95)
           : Math.max(0.85, (2.7 - effUnpred * 1.4) + Math.random() * 1.4);
         const gapToP = Math.abs(dx);
-        if (Math.random() < effUnpred * (e.isBoss ? 0.86 : 0.72) && gapToP < (e.isBoss ? 560 : 420)) {
-          if (e.movementType === 'fly') {
-            e.diveTimer = 0.65;
-            e.vx = e.facing * e.speed * 1.5;
+        const bossGrounded = !isFlyerNow && (e.y >= this.groundY - 2 || !!e.currentPlatform);
+        if (Math.random() < effUnpred * (e.isBoss ? 0.88 : 0.72) && gapToP < (e.isBoss ? 580 : 420)) {
+          if (isFlyerNow) {
+            // Flying bosses (e.g., White Diamond, Cluster Core, Giant Bird): occasional teleport flank or dive
+            const canTeleportBoss = e.isBoss && (e.bossDashCooldown || 0) <= 0 && (e.type === 'boss_white_diamond' || e.type === 'boss_cluster_core' || e.phase2) && Math.random() < 0.36;
+            if (canTeleportBoss) {
+              e.bossDashCooldown = 3.0 + Math.random() * 1.2;
+              const flankSide = dx >= 0 ? 1 : -1;
+              const maxArenaX = (this.stageWidth || 2600) - 90;
+              e.x = Math.max(90, Math.min(maxArenaX, targetPlayer.x + flankSide * (170 + Math.random() * 80)));
+              e.warpAnimTimer = 0.32;
+              e.maxWarpAnim = 0.32;
+              if (particles) particles.addSparkle(e.x, e.y - 40, e.gemColor || '#e0f2fe', 14, 5);
+            } else {
+              e.diveTimer = 0.65;
+              e.vx = e.facing * e.speed * 1.5;
+            }
+          } else if (e.isBoss && (e.bossDashCooldown || 0) <= 0 && (e.type === 'boss_agate_warden' || e.phase2) && gapToP > 170 && gapToP < 520 && Math.random() < 0.34) {
+            // Boss Teleport Flank behind the player
+            e.bossDashCooldown = 2.8 + Math.random() * 1.1;
+            const flankSide = dx >= 0 ? 1 : -1;
+            const maxArenaX = (this.stageWidth || 2600) - 90;
+            e.x = Math.max(90, Math.min(maxArenaX, targetPlayer.x + flankSide * (145 + Math.random() * 65)));
+            e.y = Math.min(this.groundY, targetPlayer.y);
+            e.vy = -140;
+            e.isGrounded = false;
+            e.currentPlatform = null;
+            e.warpAnimTimer = 0.32;
+            e.maxWarpAnim = 0.32;
+            if (particles) particles.addSparkle(e.x, e.y - 35, e.gemColor || '#c084fc', 14, 5);
+          } else if (e.isBoss && bossGrounded && targetPlayer.y < e.y - 48 && gapToP < 420 && Math.random() < 0.62) {
+            // Boss Leap-Pounce onto player's elevated platform
+            e.bossDashCooldown = 2.1 + Math.random() * 0.9;
+            e.vy = -(620 + Math.random() * 90);
+            e.vx = e.facing * Math.max(260, e.speed * 1.65);
+            e.isGrounded = false;
+            e.currentPlatform = null;
+            if (particles) particles.addPoof(e.x, e.y - 20, e.gemColor || '#f59e0b');
           } else if (e.isBoss && (e.bossDashCooldown || 0) <= 0 && gapToP > 140 && gapToP < 480 && Math.random() < 0.45) {
             // Terrifying Boss Shadow-Lunge Ambush
-            e.bossDashCooldown = 2.6;
+            e.bossDashCooldown = 2.5 + Math.random() * 0.8;
             e.burstTimer = 0.55;
+            e.warpAnimTimer = 0.28;
+            e.maxWarpAnim = 0.28;
             e.vy = -340;
             e.vx = e.facing * Math.max(360, e.speed * 2.15);
+            e.isGrounded = false;
             e.currentPlatform = null;
             if (particles) particles.addPoof(e.x, e.y - 35, e.gemColor || '#ef4444');
-          } else if (gapToP < 130 && (e.y >= this.groundY - 2 || e.currentPlatform)) {
-            // Sudden feint hop-back or aggressive vault
-            const backstep = Math.random() < 0.52;
+          } else if (gapToP < 135 && bossGrounded) {
+            // Sudden feint hop-back evade or aggressive vault
+            const backstep = Math.random() < (e.isBoss ? 0.56 : 0.52);
             e.vy = backstep ? -420 : -560;
             e.vx = (backstep ? -e.facing : e.facing) * Math.max(250, e.speed * 1.65);
+            e.isGrounded = false;
             e.currentPlatform = null;
           } else {
             // Sudden adrenaline rush lunge
@@ -952,10 +1166,17 @@ class EnemyManager {
         }
       }
 
+      // Centipeetle agile scuttling speed-bursts
+      if (isCentipeetle && !e.isCeilingCrawl && !e.isImmortalDummy && e.hurtTimer <= 0 && e.windup <= 0 && e.scuttleBurstCooldown <= 0 && Math.abs(dx) > 70 && Math.abs(dx) < 360) {
+        e.burstTimer = Math.max(e.burstTimer || 0, 0.44 + Math.random() * 0.26);
+        e.scuttleBurstCooldown = 2.2 + Math.random() * 1.8;
+      }
+
       const burstMult = e.burstTimer > 0 ? 1.62 : (e.isFrenzied ? 1.15 : 1.0);
 
-      if (e.movementType === 'fly') {
+      if (isFlyerNow) {
         // --- 1. FLYING CORRUPTED GEM (2D Aerial Cruising & Divebombs) ---
+        e.isGrounded = false;
         e.flyAltitude = e.flyAltitude || (210 + Math.random() * 80);
         const hoverWave = Math.sin(e.animTime * 2.8 + e.x * 0.01) * 35;
         let targetY = e.flyAltitude + hoverWave;
@@ -969,43 +1190,150 @@ class EnemyManager {
 
         if (e.hurtTimer <= 0) {
           const gap = Math.abs(dx);
-          const pref = e.preferredRange || 180;
+          const waitingForToken = !e.isBoss && !e.hasAttackToken && e.windup <= 0 && (e.attackVisualTimer || 0) <= 0.05 && (this.activeAttackTokens || 0) >= (this.maxAttackTokens || 2);
+          const pref = waitingForToken ? (165 + Math.sin((e.animTime || 0) * 1.8 + i * 1.9) * 32) : (e.preferredRange || 180);
           const flySpeed = e.speed * burstMult * (e.windup > 0 ? 0.25 : 0.92);
           if (gap > pref + 24) e.vx = e.facing * flySpeed;
           else if (gap < pref - 34) e.vx = -e.facing * flySpeed;
+          else if (waitingForToken) e.vx = (Math.sin((e.animTime || 0) * 2.1 + i * 2.3) >= 0 ? 1 : -1) * flySpeed * 0.45;
           else e.vx *= 0.9;
         } else {
           e.vx *= 0.94;
         }
         e.x += e.vx * dt;
 
-      } else if (e.movementType === 'jump') {
-        // --- 2. JUMPING CORRUPTED GEM (Pounces, Flanking & Platform Leaping) ---
-        if (e.hurtTimer <= 0) {
+      } else if (e.isCeilingCrawl && e.ceilingPlatform) {
+        // --- 1B. CENTIPEETLE UPSIDE-DOWN PLATFORM-UNDERSIDE CRAWL & AMBUSH ---
+        e.ceilingCrawlTimer -= dt;
+        const cPlat = e.ceilingPlatform;
+        const scuttleDir = dx >= 0 ? 1 : -1;
+        e.vx = scuttleDir * Math.max(e.speed * 1.28, 155);
+        e.x += e.vx * dt;
+        const crawlWorldH = ENEMY_SPRITE_WORLD_HEIGHTS[e.type] || 118;
+        e.y = cPlat.y + 18 + crawlWorldH * 0.94;
+        e.vy = 0;
+        e.isGrounded = false;
+        e.currentPlatform = null;
+
+        const outOfPlat = (e.x < cPlat.x + 12 || e.x > cPlat.x + cPlat.width - 12);
+        const playerUnderneath = (Math.abs(dx) < 78 && targetPlayer.y > cPlat.y + 16);
+        if (playerUnderneath || e.ceilingCrawlTimer <= 0 || e.hurtTimer > 0 || outOfPlat) {
+          e.isCeilingCrawl = false;
+          e.ceilingPlatform = null;
+          e.ceilingCrawlCooldown = 3.8 + Math.random() * 2.4;
+          e.vy = 180;
+          if (playerUnderneath && e.hurtTimer <= 0 && particles) {
+            particles.addSparkle(e.x, e.y - 20, '#4ade80', 8, 3);
+          }
+        }
+
+      } else {
+        // --- 2 & 3. GROUNDED JUMPERS, CENTIPEETLES & TACTICAL WALKERS ---
+        if (e.evasionCooldown > 0) e.evasionCooldown -= dt;
+
+        // Clear platform reference if enemy walked off a platform ledge
+        if (e.currentPlatform && (e.x < e.currentPlatform.x - 14 || e.x > e.currentPlatform.x + e.currentPlatform.width + 14)) {
+          e.currentPlatform = null;
+        }
+        e.isGrounded = (e.y >= this.groundY - 1 || !!e.currentPlatform);
+
+        if (e.hurtTimer <= 0 && !e.isImmortalDummy) {
           const gap = Math.abs(dx);
-          const pref = e.preferredRange || 70;
-          const jumpSpeed = e.speed * burstMult * (e.windup > 0 ? 0.35 : 1);
+          const pref = e.preferredRange || (e.movementType === 'jump' ? 70 : 60);
+          const moveSpeed = e.speed * burstMult * (e.windup > 0 ? 0.35 : 1);
           const { sepVx, crowdedSameSide } = this._computeCrowdTactics(i, e, targetPlayer, pref);
-          if (crowdedSameSide >= 2 && gap < 110 && e.windup <= 0) e.vx = e.facing * jumpSpeed * 1.18;
-          else if (gap > pref + 20) e.vx = e.facing * jumpSpeed + sepVx * 0.7;
-          else if (gap < pref - 30) e.vx = -e.facing * jumpSpeed * 0.8 + sepVx * 0.7;
-          else e.vx = sepVx * 0.6;
-          if (e.windup > 0 && e.windup < 0.16 && gap > 42) {
-            e.vx = e.facing * (e.speed * 1.55);
+          const waitingForToken = !e.isBoss && !e.hasAttackToken && e.windup <= 0 && (e.attackVisualTimer || 0) <= 0.05 && (this.activeAttackTokens || 0) >= (this.maxAttackTokens || 2);
+
+          if (waitingForToken) {
+            // Non-token enemies smoothly flank / circle at mid-range (130..210px) instead of dogpiling the player hitbox
+            const holdMin = 130;
+            const holdMax = 210;
+            const strafeWave = Math.sin((e.animTime || 0) * 2.0 + i * 2.1);
+            if (gap < holdMin) {
+              e.vx = -e.facing * moveSpeed * 0.85 + sepVx * 0.7;
+            } else if (gap > holdMax) {
+              e.vx = e.facing * moveSpeed * 0.82 + sepVx * 0.7;
+            } else {
+              e.vx = (strafeWave >= 0 ? 1 : -1) * moveSpeed * 0.42 + sepVx * 0.7;
+            }
+            // Optionally reposition onto a nearby elevated platform while waiting for an attack token
+            if (e.isGrounded && e.jumpCooldown <= 0 && platforms && platforms.length > 0 && Math.random() < dt * 0.75) {
+              for (let pi = 0; pi < platforms.length; pi++) {
+                const plat = platforms[pi];
+                const platCx = plat.x + plat.width * 0.5;
+                if (plat.y < e.y - 45 && plat.y > e.y - 210 && Math.abs(platCx - e.x) < 150) {
+                  e.vy = -560;
+                  e.vx = Math.sign(platCx - e.x || e.facing) * Math.max(e.speed * 1.15, 160);
+                  e.isGrounded = false;
+                  e.currentPlatform = null;
+                  e.jumpCooldown = 2.0 + Math.random() * 1.2;
+                  break;
+                }
+              }
+            }
+          } else if (e.movementType === 'jump') {
+            if (crowdedSameSide >= 2 && gap < 110 && e.windup <= 0) e.vx = e.facing * moveSpeed * 1.18;
+            else if (gap > pref + 20) e.vx = e.facing * moveSpeed + sepVx * 0.7;
+            else if (gap < pref - 30) e.vx = -e.facing * moveSpeed * 0.8 + sepVx * 0.7;
+            else e.vx = sepVx * 0.6;
+            if (e.windup > 0 && e.windup < 0.16 && gap > 42) {
+              e.vx = e.facing * (e.speed * 1.55);
+            }
+          } else if (e.hasRanged) {
+            // Ranged tactical kiting: back-hop away if player rushes close!
+            if (gap < 68 && e.isGrounded && e.evasionCooldown <= 0 && e.windup <= 0) {
+              e.vy = -440;
+              e.vx = -e.facing * Math.max(210, e.speed * 1.45);
+              e.isGrounded = false;
+              e.currentPlatform = null;
+              e.evasionCooldown = 2.6 + Math.random() * 0.9;
+            } else if (gap > pref + 18) {
+              e.vx = e.facing * moveSpeed + sepVx * 0.65;
+            } else if (gap < pref - 22) {
+              e.vx = -e.facing * moveSpeed * 0.92 + sepVx * 0.65;
+            } else {
+              e.vx = sepVx * 0.55;
+            }
+          } else {
+            // Melee walkers: flank across if crowded on one side, or close distance & lunge!
+            const flankPass = (crowdedSameSide >= 2 && gap < 110 && e.windup <= 0);
+            if (flankPass) {
+              e.vx = e.facing * (moveSpeed * 1.18);
+            } else if (gap > pref + 14) {
+              e.vx = e.facing * moveSpeed + sepVx * 0.7;
+            } else if (gap < pref - 22) {
+              e.vx = -e.facing * moveSpeed * 0.75 + sepVx * 0.7;
+            } else {
+              e.vx = sepVx * 0.6;
+            }
+
+            // Agile melee dash-step right before swinging
+            if (e.windup > 0 && e.windup < 0.16 && gap > 42 && (e.type === 'blade_quartz' || e.type === 'carnelian_enforcer' || e.type === 'robonoid_scout')) {
+              e.vx = e.facing * (e.speed * 1.55);
+            }
           }
 
-          // Leap onto platforms if player is above, or erratic ambush leap
-          if (e.jumpCooldown === undefined) e.jumpCooldown = 0.9;
-          e.jumpCooldown -= dt;
-          const isGrounded = (e.y >= this.groundY || e.currentPlatform);
-          const shouldJump = isGrounded && e.jumpCooldown <= 0 && ((targetPlayer.y < e.y - 50) || (Math.abs(dx) > 120 && Math.abs(dx) < 340 && Math.random() < (0.55 + unpred * 0.35)));
-          if (shouldJump) {
-            e.vy = -640; // Agile leap to reach elevated platforms
-            e.vx = e.facing * (e.speed * (1.45 + unpred * 0.25));
-            e.isGrounded = false;
-            e.currentPlatform = null;
-            e.jumpCooldown = Math.max(0.95, 2.3 - unpred * 0.9 + Math.random() * 1.1);
-            if (particles) particles.addSparkle(e.x, e.y - 15, e.gemColor || '#c084fc', 8, 3);
+          // Dynamic Platform-Jumping, Pouncing & One-Way Platform Drop-Through AI
+          if (e.isGrounded && e.windup <= 0 && !e.isLeapWindup && e.jumpCooldown <= 0) {
+            const wantsHigherPlatform = (targetPlayer.y < e.y - 58 && gap < 340);
+            const wantsPounce = (gap > 140 && gap < 320 && Math.random() < (e.movementType === 'jump' ? (0.58 + unpred * 0.30) : (0.38 + unpred * 0.32)));
+            if (wantsHigherPlatform || wantsPounce) {
+              let jumpVy = -(490 + Math.random() * 120);
+              if (wantsHigherPlatform) jumpVy = Math.min(jumpVy, -590);
+              e.vy = jumpVy;
+              e.isGrounded = false;
+              e.currentPlatform = null;
+              e.vx = e.facing * Math.max(e.speed * 1.35, 175);
+              e.jumpCooldown = 1.6 + Math.random() * 1.6;
+              if (particles) particles.addSparkle(e.x, e.y - 15, e.gemColor || '#c084fc', 7, 3);
+            } else if (targetPlayer.y > e.y + 70 && e.y < this.groundY - 40) {
+              // Actively drop through one-way platform to chase player vertically
+              e.dropThroughTimer = 0.28;
+              e.isGrounded = false;
+              e.currentPlatform = null;
+              e.vy = 60;
+              e.jumpCooldown = 1.4;
+            }
           }
         } else {
           e.vx *= 0.94;
@@ -1017,112 +1345,83 @@ class EnemyManager {
         e.y += e.vy * dt;
         e.vy += 1200 * dt;
 
-        // Land on platforms
-        if (platforms && platforms.length > 0 && e.vy >= 0) {
+        // Centipeetle upside-down platform-underside cling when leaping beneath a platform above the player
+        if (isCentipeetle && platforms && platforms.length > 0 && e.vy < 40 && e.ceilingCrawlCooldown <= 0 && e.hurtTimer <= 0 && !e.isImmortalDummy) {
           for (const plat of platforms) {
-            if (e.x >= plat.x - 14 && e.x <= plat.x + plat.width + 14) {
-              if (prevEy <= plat.y + 6 && e.y >= plat.y) {
-                e.y = plat.y;
+            const crawlWorldH = ENEMY_SPRITE_WORLD_HEIGHTS[e.type] || 118;
+            const undersideY = plat.y + 18 + crawlWorldH * 0.94;
+            if (e.x >= plat.x + 22 && e.x <= plat.x + plat.width - 22 && targetPlayer.y > plat.y + 24) {
+              if (Math.abs(e.y - undersideY) < 26 && Math.random() < 0.45) {
+                e.isCeilingCrawl = true;
+                e.ceilingPlatform = plat;
+                e.ceilingCrawlTimer = 1.8 + Math.random() * 1.4;
+                e.y = undersideY;
                 e.vy = 0;
-                e.currentPlatform = plat;
+                e.isGrounded = false;
+                e.currentPlatform = null;
                 break;
               }
             }
           }
         }
 
-        if (e.y >= this.groundY) {
-          e.y = this.groundY;
-          e.vy = 0;
-          e.currentPlatform = null;
-        }
-
-      } else {
-        // --- 3. TACTICAL GROUND & PLATFORM WALKER (Flanking, Kiting & Platform Pursuit) ---
-        if (e.evasionCooldown > 0) e.evasionCooldown -= dt;
-        if (e.jumpCooldown > 0) e.jumpCooldown -= dt;
-        if (e.hurtTimer <= 0) {
-          const gap = Math.abs(dx);
-          const pref = e.preferredRange || 60;
-          const walkSpeed = e.speed * burstMult * (e.windup > 0 ? 0.35 : 1);
-          const isGrounded = (e.y >= this.groundY - 1 || !!e.currentPlatform);
-
-          // Soft ally separation + melee bracketing so mobs spread out instead of stacking
-          const { sepVx, crowdedSameSide } = this._computeCrowdTactics(i, e, targetPlayer, pref);
-
-          if (e.hasRanged) {
-            // Ranged tactical kiting: back-hop away if player rushes close!
-            if (gap < 68 && isGrounded && e.evasionCooldown <= 0 && e.windup <= 0) {
-              e.vy = -440;
-              e.vx = -e.facing * Math.max(210, e.speed * 1.45);
-              e.currentPlatform = null;
-              e.evasionCooldown = 2.6 + Math.random() * 0.9;
-            } else if (gap > pref + 18) {
-              e.vx = e.facing * walkSpeed + sepVx * 0.65;
-            } else if (gap < pref - 22) {
-              e.vx = -e.facing * walkSpeed * 0.92 + sepVx * 0.65;
-            } else {
-              e.vx = sepVx * 0.55;
-            }
-          } else {
-            // Melee walkers: flank across if crowded on one side, or close distance & lunge!
-            const flankPass = (crowdedSameSide >= 2 && gap < 110 && e.windup <= 0);
-            if (flankPass) {
-              e.vx = e.facing * (walkSpeed * 1.18);
-            } else if (gap > pref + 14) {
-              e.vx = e.facing * walkSpeed + sepVx * 0.7;
-            } else if (gap < pref - 22) {
-              e.vx = -e.facing * walkSpeed * 0.75 + sepVx * 0.7;
-            } else {
-              e.vx = sepVx * 0.6;
-            }
-
-            // Agile melee dash-step right before swinging (blade_quartz, carnelian_enforcer, robonoid_scout)
-            if (e.windup > 0 && e.windup < 0.16 && gap > 42 && (e.type === 'blade_quartz' || e.type === 'carnelian_enforcer' || e.type === 'robonoid_scout')) {
-              e.vx = e.facing * (e.speed * 1.55);
-            }
-          }
-
-          // Platform-seeking jump when player camps on an upper ledge
-          if (isGrounded && (e.jumpCooldown || 0) <= 0 && targetPlayer.y < e.y - 68 && Math.abs(dx) < 260 && e.windup <= 0) {
-            e.vy = -610;
-            e.vx = e.facing * Math.max(150, e.speed * 1.15);
-            e.currentPlatform = null;
-            e.jumpCooldown = 2.5 + Math.random() * 1.0;
-          }
-        } else {
-          e.vx *= 0.94;
-        }
-        e.x += e.vx * dt;
-
-        const prevEy = e.y;
-        e.y += e.vy * dt;
-        e.vy += 1200 * dt;
-
-        if (platforms && platforms.length > 0 && e.vy >= 0) {
+        // Land on one-way platforms (skipped during dropThroughTimer or ceiling crawl)
+        if (!e.isCeilingCrawl && platforms && platforms.length > 0 && e.vy >= 0 && (e.dropThroughTimer || 0) <= 0) {
           for (const plat of platforms) {
             if (e.x >= plat.x - 14 && e.x <= plat.x + plat.width + 14) {
               if (prevEy <= plat.y + 6 && e.y >= plat.y) {
                 e.y = plat.y;
                 e.vy = 0;
                 e.currentPlatform = plat;
+                e.isGrounded = true;
                 break;
               }
             }
           }
         }
 
-        if (e.y >= this.groundY) {
+        if (!e.isCeilingCrawl && e.y >= this.groundY) {
           e.y = this.groundY;
           e.vy = 0;
           e.currentPlatform = null;
+          e.isGrounded = true;
+        }
+      }
+
+      // Anti-moonwalking facing sync: match facing to actual horizontal velocity unless winding up, striking, or in hurt knockback
+      if (!(e.hurtTimer > 0)) {
+        const isAttackingOrWindup = (e.windup > 0) || ((e.attackVisualTimer || 0) > 0.05) || e.isLeapWindup;
+        if (isAttackingOrWindup) {
+          e.facing = dx >= 0 ? 1 : -1;
+        } else if (Math.abs(e.vx) > 16) {
+          e.facing = e.vx > 0 ? 1 : -1;
         }
       }
 
       // Keep enemies & flying bosses safely inside wide arena bounds (2600px) and vertical playfield
       const maxX = this.stageWidth || 2600;
-      if (e.x < 45) { e.x = 45; e.vx = Math.abs(e.vx) * 0.3; }
-      if (e.x > maxX - 45) { e.x = maxX - 45; e.vx = -Math.abs(e.vx) * 0.3; }
+      const hitLeftWall = e.x <= 48;
+      const hitRightWall = e.x >= maxX - 48;
+      if ((hitLeftWall || hitRightWall) && e.hurtTimer > 0.05 && !e.isImmortalDummy && !(e._wallBounceCd > 0) && Math.abs(e.vx) > 270 && ((hitLeftWall && e.vx < 0) || (hitRightWall && e.vx > 0))) {
+        const wallX = hitLeftWall ? 48 : (maxX - 48);
+        const wallNormal = hitLeftWall ? 1 : -1;
+        e.x = wallX;
+        e.vx = -e.vx * 0.58;
+        e.vy = Math.min(e.vy, -240);
+        e.isGrounded = false;
+        e.hurtTimer = Math.max(e.hurtTimer, 0.42);
+        e._wallBounceCd = 0.55;
+        if (particles && particles.addWallBounceRing) {
+          particles.addWallBounceRing(wallX, e.y - (e.height || 48) * 0.5, wallNormal, '#fde047');
+        }
+        if (audioEngine && audioEngine.playSfx) audioEngine.playSfx('hitHeavy');
+        if (this.gameRef && this.gameRef.triggerHitstop) {
+          this.gameRef.triggerHitstop(0.035, 3.5, wallNormal * 4, 0);
+        }
+      } else {
+        if (e.x < 45) { e.x = 45; e.vx = Math.abs(e.vx) * 0.3; }
+        if (e.x > maxX - 45) { e.x = maxX - 45; e.vx = -Math.abs(e.vx) * 0.3; }
+      }
       if (e.isFlyer || e.isBoss) {
         if (e.y < 110) { e.y = 110; if (e.vy < 0) e.vy = 0; }
         if (e.y > this.groundY) { e.y = this.groundY; if (e.vy > 0) e.vy = 0; }
@@ -1140,16 +1439,16 @@ class EnemyManager {
         e.windup -= dt;
         if (e.windup <= 0) {
           e.windup = 0;
-          e.attackTimer = 0;
+          e.attackTimer = e.isBoss ? -(Math.random() * 0.28) : 0;
           e.aiState = 'recover';
           this.executeEnemyAttack(e, targetPlayer, projectiles, audioEngine, particles);
-          if (e.isBoss) e.punishTimer = e.phase2 ? 0.55 : 0.78;
+          if (e.isBoss) e.punishTimer = e.phase2 ? (0.45 + Math.random() * 0.25) : (0.65 + Math.random() * 0.30);
           if (particles) particles.addSparkle(e.x + e.facing * 24, e.y - 30, e.gemColor || '#ef4444', 8, 4);
         }
       } else if (readyToFire && (e.punishTimer || 0) <= 0) {
-        const committed = this.enemies.reduce((n, other) => n + (other.windup > 0 ? 1 : 0), 0);
-        const hasSlot = e.isBoss || committed < (this.maxAttackers || 2);
+        const hasSlot = this.tryAcquireAttackToken(e);
         if (hasSlot) {
+          e.waitingForToken = false;
           e.windup = this.getEnemyTelegraph(e);
           e.windupMax = e.windup;
           e.aiState = 'windup';
@@ -1181,7 +1480,8 @@ class EnemyManager {
             particles.addHitSpark(e.x, e.y - e.height - 10, tCol, 14, 0);
           }
         } else {
-          // No attack slot: hold fire instead of forming a firing squad
+          // No attack token: hold fire & circle at mid-range instead of forming a firing squad
+          e.waitingForToken = true;
           e.attackTimer = Math.max(0, e.attackCooldown / (this.aggression || 1) - 0.25);
         }
       }
@@ -1240,11 +1540,62 @@ class EnemyManager {
       }
       if (e.attackVisualTimer > 0) {
         e.attackVisualTimer = Math.max(0, e.attackVisualTimer - dt);
+        if (e.attackVisualTimer <= 0.05 && e.windup <= 0) {
+          this.releaseAttackToken(e);
+        }
+      } else if (e.hasAttackToken && e.windup <= 0 && e.state !== 'windup' && e.aiState !== 'windup') {
+        this.releaseAttackToken(e);
       }
+
+      e._prevX = e.x;
+      e._prevY = e.y;
 
       this.checkPlayerAttackCollisions(e, player, projectiles, particles, audioEngine, onPoofed, i);
       if (!e.isPoofed && player2) {
         this.checkPlayerAttackCollisions(e, player2, [], particles, audioEngine, onPoofed, i);
+      }
+    }
+
+    // Soft Separation Repulsion Pass (O(N²)): prevents active enemies from stacking on the exact same X coordinate
+    const enemyCount = this.enemies.length;
+    if (enemyCount > 1) {
+      const sepBlend = Math.min(1, dt * 6.5) * 0.5;
+      for (let i = 0; i < enemyCount; i++) {
+        const a = this.enemies[i];
+        if (!a || a.isPoofed || a.isPoofing || a.isImmortalDummy || a.isCeilingCrawl || (a.spawnAnimTimer > 0)) continue;
+        const aFly = (a.movementType === 'fly' || !!a.isFlyer);
+        const aGrounded = !aFly && !!a.isGrounded;
+        if (!aFly && !aGrounded) continue;
+        for (let j = i + 1; j < enemyCount; j++) {
+          const b = this.enemies[j];
+          if (!b || b.isPoofed || b.isPoofing || b.isImmortalDummy || b.isCeilingCrawl || (b.spawnAnimTimer > 0)) continue;
+          const bFly = (b.movementType === 'fly' || !!b.isFlyer);
+          const bGrounded = !bFly && !!b.isGrounded;
+          if (!((aFly && bFly) || (aGrounded && bGrounded))) continue;
+          if (Math.abs(a.y - b.y) >= 68) continue;
+
+          const minSep = Math.max(52, Math.min(118, ((a.width || 64) + (b.width || 64)) * 0.48));
+          const dSep = a.x - b.x;
+          const dist = Math.abs(dSep);
+          if (dist < minSep) {
+            const dir = dSep !== 0 ? Math.sign(dSep) : (i < j ? -1 : 1);
+            const push = (minSep - dist) * sepBlend;
+            a.x += dir * push;
+            b.x -= dir * push;
+          }
+        }
+      }
+      // Clamp arena bounds after soft separation pass
+      const maxArenaX = this.stageWidth || 2600;
+      for (let i = 0; i < enemyCount; i++) {
+        const e = this.enemies[i];
+        if (!e || e.isPoofed || e.isPoofing || e.isImmortalDummy || e.isCeilingCrawl) continue;
+        if (e.x < 45) e.x = 45;
+        if (e.x > maxArenaX - 45) e.x = maxArenaX - 45;
+        if (e.currentPlatform && (e.x < e.currentPlatform.x - 14 || e.x > e.currentPlatform.x + e.currentPlatform.width + 14)) {
+          e.currentPlatform = null;
+        }
+        e._prevX = e.x;
       }
     }
 
@@ -2168,22 +2519,35 @@ class EnemyManager {
       const projDir = (p.vx && p.vx > 0) ? 1 : ((p.vx && p.vx < 0) ? -1 : player.facing);
       const allowFirstProjZoom = !p._zoomTriggered;
       p._zoomTriggered = true;
+      // 60-FPS DoT/Multi-Hit VFX Throttle: cap per-tick hit sparks/SFX on persistent AoEs (Pearl spears, Jasper comet, etc.)
+      let allowProjVfx = true;
+      if (isPersistentAoE) {
+        const projCdReady = (p._vfxTickCooldown || 0) <= 0 && (nowMs - (p._vfxTickAt || 0)) >= 180;
+        const globalAoeReady = (nowMs - (this._lastAoeVfxAt || 0)) >= 95;
+        allowProjVfx = projCdReady && globalAoeReady;
+        if (allowProjVfx) {
+          p._vfxTickCooldown = 0.18;
+          p._vfxTickAt = nowMs;
+          this._lastAoeVfxAt = nowMs;
+        }
+      }
       this.damageEnemy(e, scaledProjDmg, particles, audioEngine, onPoofed, enemyIndex, p.elementType || null, p.stabMult || 1, {
         ...pStats,
         isMultiHit: isPersistentAoE,
         suppressZoom: !allowFirstProjZoom,
+        suppressVfx: !allowProjVfx,
         attackSlot: isPersistentAoE ? 'L' : 'K',
         attackerX: p.x,
         attackerFacing: projDir
       });
-      if (nowMs - (e._lastSparkAt || 0) >= 85) {
+      if (allowProjVfx && nowMs - (e._lastSparkAt || 0) >= (isPersistentAoE ? 140 : 85)) {
         e._lastSparkAt = nowMs;
-        particles.addSparkle(p.x, p.y, p.color || '#fff', isPersistentAoE ? 4 : 7, 3);
-        particles.addImpactSparks(e.x, e.y - e.height / 2, projDir, p.color || '#fde047', isPersistentAoE ? 4 : 6);
+        particles.addSparkle(p.x, p.y, p.color || '#fff', isPersistentAoE ? 3 : 6, 3);
+        particles.addImpactSparks(e.x, e.y - e.height / 2, projDir, p.color || '#fde047', isPersistentAoE ? 3 : 5);
       }
 
       // Specific Knockbacks based on lore weapons (throttle burst VFX on multi-enemy hits for smooth 60FPS)
-      const allowBurstVfx = (nowMs - (p._lastBurstVfxAt || 0)) >= 110;
+      const allowBurstVfx = allowProjVfx && (nowMs - (p._lastBurstVfxAt || 0)) >= 160;
       if (allowBurstVfx) p._lastBurstVfxAt = nowMs;
       if (p.type === 'tidalWave') {
         // Lapis Lazuli Towering Tidal Wave: Sweeps enemies into the air with hydro surge!
@@ -2264,8 +2628,9 @@ class EnemyManager {
           particles.addHammerQuake(e.x, e.y, '#ef4444');
           particles.addDamageText(e.x, e.y - e.height - 30, 'BREAKING POINT!', true, '#ef4444');
         } else if (p.type === 'giantGauntletSlam' || p.type === 'seismicShockwave') {
-          // Garnet Giant Gauntlets Seismic Slam: ground tremor pop
-          e.vx = player.facing * 450;
+          // Garnet Giant Gauntlets Seismic Slam: outward ground tremor pop
+          const outDir = (p.type === 'seismicShockwave' && p.vx) ? Math.sign(p.vx) : (e.x < p.x ? -1 : 1);
+          e.vx = outDir * 450;
           e.vy = -360;
           e.hurtTimer = 0.50;
           particles.addHammerQuake(e.x, e.y, '#fbbf24');
@@ -2279,6 +2644,19 @@ class EnemyManager {
           e.hurtTimer = p.hurtTime || 0.3;
           if (p.hitText) {
             particles.addDamageText(e.x, e.y - e.height - 22, p.hitText, true, p.color || '#fde047');
+          }
+        }
+        if (p.stunTime && p.stunTime > 0) {
+          if (!e.isBoss) {
+            e.stunTimer = Math.max(e.stunTimer || 0, p.stunTime);
+            e.windup = 0;
+            e.aiState = 'staggered';
+            this.releaseAttackToken(e);
+          } else if (!(e.hyperArmorTimer > 0)) {
+            e.stunTimer = Math.max(e.stunTimer || 0, p.stunTime * 0.45);
+            e.windup = 0;
+            e.aiState = 'staggered';
+            this.releaseAttackToken(e);
           }
         }
         e.attackTimer = 0;
@@ -2326,7 +2704,7 @@ class EnemyManager {
 
     switch (status.id) {
       case 'soaked':   e.soakTimer = 4.0; break;
-      case 'shocked':  e.stunTimer = Math.max(e.stunTimer || 0, 0.75); e.windup = 0; break;
+      case 'shocked':  e.stunTimer = Math.max(e.stunTimer || 0, 0.75); e.windup = 0; e.aiState = 'staggered'; this.releaseAttackToken(e); break;
       case 'dazed':    e.dazeTimer = 3.0; break;
       case 'charmed':  e.charmTimer = 4.5; break;
       case 'cracked':  e.vulnTimer = 4.5; e.vulnMult = Math.max(e.vulnMult || 1, 1.16); break;
@@ -2389,11 +2767,12 @@ class EnemyManager {
         e.shieldHp = 0;
         e.shieldCooldown = 6.5;
         e.stunTimer = Math.max(e.stunTimer || 0, 1.15);
+        this.releaseAttackToken(e);
         e.hitRecoilX = hitDirX * 14;
         if (particles && particles.addGuardShatterVFX) particles.addGuardShatterVFX(e.x + e.facing * 26, impactY, '#38bdf8');
         if (particles && particles.addCalloutText) particles.addCalloutText(e.x, e.y - e.height - 22, 'GUARD SHATTER!', '#38bdf8', 2);
         if (audioEngine) audioEngine.playSfx('shieldBreak');
-        if (this.gameRef && this.gameRef.triggerHitstop) this.gameRef.triggerHitstop(0.072, 6.2, hitDirX * 9, -1.8);
+        if (!opts.suppressVfx && this.gameRef && this.gameRef.triggerHitstop) this.gameRef.triggerHitstop(0.075, 6.2, hitDirX * 9, -1.8);
         if (this.gameRef && this.gameRef.triggerCameraZoom) this.gameRef.triggerCameraZoom(0.06, 0.26, e.x, impactY);
         if (this.gameRef && this.gameRef.showCombatBadge) this.gameRef.showCombatBadge('GUARD SHATTER!', '#38bdf8');
       } else {
@@ -2402,13 +2781,15 @@ class EnemyManager {
         e.shieldFlashTimer = 0.18;
         e.hitRecoilX = hitDirX * 4;
         if (!e.isImmortalDummy) e.hp = Math.max(1, e.hp - chipDmg);
-        if (particles) {
-          if (particles.addShieldBlockRipple) particles.addShieldBlockRipple(e.x + e.facing * 24, impactY, e.facing, '#38bdf8', 36);
-          particles.addDamageText(e.x, e.y - e.height - 10, `${chipDmg}`, false, '#67e8f9');
+        if (!opts.suppressVfx) {
+          if (particles) {
+            if (particles.addShieldBlockRipple) particles.addShieldBlockRipple(e.x + e.facing * 24, impactY, e.facing, '#38bdf8', 36);
+            particles.addDamageText(e.x, e.y - e.height - 10, `${chipDmg}`, false, '#67e8f9');
+          }
+          if (audioEngine) audioEngine.playSfx('guardBlock');
+          if (this.gameRef && this.gameRef.triggerHitstop) this.gameRef.triggerHitstop(0.018, 1.6, hitDirX * 2.5, 0);
+          if (this.gameRef && this.gameRef.showCombatBadge) this.gameRef.showCombatBadge('GUARDED — FLANK OR BREAK!', '#67e8f9');
         }
-        if (audioEngine) audioEngine.playSfx('guardBlock');
-        if (this.gameRef && this.gameRef.triggerHitstop) this.gameRef.triggerHitstop(0.018, 1.6, hitDirX * 2.5, 0);
-        if (this.gameRef && this.gameRef.showCombatBadge) this.gameRef.showCombatBadge('GUARDED — FLANK OR BREAK!', '#67e8f9');
         return { blocked: true, isCrit: false, isHeavy: false };
       }
     }
@@ -2419,17 +2800,22 @@ class EnemyManager {
       if (isArmorPiercer) {
         e.hyperArmorTimer = 0;
         e.windup = 0;
+        e.aiState = 'staggered';
+        this.releaseAttackToken(e);
         if (particles && particles.addArmorClangVFX) particles.addArmorClangVFX(e.x, impactY, '#fde047');
         if (particles && particles.addCalloutText) particles.addCalloutText(e.x, e.y - e.height - 22, 'ARMOR PIERCE!', '#38bdf8', 2);
         if (audioEngine) audioEngine.playSfx('shieldBreak');
+        if (!opts.suppressVfx && this.gameRef && this.gameRef.triggerHitstop) this.gameRef.triggerHitstop(0.075, 5.2, hitDirX * 7, -1.5);
         if (this.gameRef && this.gameRef.showCombatBadge) this.gameRef.showCombatBadge('ARMOR PIERCE!', '#38bdf8');
       } else {
         absorbedByHyperArmor = true;
         finalDmg = Math.max(1, Math.round(finalDmg * 0.75));
         e.hitRecoilX = hitDirX * 3.5;
-        if (particles && particles.addArmorClangVFX) particles.addArmorClangVFX(e.x, impactY, '#fbbf24');
-        if (audioEngine) audioEngine.playSfx('armorClang');
-        if (this.gameRef && this.gameRef.triggerHitstop) this.gameRef.triggerHitstop(0.022, 2.2, hitDirX * 3, 0);
+        if (!opts.suppressVfx) {
+          if (particles && particles.addArmorClangVFX) particles.addArmorClangVFX(e.x, impactY, '#fbbf24');
+          if (audioEngine) audioEngine.playSfx('armorClang');
+          if (this.gameRef && this.gameRef.triggerHitstop) this.gameRef.triggerHitstop(0.022, 2.2, hitDirX * 3, 0);
+        }
       }
     }
 
@@ -2442,7 +2828,7 @@ class EnemyManager {
     }
 
     const nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-    const canShowFeedback = nowMs - (e._lastFeedbackAt || 0) >= 70;
+    const canShowFeedback = !opts.suppressVfx && (nowMs - (e._lastFeedbackAt || 0) >= (opts.isMultiHit ? 160 : 70));
     if (canShowFeedback) {
       e._lastFeedbackAt = nowMs;
     }
@@ -2463,8 +2849,14 @@ class EnemyManager {
         }
         if (audioEngine) audioEngine.playSfx(impactTier === 'crit' ? 'hitCrit' : (impactTier === 'heavy' ? 'hitHeavy' : 'hitLight'));
       }
-      if (this.gameRef && this.gameRef.triggerHitstop) {
-        this.gameRef.triggerHitstop(impactTier === 'crit' ? 0.064 : (impactTier === 'heavy' ? 0.044 : 0.022), impactTier === 'crit' ? 6.2 : (impactTier === 'heavy' ? 4.2 : 2.0), hitDirX * (isBigImpact ? 8 : 3.5), isBigImpact ? -2 : -0.8);
+      if (!opts.suppressVfx && this.gameRef && this.gameRef.triggerHitstop) {
+        const minGapMs = opts.isMultiHit ? 220 : 115;
+        if (nowMs - (this._lastHitstopAt || 0) >= minGapMs) {
+          this._lastHitstopAt = nowMs;
+          const hsDur = opts.isMultiHit ? 0.022 : ((impactTier === 'crit' || impactTier === 'heavy') ? 0.052 : 0.028);
+          const hsShake = opts.isMultiHit ? 1.4 : (impactTier === 'crit' ? 5.2 : (impactTier === 'heavy' ? 3.6 : 1.8));
+          this.gameRef.triggerHitstop(hsDur, hsShake, hitDirX * (opts.isMultiHit ? 2.0 : (isBigImpact ? 6.5 : 3.0)), opts.isMultiHit ? -0.4 : (isBigImpact ? -1.6 : -0.6));
+        }
       }
       if (!opts.suppressZoom && isBigImpact && this.gameRef && this.gameRef.triggerCameraZoom) {
         if (nowMs - (this._lastZoomAt || 0) >= 1150) {
@@ -2480,6 +2872,7 @@ class EnemyManager {
     if (!absorbedByHyperArmor) {
       e.hurtTimer = 0.35;
       e.hitRecoilX = hitDirX * (isBigImpact ? 13 : 6);
+      this.releaseAttackToken(e);
     }
     this.applyTypeStatus(e, moveType, particles);
     if (canShowFeedback) {
@@ -2492,13 +2885,13 @@ class EnemyManager {
         audioEngine.playSfx(impactTier === 'crit' ? 'hitCrit' : (impactTier === 'heavy' ? 'hitHeavy' : 'hitLight'));
       }
     }
-    if (!absorbedByHyperArmor && this.gameRef && this.gameRef.triggerHitstop) {
+    if (!absorbedByHyperArmor && !opts.suppressVfx && this.gameRef && this.gameRef.triggerHitstop) {
       // Crowd & Multi-Hit Smoothness Gate: prevent hitstop/shake spam when hitting 5+ enemies or during continuous AoEs
       const minGapMs = opts.isMultiHit ? 220 : 115;
       if (nowMs - (this._lastHitstopAt || 0) >= minGapMs) {
         this._lastHitstopAt = nowMs;
-        const crowdScale = (this.enemies && this.enemies.length >= 4) ? 0.65 : 1.0;
-        const hsDur = (opts.isMultiHit ? 0.018 : (impactTier === 'crit' ? 0.056 : (impactTier === 'heavy' ? 0.038 : 0.018))) * crowdScale;
+        const crowdScale = (this.enemies && this.enemies.length >= 4) ? 0.78 : 1.0;
+        const hsDur = (opts.isMultiHit ? 0.022 : ((impactTier === 'crit' || impactTier === 'heavy') ? 0.052 : 0.028)) * crowdScale;
         const hsShake = (opts.isMultiHit ? 1.4 : (impactTier === 'crit' ? 4.2 : (impactTier === 'heavy' ? 2.8 : 1.3))) * crowdScale;
         const kickX = hitDirX * (opts.isMultiHit ? 1.8 : (isBigImpact ? 5.2 : 2.2)) * crowdScale;
         const kickY = (opts.isMultiHit ? -0.4 : (isBigImpact ? -1.4 : -0.5)) * crowdScale;
@@ -2521,16 +2914,24 @@ class EnemyManager {
       e.hp = 0;
       e.invulnerableTimer = 0;
       e.breakoutBurstTimer = 0;
+      this.releaseAttackToken(e);
       if (!e.isPoofed && !e.isPoofing) {
+        if (e.isBoss && !e.isImmortalDummy) {
+          if (particles && particles.addBossKOLightning) {
+            particles.addBossKOLightning(e.x, e.y - (e.height || 48) * 0.5, e.gemColor || '#f43f5e');
+          }
+          if (!opts.suppressVfx && this.gameRef && this.gameRef.triggerHitstop) {
+            this.gameRef.triggerHitstop(0.09, 7.5, hitDirX * 8, -3);
+          }
+          if (this.gameRef && this.gameRef.triggerCameraZoom) {
+            this.gameRef.triggerCameraZoom(0.14, 0.38, e.x, e.y - (e.height || 48) * 0.5);
+          }
+        } else if (!opts.suppressVfx && this.gameRef && this.gameRef.triggerHitstop) {
+          this.gameRef.triggerHitstop(0.052, 4.8, hitDirX * 10, -2.5);
+        }
         e.isPoofing = true;
         e.poofTimer = 0.16;
         e.maxPoofTime = 0.16;
-        if (this.gameRef && this.gameRef.triggerHitstop) {
-          this.gameRef.triggerHitstop(e.isBoss ? 0.088 : 0.062, e.isBoss ? 8.2 : 5.2, hitDirX * 10, -2.5);
-        }
-        if (e.isBoss && this.gameRef && this.gameRef.triggerCameraZoom) {
-          this.gameRef.triggerCameraZoom(0.11, 0.45, e.x, impactY);
-        }
       }
       return { blocked: false, hyperArmored: false, isCrit, isHeavy: isBigImpact, defeated: true };
     }
@@ -2565,6 +2966,7 @@ class EnemyManager {
   }
 
   poofEnemy(e, enemyIndex, particles, audioEngine, onPoofed) {
+    this.releaseAttackToken(e);
     audioEngine.playSfx('poof');
     particles.addPoof(e.x, e.y - e.height / 2, e.gemColor || '#22c55e');
     this.enemiesDefeatedInStage = (this.enemiesDefeatedInStage || 0) + 1;
@@ -2695,14 +3097,20 @@ class EnemyManager {
         ctx.moveTo(muzzleX, muzzleY - 12); ctx.lineTo(muzzleX + 120, muzzleY + 16);
         ctx.stroke();
       } else {
-        // Converging elemental charge orb + rotating danger glyph at weapon/mouth
-        const orbG = ctx.createRadialGradient(muzzleX, muzzleY, 2, muzzleX, muzzleY, chargeR * 1.4);
-        orbG.addColorStop(0, '#ffffff');
-        orbG.addColorStop(0.45, primary);
-        orbG.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = orbG;
+        // Converging elemental charge orb + rotating danger glyph at weapon/mouth (zero-alloc 2-tone cel)
+        ctx.fillStyle = primary;
+        ctx.globalAlpha = 0.34;
         ctx.beginPath();
-        ctx.arc(muzzleX, muzzleY, chargeR * 1.4, 0, Math.PI * 2);
+        ctx.arc(muzzleX, muzzleY, chargeR * 1.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.78;
+        ctx.beginPath();
+        ctx.arc(muzzleX, muzzleY, chargeR * 0.82, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 1;
+        ctx.beginPath();
+        ctx.arc(muzzleX, muzzleY, chargeR * 0.40, 0, Math.PI * 2);
         ctx.fill();
 
         // Spinning elemental charge ring
@@ -2714,15 +3122,19 @@ class EnemyManager {
         ctx.beginPath();
         ctx.arc(0, 0, chargeR, 0, Math.PI * 1.35);
         ctx.stroke();
-        // Converging energy sparks drawn inward
+        // Converging energy sparks drawn inward (batched into 1 path!)
         ctx.fillStyle = primary;
+        const sparkR = e.isBoss ? 3.5 : 2.2;
+        const sr = chargeR * (1.5 - pulse * 0.6);
+        ctx.beginPath();
         for (let s = 0; s < 4; s++) {
           const sa = (s * Math.PI) / 2 + animT * 4;
-          const sr = chargeR * (1.5 - pulse * 0.6);
-          ctx.beginPath();
-          ctx.arc(Math.cos(sa) * sr, Math.sin(sa) * sr, e.isBoss ? 3.5 : 2.2, 0, Math.PI * 2);
-          ctx.fill();
+          const sx = Math.cos(sa) * sr;
+          const sy = Math.sin(sa) * sr;
+          ctx.moveTo(sx + sparkR, sy);
+          ctx.arc(sx, sy, sparkR, 0, Math.PI * 2);
         }
+        ctx.fill();
         ctx.restore();
       }
     }
@@ -2766,21 +3178,21 @@ class EnemyManager {
         ctx.ellipse(muzzleX + 14 * burst, muzzleY, 7, (e.isBoss ? 24 : 14) * burst, 0, 0, Math.PI * 2);
         ctx.stroke();
       } else if (isIce) {
-        // Crystalline Frost Nova & Shattering Icicle Fan
+        // Crystalline Frost Nova & Shattering Icicle Fan (batched into 1 path!)
         const rad = (e.isBoss ? 52 : 30) * burst;
         ctx.fillStyle = 'rgba(186, 230, 253, 0.72)';
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 2.0;
+        ctx.beginPath();
         for (let k = -1; k <= 1; k++) {
           const ang = k * 0.35;
-          ctx.beginPath();
           ctx.moveTo(muzzleX, muzzleY - 5);
           ctx.lineTo(muzzleX + Math.cos(ang) * rad * 1.4, muzzleY + Math.sin(ang) * rad * 1.4);
           ctx.lineTo(muzzleX, muzzleY + 5);
           ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
         }
+        ctx.fill();
+        ctx.stroke();
       } else if (isFire || t === 'boss_quartz_beast' || t === 'boss_topaz_fusion' || t === 'blade_quartz') {
         // Blazing / Kinetic Sweeping Crescent Slash + Impact Shock-Ring!
         const slashR = (e.isBoss ? 68 : 38) + (1 - p) * 18;
@@ -2813,6 +3225,191 @@ class EnemyManager {
     }
 
     ctx.restore();
+  }
+
+  drawEnemySprite(ctx, e, vScale = 1.4) {
+    // Use clean 'boss_jasper' sprite sheet for Practice Dummy (avoids legacy baked cyan box on boss_jasper_dummy)
+    const spriteKey = (e.type === 'boss_jasper_dummy') ? 'boss_jasper' : e.type;
+    const sheet = getEnemySpriteImg(spriteKey);
+    if (!sheet) return false;
+
+    const meta = (typeof window !== 'undefined' && window.ENEMY_SPRITE_META)
+      ? window.ENEMY_SPRITE_META
+      : { cols: 2, rows: 1, cellW: 256, cellH: 256, footPadRatio: 0.046875 };
+    // Dynamic 6-frame (6x1) sprite sheet detection with graceful 4-frame / 2-frame fallback
+    const aspect = (sheet.naturalWidth > 0 && sheet.naturalHeight > 0)
+      ? (sheet.naturalWidth / Math.max(1, sheet.naturalHeight))
+      : 0;
+    const cols = aspect > 0
+      ? (aspect > 5.0 ? 6 : (aspect > 2.6 ? 4 : 2))
+      : (meta.cols || 2);
+    const sCellW = sheet.naturalWidth > 0 ? Math.floor(sheet.naturalWidth / cols) : (meta.cellW || 256);
+    const sCellH = sheet.naturalHeight > 0 ? sheet.naturalHeight : (meta.cellH || 256);
+
+    const t = e.animTime || 0;
+    const phase = (e._animPhase !== undefined) ? e._animPhase : ((e.id ? e.id.length * 1.13 : 0) + (e.maxHp || 0) * 0.013);
+    const vx = e.vx || 0;
+    const vy = e.vy || 0;
+    const isWhiteDiamond = e.type === 'boss_white_diamond';
+    const isPredatorBoss = (e.type === 'boss_jasper' || e.type === 'boss_jasper_dummy' || e.type === 'boss_quartz_beast');
+    const isFlyer = (e.movementType === 'fly' || isWhiteDiamond || e.type === 'boss_giant_bird' || e.type === 'boss_cluster_core');
+    const isMoving = Math.abs(vx) > 15;
+    const isAirborne = !isFlyer && !e.isCeilingCrawl && (e.isGrounded === false || Math.abs(vy) > 75);
+    const isStriking = (e.attackVisualTimer || 0) > 0.05;
+    const isWindup = (e.windup > 0) || (e.windupTimer > 0) || (e.state === 'windup') || (e.aiState === 'windup') || (e.telegraphTimer > 0);
+    const isHitFlash = e.isPoofing || (e.hurtTimer || 0) > 0 || (e.hitFlash || 0) > 0;
+
+    // 6-frame cadence: 0=Idle, 1=Stride A, 2=Stride B, 3=Airborne Jump/Pounce, 4=Windup/Telegraph, 5=Attack Strike
+    let frame = 0;
+    if (isStriking) {
+      frame = cols === 6 ? 5 : (cols === 4 ? 3 : 1);
+    } else if (isWindup) {
+      frame = cols === 6 ? 4 : (cols === 4 ? 2 : 1);
+    } else if (isAirborne) {
+      frame = cols === 6 ? 3 : (cols === 4 ? 1 : 0);
+    } else if (isMoving || isFlyer) {
+      if (!isMoving && isWhiteDiamond) {
+        // Gentle regal idle hover alternation for White Diamond
+        frame = Math.floor(t * 2.4) % 2;
+      } else if (cols === 6) {
+        const strideCycle = [0, 1, 2, 1];
+        frame = strideCycle[Math.floor((t + phase * 0.25) * (isFlyer ? 8.8 : 7.8)) % 4];
+      } else {
+        frame = Math.floor(t * (isFlyer ? 7.5 : 6.2)) % 2;
+      }
+    } else {
+      // Grounded idle: hold pose 0 with rich breathing kinematics
+      frame = 0;
+    }
+
+    const invScale = 1 / Math.max(0.5, vScale || 1.4);
+    const breathY = Math.sin(t * 3.8 + phase);
+    let bsx = 1 - breathY * 0.026;
+    let bsy = 1 + breathY * 0.030;
+    let offsetX = 0;
+    let offsetY = 0;
+    let rot = 0;
+
+    if (isWhiteDiamond) {
+      // Majestic floating hover + regal sway
+      offsetY += Math.sin(t * 2.6) * (10 * invScale);
+      rot += Math.sin(t * 1.8) * 0.035;
+      bsx = 1 - Math.sin(t * 2.6) * 0.018;
+      bsy = 1 + Math.sin(t * 2.6) * 0.022;
+    } else if (isPredatorBoss) {
+      // Heavy predator crouch breathing + rhythmic paw-shift sway (never frozen/stiff!)
+      const crouchBreath = Math.sin(t * 3.8 + phase);
+      bsx = 1 - crouchBreath * 0.036;
+      bsy = 1 + crouchBreath * 0.044;
+      offsetX += Math.sin(t * 2.1 + phase) * (2.8 * invScale);
+      rot += Math.sin(t * 2.4 + phase) * 0.032;
+    } else if (isFlyer) {
+      offsetY += Math.sin(t * 3.8 + phase) * (5.0 * invScale);
+    }
+
+    // Walk / Prowl / Fly Locomotion Kinematics
+    if (isMoving) {
+      if (isFlyer) {
+        const localVx = vx * (e.facing || 1);
+        const bank = Math.max(-0.22, Math.min(0.22, localVx / 400));
+        rot += bank;
+      } else {
+        const strideSin = Math.sin(t * 8.5 + phase);
+        const strideCos = Math.cos(t * 17.0 + phase);
+        const bounceAmp = e.isBoss ? 5.5 : 7.0;
+        if (!e.isCeilingCrawl) {
+          offsetY -= Math.abs(strideSin) * (bounceAmp * invScale);
+        }
+        const moveDir = (vx * (e.facing || 1)) >= 0 ? 1 : -1;
+        rot += moveDir * (0.055 + strideSin * 0.022);
+        bsx *= 1 + strideCos * 0.034;
+        bsy *= 1 - strideCos * 0.034;
+      }
+    }
+
+    const targetWorldH = ENEMY_SPRITE_WORLD_HEIGHTS[e.type] || (e.isBoss ? 215 : 112);
+    const drawH = targetWorldH * invScale;
+    const drawW = drawH * (sCellW / Math.max(1, sCellH));
+    const footPad = typeof meta.footPadRatio === 'number' ? meta.footPadRatio : 0.046875;
+    const yOff = -drawH * (1 - footPad) + offsetY;
+
+    // Caller (draw()) already wraps drawEnemySprite in ctx.save()/ctx.restore()!
+    // Subtle clean ground holo-ring under Practice Mode training dummy feet (no body box!)
+    if (e.isImmortalDummy) {
+      const holoPulse = 0.55 + 0.25 * Math.sin(t * 3.5);
+      ctx.strokeStyle = `rgba(56, 189, 248, ${holoPulse.toFixed(2)})`;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      if (ctx.ellipse) ctx.ellipse(0, 1, 44, 9, 0, 0, Math.PI * 2);
+      else ctx.arc(0, 1, 36, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // White Diamond crisp translucent diamond halo rings behind her (zero shadowBlur!)
+    if (isWhiteDiamond) {
+      const haloY = yOff + drawH * 0.34;
+      const haloR = drawH * 0.42;
+      const haloPulse = 0.5 + 0.5 * Math.sin(t * 2.8);
+      ctx.save();
+      ctx.translate(offsetX, haloY);
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.28 + haloPulse * 0.16).toFixed(3)})`;
+      ctx.lineWidth = 2.2 * invScale;
+      ctx.beginPath();
+      ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(224, 242, 254, ${(0.18 + haloPulse * 0.12).toFixed(3)})`;
+      ctx.lineWidth = 1.4 * invScale;
+      ctx.beginPath();
+      ctx.arc(0, 0, haloR * 1.22, 0, Math.PI * 2);
+      ctx.stroke();
+      // Subtle rotating 4-point diamond crest rays
+      ctx.rotate(t * 0.35);
+      ctx.fillStyle = `rgba(255, 255, 255, ${(0.20 + haloPulse * 0.12).toFixed(3)})`;
+      ctx.beginPath();
+      const rayOut = haloR * 1.38;
+      const rayIn = haloR * 0.22;
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) * 0.5;
+        const aMid = a + Math.PI * 0.25;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rayOut, Math.sin(a) * rayOut);
+        else ctx.lineTo(Math.cos(a) * rayOut, Math.sin(a) * rayOut);
+        ctx.lineTo(Math.cos(aMid) * rayIn, Math.sin(aMid) * rayIn);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (offsetX !== 0) ctx.translate(offsetX, 0);
+    if (rot !== 0) ctx.rotate(rot);
+    // All ENEMY_SPRITES sheets natively face LEFT (-X), while draw() scales by e.facing (+1=right, -1=left).
+    // Negating X here ensures facing=+1 faces RIGHT and facing=-1 faces LEFT (zero backwards moonwalking!).
+    if (e.isCeilingCrawl) {
+      ctx.translate(0, -drawH * 0.92);
+      ctx.scale(-bsx, -bsy);
+    } else {
+      ctx.scale(-bsx, bsy);
+    }
+    ctx.drawImage(sheet, frame * sCellW, 0, sCellW, sCellH, -drawW * 0.5, yOff, drawW, drawH);
+
+    // Crisp offscreen-masked white hit-flash / poof flash (zero shadowBlur!)
+    if (isHitFlash) {
+      const fb = getEnemyFlashBuffer(sCellW, sCellH);
+      if (fb && fb.ctx) {
+        const fc = fb.ctx;
+        fc.clearRect(0, 0, sCellW, sCellH);
+        fc.globalCompositeOperation = 'source-over';
+        fc.drawImage(sheet, frame * sCellW, 0, sCellW, sCellH, 0, 0, sCellW, sCellH);
+        fc.globalCompositeOperation = 'source-atop';
+        const hitStrength = Math.max((e.hurtTimer || 0) / 0.24, (e.hitFlash || 0) / 0.18);
+        const fAlpha = e.isPoofing ? 1.0 : Math.min(0.88, 0.35 + hitStrength * 0.55);
+        fc.fillStyle = `rgba(255, 255, 255, ${fAlpha.toFixed(3)})`;
+        fc.fillRect(0, 0, sCellW, sCellH);
+        fc.globalCompositeOperation = 'source-over';
+        ctx.drawImage(fb.canvas, 0, 0, sCellW, sCellH, -drawW * 0.5, yOff, drawW, drawH);
+      }
+    }
+    return true;
   }
 
   drawEnemyModel(ctx, e) {
@@ -2873,66 +3470,108 @@ class EnemyManager {
   }
 
   draw(ctx, camMinX = -Infinity, camMaxX = Infinity) {
+    if (this.droppedGems.length === 0 && this.enemies.length === 0) return;
     ctx.save();
     for (const g of this.droppedGems) {
       if (g.x < camMinX || g.x > camMaxX) continue;
       this.drawGemstone(ctx, g.x, g.y, g.color, g.shape);
     }
 
-    for (const e of this.enemies) {
-      const ew = e.width || 60;
-      if (e.x + ew < camMinX || e.x - ew > camMaxX) continue;
-      // Dynamic Cast Shadow on Ground / Platform
-      const eFloorY = e.currentPlatform ? e.currentPlatform.y : this.groundY;
-      const eElev = Math.max(0, eFloorY - e.y);
-      const eShadowScale = Math.max(0.25, 1 - (eElev / 360));
-      ctx.save();
-      ctx.translate(e.x, eFloorY);
-      ctx.scale(eShadowScale, eShadowScale * 0.32);
+    // Batched Dynamic Cast Shadows on Ground / Platform (1 beginPath + 1 fill for all visible enemies, zero per-enemy save/restore!)
+    if (this.enemies.length > 0) {
       ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
       ctx.beginPath();
-      ctx.arc(0, 0, (e.width || 45) * 0.65, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      let hasShadow = false;
+      for (let i = 0; i < this.enemies.length; i++) {
+        const e = this.enemies[i];
+        const ew = e.width || 60;
+        const cullPad = e.isBoss ? Math.max(180, ew) : Math.max(120, ew);
+        if (e.x + cullPad < camMinX || e.x - cullPad > camMaxX) continue;
+        const eFloorY = e.currentPlatform ? e.currentPlatform.y : this.groundY;
+        const eElev = Math.max(0, eFloorY - e.y);
+        const eShadowScale = Math.max(0.25, 1 - (eElev / 360));
+        const rx = (e.width || 45) * 0.65 * eShadowScale;
+        const ry = rx * 0.32;
+        ctx.moveTo(e.x + rx, eFloorY);
+        ctx.ellipse(e.x, eFloorY, rx, ry, 0, 0, Math.PI * 2);
+        hasShadow = true;
+      }
+      if (hasShadow) ctx.fill();
+    }
+
+    for (const e of this.enemies) {
+      const ew = e.width || 60;
+      const cullPad = e.isBoss ? Math.max(180, ew) : Math.max(120, ew);
+      if (e.x + cullPad < camMinX || e.x - cullPad > camMaxX) continue;
 
       ctx.save();
       ctx.translate(e.x + (e.hitRecoilX || 0), e.y);
 
-      // Dramatic Warp-In / Corruption Materialize Spawn Animation
+      // Steven Universe Crystal-Warp Stretch-Dissolve (spawn-in & boss teleport/warp) — zero shadowBlur!
       let spawnScaleY = 1;
       let spawnScaleX = 1;
       let spawnAlpha = 1;
-      if (e.spawnAnimTimer && e.spawnAnimTimer > 0) {
-        const sp = Math.max(0.05, Math.min(1, 1 - (e.spawnAnimTimer / (e.maxSpawnAnim || 0.55))));
-        spawnScaleY = 0.25 + 0.75 * sp;
-        spawnScaleX = 1.45 - 0.45 * sp;
-        spawnAlpha = 0.35 + 0.65 * sp;
-        const beamW = (e.isBoss ? 86 : 44) * (1.25 - sp * 0.8);
+      const activeWarpT = Math.max(e.spawnAnimTimer || 0, e.spawnTimer || 0, e.warpAnimTimer || 0);
+      if (activeWarpT > 0) {
+        const warpMax = (e.spawnAnimTimer && e.spawnAnimTimer >= activeWarpT)
+          ? (e.maxSpawnAnim || 0.55)
+          : ((e.spawnTimer && e.spawnTimer >= activeWarpT) ? (e.maxSpawnTimer || 0.45) : (e.maxWarpAnim || 0.32));
+        const sp = Math.max(0.02, Math.min(1, 1 - (activeWarpT / Math.max(0.05, warpMax))));
+        const easeOut = 1 - Math.pow(1 - sp, 2.2);
+        // Crystal-warp stretch-dissolve: narrow horizontal beam stretches vertically into full form
+        spawnScaleX = 0.15 + 0.85 * easeOut;
+        spawnScaleY = 1.80 - 0.80 * easeOut;
+        spawnAlpha = 0.35 + 0.65 * easeOut;
+
+        const beamW = (e.isBoss ? 86 : 44) * (1.25 - sp * 0.82);
+        const pillarH = Math.max(180, (e.height || 100) * 2.4);
         ctx.save();
-        ctx.globalAlpha = (1 - sp * 0.75) * 0.78;
-        const col = e.gemColor || (e.isBoss ? '#f43f5e' : '#c084fc');
-        const beamGrad = ctx.createLinearGradient(0, -e.height * 2.4, 0, 0);
-        beamGrad.addColorStop(0, 'transparent');
-        beamGrad.addColorStop(0.4, col);
-        beamGrad.addColorStop(1, '#ffffff');
-        ctx.fillStyle = beamGrad;
-        ctx.fillRect(-beamW * 0.5, -e.height * 2.4, beamW, e.height * 2.4);
+        const beamAlpha = (1 - sp * 0.78) * 0.82;
+        const col = e.type === 'boss_white_diamond'
+          ? '#e0f2fe'
+          : (e.gemColor || (e.isBoss ? '#f43f5e' : '#c084fc'));
+        ctx.globalAlpha = beamAlpha * 0.46;
+        ctx.fillStyle = col;
+        ctx.fillRect(-beamW * 0.5, -pillarH, beamW, pillarH);
+        ctx.globalAlpha = beamAlpha * 0.90;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-beamW * 0.22, -pillarH * 0.92, beamW * 0.44, pillarH * 0.92);
+
+        // Crisp 4-point diamond star sparkle at warp focal center
+        const starY = -(e.height || 90) * (0.55 + (1 - sp) * 0.45);
+        const starR = (e.isBoss ? 34 : 20) * (1.15 - sp * 0.65);
+        ctx.globalAlpha = Math.min(1, beamAlpha * 1.1);
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(0, starY - starR);
+        ctx.lineTo(starR * 0.24, starY - starR * 0.24);
+        ctx.lineTo(starR, starY);
+        ctx.lineTo(starR * 0.24, starY + starR * 0.24);
+        ctx.lineTo(0, starY + starR);
+        ctx.lineTo(-starR * 0.24, starY + starR * 0.24);
+        ctx.lineTo(-starR, starY);
+        ctx.lineTo(-starR * 0.24, starY - starR * 0.24);
+        ctx.closePath();
+        ctx.fill();
+
+        // Ground warp pad ring
+        ctx.globalAlpha = beamAlpha;
         ctx.strokeStyle = '#fde68a';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.ellipse(0, -4, beamW * 0.85, 11, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, -4, beamW * 0.88, 11, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
 
       ctx.scale(e.facing * spawnScaleX, spawnScaleY);
-      ctx.globalAlpha *= spawnAlpha;
+      if (spawnAlpha !== 1) ctx.globalAlpha *= spawnAlpha;
+      const baseAlpha = ctx.globalAlpha;
 
       // Visual Telegraph: Brute Hyper-Armor Aura (golden-amber armored glint during unstoppable windup)
       if ((e.hyperArmorTimer || 0) > 0) {
         const haPulse = 0.55 + 0.45 * Math.sin((e.animTime || 0) * 18);
         const haR = Math.max(e.width, e.height) * 0.68;
-        ctx.save();
         ctx.strokeStyle = '#fbbf24';
         ctx.fillStyle = `rgba(251, 191, 36, ${0.14 + haPulse * 0.14})`;
         ctx.lineWidth = 3.2;
@@ -2940,7 +3579,6 @@ class EnemyManager {
         ctx.ellipse(0, -e.height * 0.48, haR * 0.82, haR, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        ctx.restore();
       }
 
       // Visual Telegraph: Front-Guard Energy Shield (blocks frontal light hits; flank or shatter!)
@@ -2949,19 +3587,16 @@ class EnemyManager {
         const shR = e.height * 0.56;
         const shX = (e.width * 0.38) + 8;
         const shY = -e.height * 0.48;
-        ctx.save();
         ctx.fillStyle = shFlash ? 'rgba(255, 255, 255, 0.48)' : 'rgba(56, 189, 248, 0.22)';
         ctx.strokeStyle = shFlash ? '#ffffff' : '#38bdf8';
         ctx.lineWidth = shFlash ? 4.2 : 3.0;
-        ctx.beginPath();
-        ctx.arc(shX, shY, shR, -Math.PI * 0.42, Math.PI * 0.42);
-        ctx.stroke();
         ctx.beginPath();
         ctx.arc(shX, shY, shR, -Math.PI * 0.42, Math.PI * 0.42);
         ctx.lineTo(shX - 8, shY + shR * 0.72);
         ctx.lineTo(shX - 8, shY - shR * 0.72);
         ctx.closePath();
         ctx.fill();
+        ctx.stroke();
         // Shield durability bar tick
         const shPct = Math.max(0, Math.min(1, (e.shieldHp || 0) / Math.max(1, e.shieldMaxHp || 1)));
         ctx.strokeStyle = '#bae6fd';
@@ -2969,7 +3604,6 @@ class EnemyManager {
         ctx.beginPath();
         ctx.arc(shX - 3, shY, shR * 0.86, -Math.PI * 0.36 * shPct, Math.PI * 0.36 * shPct);
         ctx.stroke();
-        ctx.restore();
       }
 
       if (e.isPoofing) {
@@ -2978,44 +3612,57 @@ class EnemyManager {
         ctx.scale(swell, swell);
       }
 
-      // Boss on its last legs: zero-alloc flat-alpha cel light bleeds out of cracks
+      // Boss on its last legs: toned-down translucent fill (max 0.12) + crisp 1.8px outer danger ring
       if (e.isBoss && !e.isImmortalDummy && e.maxHp > 0 && e.hp / e.maxHp < 0.3) {
         const pulse = 0.5 + 0.5 * Math.sin(e.animTime * 10);
         const r = Math.max(e.width, e.height) * 0.95;
-        ctx.save();
-        ctx.globalAlpha = 0.16 + 0.18 * pulse;
+        ctx.globalAlpha = baseAlpha * (0.07 + 0.05 * pulse);
         ctx.fillStyle = '#ef4444';
         ctx.beginPath(); ctx.arc(0, -e.height * 0.5, r, 0, Math.PI * 2); ctx.fill();
-        ctx.globalAlpha = 0.25 + 0.25 * pulse;
+        ctx.globalAlpha = baseAlpha * (0.58 + 0.22 * pulse);
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.85)';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.globalAlpha = baseAlpha * (0.10 + 0.08 * pulse);
         ctx.fillStyle = '#ffffff';
         ctx.beginPath(); ctx.arc(0, -e.height * 0.5, r * 0.42, 0, Math.PI * 2); ctx.fill();
-        for (let i = 0; i < 6; i++) {
-          const rise = ((e.animTime * 0.7 + i * 1.63) % 1);
-          ctx.globalAlpha = (1 - rise) * 0.9;
-          ctx.fillStyle = i % 2 ? '#fde68a' : '#ffffff';
+        // Batched rising sparks (2 color passes instead of 6 separate beginPath+fill calls)
+        ctx.globalAlpha = baseAlpha * 0.72;
+        for (let pass = 0; pass < 2; pass++) {
+          ctx.fillStyle = pass ? '#fde68a' : '#ffffff';
           ctx.beginPath();
-          ctx.arc(Math.sin(i * 2.3 + e.animTime * 1.4) * r * 0.55, -rise * e.height - 4, 1.8 + (1 - rise) * 2.2, 0, Math.PI * 2);
+          for (let i = pass; i < 6; i += 2) {
+            const rise = ((e.animTime * 0.7 + i * 1.63) % 1);
+            const sx = Math.sin(i * 2.3 + e.animTime * 1.4) * r * 0.55;
+            const sy = -rise * e.height - 4;
+            const sr = 1.8 + (1 - rise) * 2.2;
+            ctx.moveTo(sx + sr, sy);
+            ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          }
           ctx.fill();
         }
-        ctx.restore();
+        ctx.globalAlpha = baseAlpha;
       }
 
-      // Menacing Boss Threat Aura (zero-alloc flat-alpha cel corona + corruption spikes + danger ring)
+      // Menacing Boss Threat Aura (toned-down max 0.12 fill + crisp 1.8px outer danger ring so hero silhouettes stay clear)
       if (e.isBoss && !e.isImmortalDummy) {
         const threatPulse = 0.5 + 0.5 * Math.sin((e.animTime || 0) * (e.phase2 ? 10 : 5.5));
         const auraR = Math.max(e.width || 150, e.height || 150) * (0.72 + threatPulse * 0.14);
-        ctx.save();
-        ctx.globalAlpha = e.phase2 ? 0.28 : 0.18;
+        ctx.globalAlpha = baseAlpha * (e.phase2 ? 0.12 : 0.09);
         ctx.fillStyle = e.phase2 ? '#ef4444' : (e.gemColor || '#a855f7');
         ctx.beginPath();
         ctx.arc(0, -e.height * 0.45, auraR, 0, Math.PI * 2);
         ctx.fill();
-        ctx.globalAlpha = 1;
+        ctx.globalAlpha = baseAlpha * (e.phase2 ? 0.62 : 0.40);
+        ctx.strokeStyle = e.phase2 ? 'rgba(239, 68, 68, 0.9)' : (e.gemColor || '#a855f7');
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.globalAlpha = baseAlpha;
 
-        // Jagged oscillating corruption spikes radiating behind terrifying bosses
-        const spikeCount = e.phase2 ? 12 : 8;
-        ctx.strokeStyle = e.phase2 ? 'rgba(248, 113, 113, 0.65)' : 'rgba(192, 132, 252, 0.45)';
-        ctx.lineWidth = e.phase2 ? 2.4 : 1.7;
+        // Jagged oscillating corruption spikes radiating behind terrifying bosses (consolidated count)
+        const spikeCount = e.phase2 ? 8 : 6;
+        ctx.strokeStyle = e.phase2 ? 'rgba(248, 113, 113, 0.58)' : 'rgba(192, 132, 252, 0.42)';
+        ctx.lineWidth = e.phase2 ? 2.0 : 1.6;
         ctx.beginPath();
         for (let sp = 0; sp < spikeCount; sp++) {
           const ang = (Math.PI * 2 * sp) / spikeCount + (e.animTime || 0) * (e.phase2 ? 1.4 : 0.7);
@@ -3029,30 +3676,29 @@ class EnemyManager {
         // Readable crimson danger ring during boss attack windup telegraph!
         if (e.windup && e.windup > 0) {
           ctx.strokeStyle = '#ef4444';
-          ctx.lineWidth = 3.2;
+          ctx.lineWidth = 1.8;
           ctx.beginPath();
           ctx.ellipse(0, -4, (e.width || 120) * 0.85, 16, 0, 0, Math.PI * 2);
           ctx.stroke();
         }
-        ctx.restore();
-      } else if (!e.isImmortalDummy) {
-        // Corrupted Gem Minion zero-alloc eerie miasma rim + subtle windup warning glint
-        ctx.save();
+      } else if (!e.isImmortalDummy && (e.windup > 0 || e.isElite || e.isFrenzied)) {
+        // Corrupted Gem Minion threat rim & crisp 1.8px windup danger ring (skip idle minions!)
         const mR = Math.max(e.width || 48, e.height || 48) * 0.58;
-        ctx.globalAlpha = 0.16;
-        ctx.fillStyle = e.gemColor || '#a855f7';
-        ctx.beginPath();
-        ctx.arc(0, -e.height * 0.45, mR, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
+        if (e.isElite || e.isFrenzied) {
+          ctx.globalAlpha = baseAlpha * 0.09;
+          ctx.fillStyle = e.gemColor || '#a855f7';
+          ctx.beginPath();
+          ctx.arc(0, -e.height * 0.45, mR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = baseAlpha;
+        }
         if (e.windup && e.windup > 0) {
           ctx.strokeStyle = 'rgba(248, 113, 113, 0.85)';
-          ctx.lineWidth = 2.0;
+          ctx.lineWidth = 1.8;
           ctx.beginPath();
           ctx.arc(0, -e.height * 0.5, mR * 0.78, 0, Math.PI * 2);
           ctx.stroke();
         }
-        ctx.restore();
       }
 
       // Sinister Corruption Miasma & Frenzy Veins under real-scale monster
@@ -3060,29 +3706,80 @@ class EnemyManager {
 
       const vScale = e.visualScale || (e.isBoss ? 1.35 : 1.48);
 
-      // Dynamic Attack Anticipation (coil back during windup) & Snappy Strike Lunge during active attack!
+      // Dynamic Cartoon Anticipation (windup coil & glint), Snappy Attack Lunge, & Crisp Hit Recoil!
       let atkShiftX = 0;
       let atkScaleX = 1;
       let atkScaleY = 1;
-      if (e.windup && e.windup > 0) {
-        const wPulse = 0.5 + 0.5 * Math.sin((e.animTime || 0) * 32);
-        atkShiftX = -5 - wPulse * 3;
-        atkScaleX = 0.94;
-        atkScaleY = 1.05;
+      let atkSkew = 0;
+      let atkRot = 0;
+      const windupActive = (e.windup > 0) || (e.windupTimer > 0) || (e.state === 'windup') || (e.telegraphTimer > 0);
+      if (windupActive) {
+        const wCur = e.windup || e.windupTimer || e.telegraphTimer || 0.25;
+        const wMax = Math.max(0.1, e.windupMax || wCur);
+        const wProg = Math.max(0, Math.min(1, 1 - (wCur / wMax)));
+        const wShake = Math.sin((e.animTime || 0) * 38) * (1.1 + wProg * 1.6);
+        atkShiftX = -(5 + wProg * (e.isBoss ? 10 : 7)) + wShake * 0.5;
+        atkScaleX = 1 + 0.05 + wProg * 0.07;
+        atkScaleY = 1 - (0.04 + wProg * 0.07);
+        atkSkew = -0.05 - wProg * 0.05;
+        atkRot = -(0.04 + wProg * 0.06);
       } else if (e.attackVisualTimer && e.attackVisualTimer > 0) {
         const atkP = Math.max(0, Math.min(1, e.attackVisualTimer / (e.attackVisualMax || 0.34)));
-        const snap = Math.sin(atkP * Math.PI);
-        atkShiftX = snap * (e.isBoss ? 16 : 11);
+        const snap = Math.min(1, (1 - atkP) * 6.0) * Math.pow(atkP, 0.58);
+        atkShiftX = snap * (e.isBoss ? 20 : 14);
         atkScaleX = 1 + snap * 0.14;
-        atkScaleY = 1 - snap * 0.08;
+        atkScaleY = 1 - snap * 0.10;
+        atkSkew = snap * 0.08;
+        atkRot = snap * 0.11;
+      }
+
+      if (!e.isPoofing && ((e.hurtTimer || 0) > 0 || (e.hitFlash || 0) > 0)) {
+        const hurtSquash = Math.min(1, Math.max((e.hurtTimer || 0) / 0.22, (e.hitFlash || 0) / 0.16));
+        atkShiftX -= hurtSquash * (e.isBoss ? 5 : 7);
+        atkScaleX *= (1 + hurtSquash * 0.11);
+        atkScaleY *= (1 - hurtSquash * 0.11);
+        atkSkew -= hurtSquash * 0.10;
+        atkRot -= hurtSquash * 0.12;
       }
 
       // Draw base enemy scaled to menacing real-enemy height next to players
       ctx.save();
-      ctx.translate(atkShiftX, 0);
+      if (atkShiftX !== 0) ctx.translate(atkShiftX, 0);
+      if (atkRot !== 0) ctx.rotate(atkRot);
+      if (atkSkew !== 0) ctx.transform(1, 0, atkSkew, 1, 0, 0);
       ctx.scale(vScale * atkScaleX, vScale * atkScaleY);
-      this.drawEnemyModel(ctx, e);
+      const drewSprite = this.drawEnemySprite(ctx, e, vScale);
+      if (!drewSprite) {
+        this.drawEnemyModel(ctx, e);
+      }
       ctx.restore();
+
+      // Crisp white/gold 4-point windup glint star (zero shadowBlur!)
+      if (!e.isImmortalDummy && windupActive) {
+        const gPulse = 0.65 + 0.35 * Math.sin((e.animTime || 0) * 26);
+        const gx = (e.width || 72) * 0.32 + atkShiftX;
+        const gy = -(e.height || 80) * 0.62;
+        const gR = (e.isBoss ? 22 : 14) * gPulse;
+        ctx.save();
+        ctx.translate(gx, gy);
+        ctx.rotate((e.animTime || 0) * 4.2);
+        ctx.fillStyle = (e.telegraphKind === 'unblockable') ? '#fef08a' : '#ffffff';
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(0, -gR);
+        ctx.lineTo(gR * 0.22, -gR * 0.22);
+        ctx.lineTo(gR, 0);
+        ctx.lineTo(gR * 0.22, gR * 0.22);
+        ctx.lineTo(0, gR);
+        ctx.lineTo(-gR * 0.22, gR * 0.22);
+        ctx.lineTo(-gR, 0);
+        ctx.lineTo(-gR * 0.22, -gR * 0.22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Upgraded Elemental Skill Windup Telegraphs & Active Attack Bursts for ALL Monsters & Bosses!
       if (!e.isImmortalDummy && ((e.windup && e.windup > 0) || (e.attackVisualTimer && e.attackVisualTimer > 0))) {
@@ -3094,7 +3791,6 @@ class EnemyManager {
         const hpRatio = e.maxHp > 0 ? (e.hp / e.maxHp) : 1;
         const animT = e.animTime || 0;
         if (e.isBoss) {
-          ctx.save();
           // Ground fissure cracks radiating under towering bosses
           ctx.strokeStyle = e.phase2 ? 'rgba(239, 68, 68, 0.72)' : 'rgba(168, 85, 247, 0.55)';
           ctx.lineWidth = e.phase2 ? 2.4 : 1.7;
@@ -3107,21 +3803,21 @@ class EnemyManager {
           }
           ctx.stroke();
 
-          // Orbiting jagged corrupted gem shards around boss
+          // Orbiting jagged corrupted gem shards around boss (batched into 1 path!)
           const shardCount = e.phase2 ? 5 : 3;
+          ctx.fillStyle = e.phase2 ? '#f43f5e' : (e.gemColor || '#a855f7');
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
           for (let si = 0; si < shardCount; si++) {
             const ang = animT * (e.phase2 ? 3.2 : 1.8) + (si * Math.PI * 2) / shardCount;
             const rx = Math.cos(ang) * ((e.width || 110) * 0.68);
             const ry = -e.height * 0.5 + Math.sin(ang) * ((e.height || 110) * 0.28);
-            ctx.fillStyle = e.phase2 ? '#f43f5e' : (e.gemColor || '#a855f7');
-            ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = 1.1;
-            ctx.beginPath();
             ctx.moveTo(rx, ry - 7); ctx.lineTo(rx + 5, ry); ctx.lineTo(rx, ry + 7); ctx.lineTo(rx - 5, ry);
             ctx.closePath();
-            ctx.fill();
-            ctx.stroke();
           }
+          ctx.fill();
+          ctx.stroke();
 
           // Glitching hard-light corruption fractures across Phase-2 / damaged bosses
           if (e.phase2 || hpRatio < 0.65) {
@@ -3137,10 +3833,8 @@ class EnemyManager {
             ctx.lineTo(20 - jitter, -e.height * 0.26);
             ctx.stroke();
           }
-          ctx.restore();
         } else if (hpRatio < 0.65) {
           // Flickering neon corruption cracks on wounded corrupted minions
-          ctx.save();
           ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
           ctx.lineWidth = 1.4;
           ctx.beginPath();
@@ -3148,13 +3842,12 @@ class EnemyManager {
           ctx.lineTo(2, -e.height * 0.48);
           ctx.lineTo(-4, -e.height * 0.30);
           ctx.stroke();
-          ctx.restore();
         }
       }
 
-      // 1: IMPACT FLASH & BALLOON POP (Fighting Style Guide)
+      // 1: IMPACT FLASH & BALLOON POP (Crisp White Cel Hit-Flash)
       // Flash ONLY the exact silhouette of the enemy using an isolated offscreen canvas mask (no square box!)
-      if (e.isPoofing || e.hurtTimer > 0.16) {
+      if (!drewSprite && (e.isPoofing || e.hurtTimer > 0.11)) {
         if (!this.flashCanvas && typeof document !== 'undefined') {
           try {
             this.flashCanvas = document.createElement('canvas');
@@ -3173,23 +3866,27 @@ class EnemyManager {
           const cy = 440;
 
           // Localized bounding box for zero-lag CPU/GPU processing
-          const halfW = Math.min(300, Math.ceil(Math.max((e.width || 60) * 1.45, 95)));
-          const topH = Math.min(410, Math.ceil(Math.max((e.height || 60) * 1.45, 115)));
+          const halfW = Math.min(300, Math.ceil(Math.max((e.width || 60) * 1.55, 105)));
+          const topH = Math.min(410, Math.ceil(Math.max((e.height || 60) * 1.50, 120)));
           const botH = 35;
           const boxW = halfW * 2;
           const boxH = topH + botH;
           const sx = cx - halfW;
           const sy = cy - topH;
 
-          // Clear and fill ONLY the localized sub-rect
+          // Clear and fill ONLY the localized sub-rect using the exact squashed/lunged transform
           fctx.clearRect(sx, sy, boxW, boxH);
           fctx.save();
-          fctx.translate(cx, cy);
-          fctx.scale(vScale, vScale);
+          fctx.translate(cx + atkShiftX, cy);
+          if (atkSkew !== 0) fctx.transform(1, 0, atkSkew, 1, 0, 0);
+          fctx.scale(vScale * atkScaleX, vScale * atkScaleY);
           this.drawEnemyModel(fctx, e);
+          fctx.restore();
+
+          fctx.save();
           fctx.globalCompositeOperation = 'source-in';
-          fctx.fillStyle = e.isPoofing ? '#ffffff' : 'rgba(255, 255, 255, 0.92)';
-          fctx.fillRect(-halfW, -topH, boxW, boxH);
+          fctx.fillStyle = e.isPoofing ? '#ffffff' : (e.hurtTimer > 0.19 ? 'rgba(255, 255, 255, 0.92)' : 'rgba(255, 255, 255, 0.68)');
+          fctx.fillRect(sx, sy, boxW, boxH);
           fctx.restore();
 
           // Blit only the localized sub-rect cleanly onto main canvas
@@ -3199,7 +3896,6 @@ class EnemyManager {
 
       // Boss Breakout Burst visual shockwave
       if (e.breakoutBurstTimer > 0) {
-        ctx.save();
         const p = 1 - (e.breakoutBurstTimer / 0.45);
         ctx.strokeStyle = '#fde047';
         ctx.lineWidth = 4 * (1 - p);
@@ -3211,24 +3907,23 @@ class EnemyManager {
         ctx.beginPath();
         ctx.arc(0, -e.height / 2, (e.width || 60) * (0.6 + p * 1.5), 0, Math.PI * 2);
         ctx.stroke();
-        ctx.restore();
       }
 
       // Elevated Leap windup telegraph indicator
       if (e.isLeapWindup) {
-        ctx.save();
         ctx.strokeStyle = '#ef4444';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.ellipse(0, 0, (e.width || 50) * 0.7, 10, 0, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.restore();
       }
 
+      ctx.restore();
+
+      // World-space health bar (zero save/restore/scale needed!)
       if (!e.isPoofing) {
         this.drawHealthBar(ctx, e);
       }
-      ctx.restore();
 
       // Freebuff readability layer: elite aura + wind-up warning
       this.drawAITelegraph(ctx, e);
@@ -3238,14 +3933,13 @@ class EnemyManager {
 
   drawAITelegraph(ctx, e) {
     if (e.isElite) {
-      ctx.save();
       ctx.globalAlpha = 0.30 + 0.15 * Math.sin(e.animTime * 6);
       ctx.strokeStyle = '#fbbf24';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(e.x, e.y - e.height / 2, Math.max(28, e.width * 0.75), 0, Math.PI * 2);
       ctx.stroke();
-      ctx.restore();
+      ctx.globalAlpha = 1;
     }
 
     if (e.windup > 0 && e.windupMax > 0) {
@@ -3286,29 +3980,33 @@ class EnemyManager {
     const t = e.animTime || 0;
     const h = e.height || 80;
     const w = e.width || 70;
-    ctx.save();
+    const prevAlpha = ctx.globalAlpha;
     const col = e.isFrenzied ? '#ef4444' : (e.gemColor || '#a855f7');
-    ctx.globalAlpha = 0.16;
+    ctx.globalAlpha = prevAlpha * 0.09;
     ctx.fillStyle = col;
     ctx.beginPath();
     ctx.arc(0, -h * 0.45, Math.max(w, h) * 0.64, 0, Math.PI * 2);
     ctx.fill();
+    ctx.globalAlpha = prevAlpha * 0.48;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
 
-    // Crisp corruption lightning arcs only while actively dangerous
-    ctx.globalAlpha = 0.65 + 0.25 * Math.sin(t * 20);
+    // Crisp corruption lightning arcs only while actively dangerous (batched into 1 path!)
+    ctx.globalAlpha = prevAlpha * (0.65 + 0.25 * Math.sin(t * 20));
     ctx.strokeStyle = e.isFrenzied ? '#fca5a5' : col;
     ctx.lineWidth = 1.8;
+    ctx.beginPath();
     for (let k = 0; k < 3; k++) {
       const ang = t * 5 + k * ((Math.PI * 2) / 3);
       const rx = Math.cos(ang) * (w * 0.45);
       const ry = -h * 0.48 + Math.sin(ang) * (h * 0.38);
-      ctx.beginPath();
       ctx.moveTo(rx * 0.7, ry);
       ctx.lineTo(rx * 1.15, ry - 7);
       ctx.lineTo(rx * 1.3, ry + 4);
-      ctx.stroke();
     }
-    ctx.restore();
+    ctx.stroke();
+    ctx.globalAlpha = prevAlpha;
   }
 
   drawCrackedCorruptionGem(ctx, cx, cy, r, coreCol, rimCol) {
@@ -3453,16 +4151,12 @@ class EnemyManager {
     const wingFlap = Math.sin(e.animTime * 18) * 14;
     const hover = Math.sin(e.animTime * 5) * 3;
 
-    // Layered Celestial Feathered Raptor Wings with Individual Pinions
+    // Layered Celestial Feathered Raptor Wings with Individual Pinions (2-tone cel)
     for (const sgn of [-1, 1]) {
       ctx.save();
       ctx.translate(sgn * 6, -26 + hover);
       ctx.rotate(sgn * (-0.18 + wingFlap * 0.024));
-      const wGrad = ctx.createLinearGradient(0, -28, sgn * 42, 8);
-      wGrad.addColorStop(0, '#0e7490');
-      wGrad.addColorStop(0.55, '#06b6d4');
-      wGrad.addColorStop(1, '#cffafe');
-      ctx.fillStyle = wGrad;
+      ctx.fillStyle = '#06b6d4';
       ctx.strokeStyle = '#083344';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
@@ -3475,6 +4169,32 @@ class EnemyManager {
       ctx.quadraticCurveTo(sgn * 14, 10, 0, 4);
       ctx.closePath();
       ctx.fill();
+      // Cel shadow root + bright outer pinion highlight
+      ctx.fillStyle = '#0e7490';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(sgn * 18, -11);
+      ctx.lineTo(sgn * 15, 7);
+      ctx.lineTo(0, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#cffafe';
+      ctx.beginPath();
+      ctx.moveTo(sgn * 22, -23);
+      ctx.lineTo(sgn * 42, -18);
+      ctx.lineTo(sgn * 32, -9);
+      ctx.closePath();
+      ctx.fill();
+      // Crisp dark outer cel outline
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(sgn * 22, -32, sgn * 44, -18);
+      ctx.lineTo(sgn * 34, -8);
+      ctx.lineTo(sgn * 40, -1);
+      ctx.lineTo(sgn * 26, 4);
+      ctx.lineTo(sgn * 30, 10);
+      ctx.quadraticCurveTo(sgn * 14, 10, 0, 4);
+      ctx.closePath();
       ctx.stroke();
       ctx.restore();
     }
@@ -3488,16 +4208,17 @@ class EnemyManager {
     ctx.closePath();
     ctx.fill(); ctx.stroke();
 
-    // Armored Raptor Torso & Razor Talons
-    const bGrad = ctx.createRadialGradient(-2, -24 + hover, 2, 0, -20 + hover, 18);
-    bGrad.addColorStop(0, '#1e3a5f');
-    bGrad.addColorStop(1, '#090d1a');
-    ctx.fillStyle = bGrad;
+    // Armored Raptor Torso & Razor Talons (2-tone cel)
+    ctx.fillStyle = '#090d1a';
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 1.7;
     ctx.beginPath();
     ctx.ellipse(0, -21 + hover, 13.5, 16, 0.14, 0, Math.PI * 2);
     ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#1e3a5f';
+    ctx.beginPath();
+    ctx.ellipse(-2, -24 + hover, 8.5, 10.5, 0.14, 0, Math.PI * 2);
+    ctx.fill();
 
     // Swept Head Crest Feathers
     ctx.fillStyle = '#67e8f9';
@@ -3546,35 +4267,37 @@ class EnemyManager {
     const flap = Math.sin(e.animTime * 15) * 0.48;
     const gy = -28 + Math.sin(e.animTime * 4) * 3;
 
-    // Blazing Phoenix Tail Plumes
+    // Blazing Phoenix Tail Plumes (2-tone cel)
     for (let i = -1; i <= 1; i++) {
       ctx.save();
       ctx.translate(-14, gy + 5);
       ctx.rotate(0.35 + i * 0.32);
-      const tGrad = ctx.createLinearGradient(0, 0, -24, 0);
-      tGrad.addColorStop(0, '#dc2626');
-      tGrad.addColorStop(0.6, '#f97316');
-      tGrad.addColorStop(1, '#fef08a');
-      ctx.fillStyle = tGrad;
+      ctx.fillStyle = '#dc2626';
       ctx.strokeStyle = '#450a0a';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(0, -2); ctx.quadraticCurveTo(-14, -7, -26, i * 2); ctx.quadraticCurveTo(-12, 6, 0, 3);
       ctx.closePath();
       ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.moveTo(-7, -1); ctx.quadraticCurveTo(-15, -4.5, -24, i * 2); ctx.quadraticCurveTo(-14, 3.5, -7, 1.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.moveTo(-16, -1.5); ctx.lineTo(-24, i * 2); ctx.lineTo(-16, 1.5);
+      ctx.closePath();
+      ctx.fill();
       ctx.restore();
     }
 
-    // Layered Flame-Feathered Wings
+    // Layered Flame-Feathered Wings (2-tone cel)
     for (const [wx, dir, fMul] of [[-5, -1, 1], [6, 1, -1]]) {
       ctx.save();
       ctx.translate(wx, gy - 4);
       ctx.rotate(dir * (0.28 + flap * fMul));
-      const fwGrad = ctx.createLinearGradient(0, 0, dir * 32, -26);
-      fwGrad.addColorStop(0, '#991b1b');
-      fwGrad.addColorStop(0.55, '#f97316');
-      fwGrad.addColorStop(1, '#fef08a');
-      ctx.fillStyle = fwGrad;
+      ctx.fillStyle = '#991b1b';
       ctx.strokeStyle = '#450a0a';
       ctx.lineWidth = 1.4;
       ctx.beginPath();
@@ -3584,19 +4307,43 @@ class EnemyManager {
       ctx.lineTo(dir * 30, -2);
       ctx.lineTo(dir * 14, 5);
       ctx.closePath();
-      ctx.fill(); ctx.stroke();
+      ctx.fill();
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.moveTo(dir * 6, -2);
+      ctx.quadraticCurveTo(dir * 16, -21, dir * 30, -17);
+      ctx.lineTo(dir * 21, -7);
+      ctx.lineTo(dir * 26, -2);
+      ctx.lineTo(dir * 13, 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.moveTo(dir * 19, -16);
+      ctx.lineTo(dir * 32, -19);
+      ctx.lineTo(dir * 23, -10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(dir * 16, -28, dir * 34, -20);
+      ctx.lineTo(dir * 24, -8);
+      ctx.lineTo(dir * 30, -2);
+      ctx.lineTo(dir * 14, 5);
+      ctx.closePath();
+      ctx.stroke();
       ctx.restore();
     }
 
-    // Obsidian Volcanic Body + Molten Veins + Horned Fiend Head
-    const bGrad = ctx.createRadialGradient(2, gy + 4, 2, 0, gy + 4, 18);
-    bGrad.addColorStop(0, '#991b1b');
-    bGrad.addColorStop(1, '#290707');
-    ctx.fillStyle = bGrad;
+    // Obsidian Volcanic Body + Molten Cel Highlight + Horned Fiend Head
+    ctx.fillStyle = '#290707';
     ctx.strokeStyle = '#fb923c';
     ctx.lineWidth = 1.7;
     ctx.beginPath(); ctx.ellipse(0, gy + 6, 14.5, 11, 0.12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.arc(10, gy - 6, 8.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#991b1b';
+    ctx.beginPath(); ctx.ellipse(1.5, gy + 4.5, 9.5, 7, 0.12, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(10.5, gy - 7, 5.4, 0, Math.PI * 2); ctx.fill();
 
     // Swept Flaming Crown Plume
     ctx.fillStyle = '#facc15';
@@ -3898,12 +4645,8 @@ class EnemyManager {
       ctx.closePath(); ctx.fill();
     }
 
-    // Massive Muscular Hunched Quartz Beast Torso w/ Darker Cel Under-Belly
-    const grad = ctx.createLinearGradient(0, -82 + bob, 0, -14 + bob);
-    grad.addColorStop(0, '#0284c7');
-    grad.addColorStop(0.55, '#0369a1');
-    grad.addColorStop(1, '#082f49');
-    ctx.fillStyle = grad;
+    // Massive Muscular Hunched Quartz Beast Torso w/ Crisp 2-Tone Cel Facets
+    ctx.fillStyle = '#0369a1';
     ctx.strokeStyle = '#7dd3fc';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -3912,7 +4655,29 @@ class EnemyManager {
     ctx.lineTo(44, -66 + bob);
     ctx.bezierCurveTo(50, -38 + bob, 32, -16 + bob, -48, -22 + bob);
     ctx.closePath();
-    ctx.fill(); ctx.stroke();
+    ctx.fill();
+    ctx.fillStyle = '#0284c7';
+    ctx.beginPath();
+    ctx.moveTo(-38, -50 + bob);
+    ctx.bezierCurveTo(-30, -72 + bob, -6, -80 + bob, 9, -79 + bob);
+    ctx.lineTo(36, -66 + bob);
+    ctx.lineTo(14, -54 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#082f49';
+    ctx.beginPath();
+    ctx.moveTo(-42, -25 + bob);
+    ctx.lineTo(28, -25 + bob);
+    ctx.quadraticCurveTo(10, -18 + bob, -42, -25 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-48, -22 + bob);
+    ctx.bezierCurveTo(-56, -54 + bob, -30, -84 + bob, 8, -82 + bob);
+    ctx.lineTo(44, -66 + bob);
+    ctx.bezierCurveTo(50, -38 + bob, 32, -16 + bob, -48, -22 + bob);
+    ctx.closePath();
+    ctx.stroke();
 
     // Jagged Quartz Tiger Stripes & Razor Dorsal Crystal Spines
     ctx.fillStyle = '#0f172a';
@@ -4012,12 +4777,8 @@ class EnemyManager {
       ctx.closePath(); ctx.fill(); ctx.stroke();
     }
 
-    // Distorted Forced-Fusion Body-Horror Torso Mass with Fissure Veins
-    const grad = ctx.createRadialGradient(-4, -28, 4, 0, -22, 34);
-    grad.addColorStop(0, '#9333ea');
-    grad.addColorStop(0.6, '#4c1d95');
-    grad.addColorStop(1, '#1e102d');
-    ctx.fillStyle = grad;
+    // Distorted Forced-Fusion Body-Horror Torso Mass (2-tone cel)
+    ctx.fillStyle = '#4c1d95';
     ctx.strokeStyle = '#c084fc';
     ctx.lineWidth = 1.9;
     ctx.beginPath();
@@ -4025,7 +4786,21 @@ class EnemyManager {
     ctx.bezierCurveTo(-36, -20 + wob, -25, -42 - wob2, -4, -44 + wob);
     ctx.bezierCurveTo(18, -46 - wob, 34, -28 + wob2, 29, -4);
     ctx.closePath();
-    ctx.fill(); ctx.stroke();
+    ctx.fill();
+    ctx.fillStyle = '#9333ea';
+    ctx.beginPath();
+    ctx.ellipse(-5, -28 + wob * 0.4, 16, 10.5, -0.18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1e102d';
+    ctx.beginPath();
+    ctx.ellipse(6, -10, 18, 5, 0.06, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-27, -3);
+    ctx.bezierCurveTo(-36, -20 + wob, -25, -42 - wob2, -4, -44 + wob);
+    ctx.bezierCurveTo(18, -46 - wob, 34, -28 + wob2, 29, -4);
+    ctx.closePath();
+    ctx.stroke();
 
     // Jagged Mismatched Gem Shards Fused Into Flesh
     this.drawCrackedCorruptionGem(ctx, -15, -20 + wob, 8, '#f43f5e', '#fecdd3');
@@ -4051,21 +4826,15 @@ class EnemyManager {
     const bob = Math.sin(e.animTime * 6) * 3.5;
     const isDanger = e.windup > 0 || e.phase2 || e.isFrenzied;
 
-    // Holographic Cyan Dojo Ring on Immortal Practice Dummy
+    // Subtle clean ground holo-ring under Immortal Practice Dummy feet (no body box!)
     if (e.isImmortalDummy) {
       ctx.save();
-      const scanY = -45 + Math.sin(Date.now() / 180) * 42;
-      ctx.strokeStyle = 'rgba(34, 211, 238, 0.85)';
-      ctx.lineWidth = 2.6;
+      const holoPulse = 0.55 + 0.25 * Math.sin((e.animTime || 0) * 3.5);
+      ctx.strokeStyle = `rgba(56, 189, 248, ${holoPulse.toFixed(2)})`;
+      ctx.lineWidth = 2.0;
       ctx.beginPath();
-      if (ctx.ellipse) ctx.ellipse(0, scanY, 50, 10, 0, 0, Math.PI * 2);
-      else ctx.arc(0, scanY, 40, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      if (ctx.ellipse) ctx.ellipse(0, -45 + bob, 48, 52, 0, 0, Math.PI * 2);
-      else ctx.arc(0, -45 + bob, 48, 0, Math.PI * 2);
+      if (ctx.ellipse) ctx.ellipse(0, 1, 44, 9, 0, 0, Math.PI * 2);
+      else ctx.arc(0, 1, 36, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -4081,12 +4850,8 @@ class EnemyManager {
       ctx.beginPath(); ctx.moveTo(cx, -2); ctx.lineTo(cx + 4, 4); ctx.lineTo(cx + 8, -2); ctx.closePath(); ctx.fill();
     }
 
-    // Hulking Corrupted Orange & Teal-Striped Quartz Beast Mass
-    const jGrad = ctx.createLinearGradient(0, -78 + bob, 0, -14 + bob);
-    jGrad.addColorStop(0, '#ea580c');
-    jGrad.addColorStop(0.55, '#c2410c');
-    jGrad.addColorStop(1, '#7c2d12');
-    ctx.fillStyle = jGrad;
+    // Hulking Corrupted Orange & Teal-Striped Quartz Beast Mass (2-tone cel)
+    ctx.fillStyle = '#c2410c';
     ctx.strokeStyle = '#fdba74';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -4095,7 +4860,26 @@ class EnemyManager {
     ctx.lineTo(40, -56 + bob);
     ctx.bezierCurveTo(44, -30 + bob, 26, -14 + bob, -40, -18 + bob);
     ctx.closePath();
-    ctx.fill(); ctx.stroke();
+    ctx.fill();
+    ctx.fillStyle = '#ea580c';
+    ctx.beginPath();
+    ctx.moveTo(-33, -46 + bob);
+    ctx.bezierCurveTo(-24, -68 + bob, -4, -74 + bob, 12, -72 + bob);
+    ctx.lineTo(35, -56 + bob);
+    ctx.lineTo(14, -46 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#7c2d12';
+    ctx.beginPath();
+    ctx.ellipse(-4, -22 + bob, 24, 5.5, 0.04, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-40, -18 + bob);
+    ctx.bezierCurveTo(-48, -50 + bob, -26, -78 + bob, 12, -74 + bob);
+    ctx.lineTo(40, -56 + bob);
+    ctx.bezierCurveTo(44, -30 + bob, 26, -14 + bob, -40, -18 + bob);
+    ctx.closePath();
+    ctx.stroke();
 
     // Jagged Teal Corruption Tiger Stripes
     ctx.fillStyle = '#0f766e';
@@ -4189,12 +4973,10 @@ class EnemyManager {
       ctx.stroke();
     }
 
-    // 2. Hunched, corrupted Quartz torso with stripes
-    const bodyGrad = ctx.createLinearGradient(0, -48 + bob, 0, -18 + bob);
-    bodyGrad.addColorStop(0, '#9f1239');
-    bodyGrad.addColorStop(0.6, '#881337');
-    bodyGrad.addColorStop(1, '#4c0519');
-    ctx.fillStyle = bodyGrad;
+    // 2. Hunched, corrupted Quartz torso with stripes (2-tone cel)
+    ctx.fillStyle = '#881337';
+    ctx.strokeStyle = '#4c0519';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(-18, -18 + bob);
     ctx.lineTo(-15, -42 + bob + lean);
@@ -4202,6 +4984,29 @@ class EnemyManager {
     ctx.lineTo(18, -18 + bob);
     ctx.closePath();
     ctx.fill();
+    ctx.fillStyle = '#9f1239';
+    ctx.beginPath();
+    ctx.moveTo(-14, -40 + bob + lean);
+    ctx.quadraticCurveTo(0, -48 + bob + lean, 14, -40 + bob + lean);
+    ctx.lineTo(12, -30 + bob);
+    ctx.lineTo(-12, -30 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#4c0519';
+    ctx.beginPath();
+    ctx.moveTo(-16, -24 + bob);
+    ctx.lineTo(16, -24 + bob);
+    ctx.lineTo(17, -18 + bob);
+    ctx.lineTo(-17, -18 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-18, -18 + bob);
+    ctx.lineTo(-15, -42 + bob + lean);
+    ctx.quadraticCurveTo(0, -50 + bob + lean, 16, -42 + bob + lean);
+    ctx.lineTo(18, -18 + bob);
+    ctx.closePath();
+    ctx.stroke();
 
     // Quartz tiger stripes across torso
     ctx.fillStyle = '#e11d48';
@@ -4257,12 +5062,8 @@ class EnemyManager {
     ctx.ellipse(7.2, -45 + bob + lean, 1.1, 2.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 5. Massive Faceted Rose Quartz Blade Forearm (titular weapon)
-    const bladeGrad = ctx.createLinearGradient(12, -40 + bob, 42, -56 + bob);
-    bladeGrad.addColorStop(0, '#f43f5e');
-    bladeGrad.addColorStop(0.5, '#fb7185');
-    bladeGrad.addColorStop(1, '#fff1f2');
-    ctx.fillStyle = bladeGrad;
+    // 5. Massive Faceted Rose Quartz Blade Forearm (2-tone cel)
+    ctx.fillStyle = '#f43f5e';
     ctx.strokeStyle = '#fda4af';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
@@ -4273,6 +5074,28 @@ class EnemyManager {
     ctx.lineTo(16, -24 + bob);
     ctx.closePath();
     ctx.fill();
+    ctx.fillStyle = '#fb7185';
+    ctx.beginPath();
+    ctx.moveTo(17, -34 + bob);
+    ctx.lineTo(26, -30 + bob);
+    ctx.lineTo(42, -55 + bob);
+    ctx.lineTo(23, -31 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fff1f2';
+    ctx.beginPath();
+    ctx.moveTo(31, -42 + bob);
+    ctx.lineTo(43, -57 + bob);
+    ctx.lineTo(35, -39 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(14, -36 + bob);
+    ctx.lineTo(26, -30 + bob);
+    ctx.lineTo(44, -58 + bob);
+    ctx.lineTo(28, -26 + bob);
+    ctx.lineTo(16, -24 + bob);
+    ctx.closePath();
     ctx.stroke();
 
     // Crystalline central ridge on the greatsword blade
@@ -4305,13 +5128,8 @@ class EnemyManager {
       this.drawHorrorFangs(ctx, px - 5, -2, 3, 12, 4.5, 1);
     }
 
-    // 2. Glacial Faceted Torso
-    const bodyGrad = ctx.createLinearGradient(0, -48 + bob, 0, -6 + bob);
-    bodyGrad.addColorStop(0, '#e0f2fe');
-    bodyGrad.addColorStop(0.35, '#7dd3fc');
-    bodyGrad.addColorStop(0.7, '#0284c7');
-    bodyGrad.addColorStop(1, '#0c4a6e');
-    ctx.fillStyle = bodyGrad;
+    // 2. Glacial Faceted Torso (2-tone cel)
+    ctx.fillStyle = '#0284c7';
     ctx.strokeStyle = '#bae6fd';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
@@ -4323,6 +5141,38 @@ class EnemyManager {
     ctx.lineTo(20, -10 + bob);
     ctx.closePath();
     ctx.fill();
+    ctx.fillStyle = '#7dd3fc';
+    ctx.beginPath();
+    ctx.moveTo(-26, -32 + bob);
+    ctx.lineTo(-12, -44 + bob + breathe);
+    ctx.lineTo(16, -42 + bob + breathe);
+    ctx.lineTo(22, -28 + bob);
+    ctx.lineTo(-4, -29 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#e0f2fe';
+    ctx.beginPath();
+    ctx.moveTo(-12, -43 + bob + breathe);
+    ctx.lineTo(13, -41 + bob + breathe);
+    ctx.lineTo(-2, -34 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#0c4a6e';
+    ctx.beginPath();
+    ctx.moveTo(-22, -16 + bob);
+    ctx.lineTo(22, -20 + bob);
+    ctx.lineTo(19, -11 + bob);
+    ctx.lineTo(-20, -14 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-24, -14 + bob);
+    ctx.lineTo(-28, -32 + bob);
+    ctx.lineTo(-12, -44 + bob + breathe);
+    ctx.lineTo(16, -42 + bob + breathe);
+    ctx.lineTo(26, -24 + bob);
+    ctx.lineTo(20, -10 + bob);
+    ctx.closePath();
     ctx.stroke();
 
     // Crystalline facet seams across flank
@@ -4424,12 +5274,8 @@ class EnemyManager {
       }
     }
 
-    // Gargantuan Forced-Fusion Torso Silhouette with Glowing Shatter Seams
-    const tGrad = ctx.createRadialGradient(-8, -60 + bob, 8, 0, -52 + bob, 64);
-    tGrad.addColorStop(0, '#9333ea');
-    tGrad.addColorStop(0.55, '#4c1d95');
-    tGrad.addColorStop(1, '#120826');
-    ctx.fillStyle = tGrad;
+    // Gargantuan Forced-Fusion Torso Silhouette with Glowing Shatter Seams (2-tone cel)
+    ctx.fillStyle = '#4c1d95';
     ctx.strokeStyle = '#d8b4fe';
     ctx.lineWidth = 2.6;
     ctx.beginPath();
@@ -4437,7 +5283,21 @@ class EnemyManager {
     ctx.bezierCurveTo(-58, -48 + bob, -42, -94 + bob, 0, -96 + bob);
     ctx.bezierCurveTo(42, -94 + bob, 58, -48 + bob, 46, -6 + bob);
     ctx.closePath();
-    ctx.fill(); ctx.stroke();
+    ctx.fill();
+    ctx.fillStyle = '#9333ea';
+    ctx.beginPath();
+    ctx.ellipse(-6, -60 + bob, 32, 26, -0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#120826';
+    ctx.beginPath();
+    ctx.ellipse(2, -17 + bob, 36, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-46, -6 + bob);
+    ctx.bezierCurveTo(-58, -48 + bob, -42, -94 + bob, 0, -96 + bob);
+    ctx.bezierCurveTo(42, -94 + bob, 58, -48 + bob, 46, -6 + bob);
+    ctx.closePath();
+    ctx.stroke();
 
     // Jagged Prismatic Shattered Fusion Crystals Erupting From Crown
     const shards = [
@@ -4503,13 +5363,8 @@ class EnemyManager {
       ctx.fillStyle = '#082f49';
     }
 
-    // Colossal Faceted Ice-Armor Shoulders & Sculpted Crystal Chest
-    const gGrad = ctx.createLinearGradient(0, -110 + bob, 0, -14 + bob);
-    gGrad.addColorStop(0, '#e0f2fe');
-    gGrad.addColorStop(0.35, '#38bdf8');
-    gGrad.addColorStop(0.75, '#0369a1');
-    gGrad.addColorStop(1, '#082f49');
-    ctx.fillStyle = gGrad;
+    // Colossal Faceted Ice-Armor Shoulders & Sculpted Crystal Chest (2-tone cel)
+    ctx.fillStyle = '#0369a1';
     ctx.strokeStyle = '#e0f2fe';
     ctx.lineWidth = 2.4;
     ctx.beginPath();
@@ -4521,7 +5376,44 @@ class EnemyManager {
     ctx.lineTo(62, -62 + bob);
     ctx.lineTo(40, -18 + bob);
     ctx.closePath();
-    ctx.fill(); ctx.stroke();
+    ctx.fill();
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.moveTo(-58, -62 + bob);
+    ctx.lineTo(-41, -96 + bob);
+    ctx.lineTo(0, -106 + bob);
+    ctx.lineTo(41, -96 + bob);
+    ctx.lineTo(58, -62 + bob);
+    ctx.lineTo(0, -52 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#e0f2fe';
+    ctx.beginPath();
+    ctx.moveTo(-36, -94 + bob);
+    ctx.lineTo(0, -106 + bob);
+    ctx.lineTo(36, -94 + bob);
+    ctx.lineTo(0, -82 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#082f49';
+    ctx.beginPath();
+    ctx.moveTo(-38, -22 + bob);
+    ctx.lineTo(0, -34 + bob);
+    ctx.lineTo(38, -22 + bob);
+    ctx.lineTo(37, -19 + bob);
+    ctx.lineTo(-37, -19 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-40, -18 + bob);
+    ctx.lineTo(-62, -62 + bob);
+    ctx.lineTo(-42, -98 + bob);
+    ctx.lineTo(0, -108 + bob);
+    ctx.lineTo(42, -98 + bob);
+    ctx.lineTo(62, -62 + bob);
+    ctx.lineTo(40, -18 + bob);
+    ctx.closePath();
+    ctx.stroke();
 
     // Faceted Geometric Glacial Light Planes
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
@@ -4564,16 +5456,12 @@ class EnemyManager {
     const hover = Math.sin(e.animTime * 3.5) * 6;
     const isDanger = e.windup > 0 || e.phase2;
 
-    // Colossal Multi-Layered Corrupted Lavender-Cyan Feathered Wingspan!
+    // Colossal Multi-Layered Corrupted Lavender-Cyan Feathered Wingspan (2-tone cel)
     for (const sgn of [-1, 1]) {
       ctx.save();
       ctx.translate(sgn * 18, -64 + hover);
       ctx.rotate(sgn * (-0.12 + flap * 0.014));
-      const wGrad = ctx.createLinearGradient(0, -45, sgn * 105, 15);
-      wGrad.addColorStop(0, '#312e81');
-      wGrad.addColorStop(0.5, '#0891b2');
-      wGrad.addColorStop(1, '#a5f3fc');
-      ctx.fillStyle = wGrad;
+      ctx.fillStyle = '#0891b2';
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 2.2;
       ctx.beginPath();
@@ -4585,7 +5473,34 @@ class EnemyManager {
       ctx.lineTo(sgn * 74, 24);
       ctx.quadraticCurveTo(sgn * 34, 26, 0, 12);
       ctx.closePath();
-      ctx.fill(); ctx.stroke();
+      ctx.fill();
+      ctx.fillStyle = '#312e81';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(sgn * 22, -32, sgn * 38, -20);
+      ctx.lineTo(sgn * 28, 13);
+      ctx.quadraticCurveTo(sgn * 14, 15, 0, 11);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#a5f3fc';
+      ctx.beginPath();
+      ctx.moveTo(sgn * 64, -35);
+      ctx.lineTo(sgn * 105, -24);
+      ctx.lineTo(sgn * 81, -10);
+      ctx.lineTo(sgn * 92, 4);
+      ctx.lineTo(sgn * 64, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(sgn * 42, -62, sgn * 84, -52, sgn * 108, -24);
+      ctx.lineTo(sgn * 84, -10);
+      ctx.lineTo(sgn * 96, 4);
+      ctx.lineTo(sgn * 68, 12);
+      ctx.lineTo(sgn * 74, 24);
+      ctx.quadraticCurveTo(sgn * 34, 26, 0, 12);
+      ctx.closePath();
+      ctx.stroke();
       // Feather vane accents
       ctx.strokeStyle = 'rgba(224, 242, 254, 0.55)';
       ctx.lineWidth = 1.4;
@@ -4605,17 +5520,21 @@ class EnemyManager {
     ctx.lineTo(0, 10 + hover); ctx.lineTo(10, -10 + hover); ctx.lineTo(34, 4 + hover); ctx.lineTo(20, -34 + hover);
     ctx.closePath(); ctx.fill(); ctx.stroke();
 
-    // Towering Plumed Avian Torso
-    const bGrad = ctx.createRadialGradient(0, -64 + hover, 8, 0, -56 + hover, 48);
-    bGrad.addColorStop(0, '#4338ca');
-    bGrad.addColorStop(0.6, '#1e1b4b');
-    bGrad.addColorStop(1, '#09090b');
-    ctx.fillStyle = bGrad;
+    // Towering Plumed Avian Torso (2-tone cel)
+    ctx.fillStyle = '#1e1b4b';
     ctx.strokeStyle = '#67e8f9';
     ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.ellipse(0, -58 + hover, 34, 40, 0, 0, Math.PI * 2);
     ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#4338ca';
+    ctx.beginPath();
+    ctx.ellipse(0, -64 + hover, 23, 27, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#09090b';
+    ctx.beginPath();
+    ctx.ellipse(0, -28 + hover, 21, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
 
     // Jagged Spiky Head Crest + Menacing Corrupted Avian Head
     ctx.fillStyle = '#312e81';
@@ -4654,7 +5573,6 @@ class EnemyManager {
   }
 
   drawGemstone(ctx, x, y, color, shape) {
-    ctx.save();
     const time = Date.now();
     const pulse = Math.sin(time / 180) * 3;
 
@@ -4708,7 +5626,6 @@ class EnemyManager {
       ctx.closePath();
       ctx.fill();
     }
-    ctx.restore();
   }
 
   drawClusterCore(ctx, e) {
@@ -4726,17 +5643,23 @@ class EnemyManager {
       ctx.stroke();
     }
 
-    // Cracked Pulsing Amalgamation Mass
-    const massGrad = ctx.createRadialGradient(-10, -65, 8, 0, -55, 48 + pulse * 0.4);
-    massGrad.addColorStop(0, '#c084fc');
-    massGrad.addColorStop(0.55, '#6b21a8');
-    massGrad.addColorStop(1, '#2e1065');
-    ctx.fillStyle = massGrad;
+    // Cracked Pulsing Amalgamation Mass (2-tone cel)
+    ctx.fillStyle = '#6b21a8';
     ctx.strokeStyle = '#09090b';
     ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.arc(0, -55, 45 + pulse * 0.4, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = '#c084fc';
+    ctx.beginPath();
+    ctx.arc(-8, -64, 24 + pulse * 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#2e1065';
+    ctx.beginPath();
+    ctx.ellipse(9, -28, 25, 11, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, -55, 45 + pulse * 0.4, 0, Math.PI * 2);
     ctx.stroke();
 
     // Embedded Cracked Fusion Shard Eyes & Jagged Scream Fissure
@@ -4786,12 +5709,8 @@ class EnemyManager {
       ctx.beginPath(); ctx.roundRect(lx, -30, 22, 30, 4); ctx.fill(); ctx.stroke();
     }
 
-    // Colossal Obsidian Furnace Hull + Layered Pauldrons
-    const fGrad = ctx.createLinearGradient(0, -110 + bob, 0, -24 + bob);
-    fGrad.addColorStop(0, '#57534e');
-    fGrad.addColorStop(0.5, '#1c1917');
-    fGrad.addColorStop(1, '#09090b');
-    ctx.fillStyle = fGrad;
+    // Colossal Obsidian Furnace Hull + Layered Pauldrons (2-tone cel)
+    ctx.fillStyle = '#1c1917';
     ctx.strokeStyle = '#f97316';
     ctx.lineWidth = 2.4;
     ctx.beginPath();
@@ -4802,7 +5721,34 @@ class EnemyManager {
     ctx.lineTo(52, -88 + bob);
     ctx.lineTo(36, -26 + bob);
     ctx.closePath();
-    ctx.fill(); ctx.stroke();
+    ctx.fill();
+    ctx.fillStyle = '#57534e';
+    ctx.beginPath();
+    ctx.moveTo(-49, -87 + bob);
+    ctx.lineTo(-22, -108 + bob);
+    ctx.lineTo(22, -108 + bob);
+    ctx.lineTo(49, -87 + bob);
+    ctx.lineTo(38, -70 + bob);
+    ctx.lineTo(-38, -70 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#09090b';
+    ctx.beginPath();
+    ctx.moveTo(-37, -38 + bob);
+    ctx.lineTo(37, -38 + bob);
+    ctx.lineTo(35, -27 + bob);
+    ctx.lineTo(-35, -27 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-36, -26 + bob);
+    ctx.lineTo(-52, -88 + bob);
+    ctx.lineTo(-22, -110 + bob);
+    ctx.lineTo(22, -110 + bob);
+    ctx.lineTo(52, -88 + bob);
+    ctx.lineTo(36, -26 + bob);
+    ctx.closePath();
+    ctx.stroke();
 
     // Glowing Molten Ribcage Furnace Grate + Cracked Core
     ctx.fillStyle = `rgba(234, 88, 12, ${0.45 + glow * 0.45})`;
@@ -4856,16 +5802,23 @@ class EnemyManager {
     ctx.moveTo(-26, -92 + bob); ctx.lineTo(26, -92 + bob); ctx.lineTo(38, -10 + bob); ctx.lineTo(-38, -10 + bob);
     ctx.closePath(); ctx.fill(); ctx.stroke();
 
-    const uGrad = ctx.createLinearGradient(0, -92 + bob, 0, -34 + bob);
-    uGrad.addColorStop(0, '#38bdf8');
-    uGrad.addColorStop(0.5, '#0284c7');
-    uGrad.addColorStop(1, '#075985');
-    ctx.fillStyle = uGrad;
+    ctx.fillStyle = '#0284c7';
     ctx.strokeStyle = '#bae6fd';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.moveTo(-24, -92 + bob); ctx.lineTo(24, -92 + bob); ctx.lineTo(15, -36 + bob); ctx.lineTo(-15, -36 + bob);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.moveTo(-23, -91 + bob); ctx.lineTo(23, -91 + bob); ctx.lineTo(19, -69 + bob); ctx.lineTo(-19, -69 + bob);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#075985';
+    ctx.beginPath();
+    ctx.moveTo(-17, -48 + bob); ctx.lineTo(17, -48 + bob); ctx.lineTo(14, -37 + bob); ctx.lineTo(-14, -37 + bob);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-24, -92 + bob); ctx.lineTo(24, -92 + bob); ctx.lineTo(15, -36 + bob); ctx.lineTo(-15, -36 + bob);
+    ctx.closePath(); ctx.stroke();
 
     // Glowing Blue Diamond Officer Insignia
     ctx.fillStyle = '#e0f2fe';
@@ -4924,12 +5877,8 @@ class EnemyManager {
       ctx.beginPath(); ctx.roundRect(lx, -34, 26, 34, 5); ctx.fill(); ctx.stroke();
     }
 
-    // Colossal Armored Double-Topaz Torso & Massive Blocky Pauldrons
-    const topGrad = ctx.createLinearGradient(0, -108 + bob, 0, -30 + bob);
-    topGrad.addColorStop(0, '#fde047');
-    topGrad.addColorStop(0.45, '#d97706');
-    topGrad.addColorStop(1, '#78350f');
-    ctx.fillStyle = topGrad;
+    // Colossal Armored Double-Topaz Torso & Massive Blocky Pauldrons (2-tone cel)
+    ctx.fillStyle = '#d97706';
     ctx.strokeStyle = '#fef08a';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
@@ -4938,7 +5887,30 @@ class EnemyManager {
     ctx.lineTo(54, -98 + bob);
     ctx.lineTo(42, -30 + bob);
     ctx.closePath();
-    ctx.fill(); ctx.stroke();
+    ctx.fill();
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.moveTo(-52, -97 + bob);
+    ctx.lineTo(52, -97 + bob);
+    ctx.lineTo(48, -74 + bob);
+    ctx.lineTo(-48, -74 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#78350f';
+    ctx.beginPath();
+    ctx.moveTo(-45, -48 + bob);
+    ctx.lineTo(45, -48 + bob);
+    ctx.lineTo(41, -31 + bob);
+    ctx.lineTo(-41, -31 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-42, -30 + bob);
+    ctx.lineTo(-54, -98 + bob);
+    ctx.lineTo(54, -98 + bob);
+    ctx.lineTo(42, -30 + bob);
+    ctx.closePath();
+    ctx.stroke();
 
     // Yellow Diamond Uniform Band & Glowing Chest Diamond
     ctx.fillStyle = '#fef08a';
@@ -4998,15 +5970,16 @@ class EnemyManager {
     ctx.lineWidth = 3;
     ctx.beginPath(); ctx.ellipse(0, -78 + hover, 58, 16, Math.sin(e.animTime * 2) * 0.15, 0, Math.PI * 2); ctx.stroke();
 
-    // Armored Ribbed Flask-Robonoid War Dome
-    const hullGrad = ctx.createRadialGradient(-14, -96 + hover, 8, 0, -78 + hover, 48);
-    hullGrad.addColorStop(0, '#86efac');
-    hullGrad.addColorStop(0.5, '#15803d');
-    hullGrad.addColorStop(1, '#022c22');
-    ctx.fillStyle = hullGrad;
+    // Armored Ribbed Flask-Robonoid War Dome (2-tone cel)
+    ctx.fillStyle = '#15803d';
     ctx.strokeStyle = '#021c0e';
     ctx.lineWidth = 2.6;
-    ctx.beginPath(); ctx.arc(0, -78 + hover, 46, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, -78 + hover, 46, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#86efac';
+    ctx.beginPath(); ctx.arc(-13, -95 + hover, 21, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#022c22';
+    ctx.beginPath(); ctx.ellipse(11, -50 + hover, 24, 11, -0.35, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -78 + hover, 46, 0, Math.PI * 2); ctx.stroke();
 
     // Metallic Panel Seams & Threat Scanner Lens
     ctx.strokeStyle = '#052e16';
@@ -5034,13 +6007,11 @@ class EnemyManager {
     // 1. BLINDING CHILL-INDUCING GOD-RAY STARBURST & HOMEWORLD DIAMOND HALO
     ctx.save();
     ctx.translate(0, -118 + floatBob);
-    // Stark void-black eclipse ring behind her so her blinding white silhouette pops terrifyingly
-    const voidGrad = ctx.createRadialGradient(0, 0, 22, 0, 0, 118);
-    voidGrad.addColorStop(0, isAttacking ? 'rgba(255, 255, 255, 0.55)' : 'rgba(226, 232, 240, 0.30)');
-    voidGrad.addColorStop(0.55, 'rgba(15, 23, 42, 0.45)');
-    voidGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = voidGrad;
-    ctx.beginPath(); ctx.arc(0, 0, 118, 0, Math.PI * 2); ctx.fill();
+    // Stark void-black eclipse ring behind her so her blinding white silhouette pops terrifyingly (2-tone cel)
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.44)';
+    ctx.beginPath(); ctx.arc(0, 0, 114, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = isAttacking ? 'rgba(255, 255, 255, 0.48)' : 'rgba(226, 232, 240, 0.28)';
+    ctx.beginPath(); ctx.arc(0, 0, 62, 0, Math.PI * 2); ctx.fill();
 
     // Slow ominous rotating razor god-rays
     ctx.fillStyle = isAttacking ? 'rgba(255, 255, 255, 0.34)' : 'rgba(241, 245, 249, 0.16)';
@@ -5066,22 +6037,32 @@ class EnemyManager {
     ctx.stroke();
     ctx.restore();
 
-    // 2. FLOWING TRANSLUCENT STARRY NEBULA CAPE (Floor-Length Cosmic Shroud!)
-    const capeGrad = ctx.createLinearGradient(0, -104 + floatBob, 0, 4);
-    capeGrad.addColorStop(0, 'rgba(248, 250, 252, 0.92)');
-    capeGrad.addColorStop(0.35, 'rgba(148, 163, 184, 0.72)');
-    capeGrad.addColorStop(0.75, 'rgba(30, 41, 59, 0.85)');
-    capeGrad.addColorStop(1, 'rgba(2, 6, 23, 0.96)');
-    ctx.fillStyle = capeGrad;
+    // 2. FLOWING TRANSLUCENT STARRY NEBULA CAPE (Floor-Length Cosmic Shroud, 2-tone cel!)
+    const traceCape = () => {
+      ctx.beginPath();
+      ctx.moveTo(-46, -98 + floatBob);
+      ctx.quadraticCurveTo(-76, -54 + floatBob, -84, 2);
+      ctx.quadraticCurveTo(0, 10, 84, 2);
+      ctx.quadraticCurveTo(76, -54 + floatBob, 46, -98 + floatBob);
+      ctx.closePath();
+    };
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.94)';
+    traceCape();
+    ctx.fill();
+    ctx.save();
+    traceCape();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.85)';
+    ctx.fillRect(-88, -104 + floatBob, 176, 80);
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
+    ctx.fillRect(-88, -104 + floatBob, 176, 48);
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.90)';
+    ctx.fillRect(-88, -104 + floatBob, 176, 24);
+    ctx.restore();
     ctx.strokeStyle = '#e2e8f0';
     ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(-46, -98 + floatBob);
-    ctx.quadraticCurveTo(-76, -54 + floatBob, -84, 2);
-    ctx.quadraticCurveTo(0, 10, 84, 2);
-    ctx.quadraticCurveTo(76, -54 + floatBob, 46, -98 + floatBob);
-    ctx.closePath();
-    ctx.fill(); ctx.stroke();
+    traceCape();
+    ctx.stroke();
 
     // Twinkling White Cosmic Stars Floating Inside Her Sheer Cape
     ctx.fillStyle = '#ffffff';
@@ -5133,25 +6114,35 @@ class EnemyManager {
       }
     }
 
-    // 4. MONUMENTAL HOURGLASS IVORY-PEARL GOWN WITH STARK CHIAROSCURO SHADOWS!
-    const gownGrad = ctx.createLinearGradient(-34, -98 + floatBob, 34, 0);
-    gownGrad.addColorStop(0, '#ffffff');
-    gownGrad.addColorStop(0.52, '#f8fafc');
-    gownGrad.addColorStop(0.75, '#94a3b8');
-    gownGrad.addColorStop(1, '#0f172a');
-    ctx.fillStyle = gownGrad;
+    // 4. MONUMENTAL HOURGLASS IVORY-PEARL GOWN WITH STARK CHIAROSCURO CEL SHADOWS!
+    const traceGown = () => {
+      ctx.beginPath();
+      ctx.moveTo(-34, -100 + floatBob);
+      ctx.lineTo(34, -100 + floatBob);
+      ctx.quadraticCurveTo(18, -74 + floatBob, 15, -58 + floatBob);
+      ctx.quadraticCurveTo(32, -32 + floatBob, 42, 0);
+      ctx.lineTo(-42, 0);
+      ctx.quadraticCurveTo(-32, -32 + floatBob, -15, -58 + floatBob);
+      ctx.quadraticCurveTo(-18, -74 + floatBob, -34, -100 + floatBob);
+      ctx.closePath();
+    };
+    ctx.fillStyle = '#f8fafc';
+    traceGown();
+    ctx.fill();
+    ctx.save();
+    traceGown();
+    ctx.clip();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-44, -102 + floatBob, 38, 110);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(6, -102 + floatBob, 38, 110);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(22, -102 + floatBob, 24, 110);
+    ctx.restore();
     ctx.strokeStyle = '#09090b';
     ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(-34, -100 + floatBob);
-    ctx.lineTo(34, -100 + floatBob);
-    ctx.quadraticCurveTo(18, -74 + floatBob, 15, -58 + floatBob);
-    ctx.quadraticCurveTo(32, -32 + floatBob, 42, 0);
-    ctx.lineTo(-42, 0);
-    ctx.quadraticCurveTo(-32, -32 + floatBob, -15, -58 + floatBob);
-    ctx.quadraticCurveTo(-18, -74 + floatBob, -34, -100 + floatBob);
-    ctx.closePath();
-    ctx.fill(); ctx.stroke();
+    traceGown();
+    ctx.stroke();
 
     // Sharp Dramatic Sculpted Diamond Shoulder-Mantle Pads
     ctx.fillStyle = '#ffffff';
@@ -5418,12 +6409,8 @@ class EnemyManager {
       ctx.stroke();
     }
 
-    // Beveled Forged-Iron Hull with Molten Seams
-    const torsoGrad = ctx.createLinearGradient(0, -48 + bob, 0, -14 + bob);
-    torsoGrad.addColorStop(0, '#92400e');
-    torsoGrad.addColorStop(0.6, '#7c2d12');
-    torsoGrad.addColorStop(1, '#290d05');
-    ctx.fillStyle = torsoGrad;
+    // Beveled Forged-Iron Hull with Molten Seams (2-tone cel)
+    ctx.fillStyle = '#7c2d12';
     ctx.strokeStyle = '#fbbf24';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
@@ -5435,6 +6422,30 @@ class EnemyManager {
     ctx.lineTo(-20, -28 + bob);
     ctx.closePath();
     ctx.fill();
+    ctx.fillStyle = '#92400e';
+    ctx.beginPath();
+    ctx.moveTo(-15, -47 + bob);
+    ctx.lineTo(15, -47 + bob);
+    ctx.lineTo(18, -32 + bob);
+    ctx.lineTo(-18, -32 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#290d05';
+    ctx.beginPath();
+    ctx.moveTo(-17, -23 + bob);
+    ctx.lineTo(17, -23 + bob);
+    ctx.lineTo(13, -15 + bob);
+    ctx.lineTo(-13, -15 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-16, -48 + bob);
+    ctx.lineTo(16, -48 + bob);
+    ctx.lineTo(20, -28 + bob);
+    ctx.lineTo(14, -14 + bob);
+    ctx.lineTo(-14, -14 + bob);
+    ctx.lineTo(-20, -28 + bob);
+    ctx.closePath();
     ctx.stroke();
 
     // Jagged Molten Furnace Maw with Grate Fangs
@@ -5493,11 +6504,8 @@ class EnemyManager {
       ctx.fill();
     }
 
-    // 2. Homeworld Uniform Torso & Cracked Diamond Power Core
-    const torsoGrad = ctx.createLinearGradient(0, -50 + bob, 0, -18 + bob);
-    torsoGrad.addColorStop(0, '#1e293b');
-    torsoGrad.addColorStop(1, '#0f172a');
-    ctx.fillStyle = torsoGrad;
+    // 2. Homeworld Uniform Torso & Cracked Diamond Power Core (2-tone cel)
+    ctx.fillStyle = '#0f172a';
     ctx.strokeStyle = '#0284c7';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
@@ -5507,6 +6515,20 @@ class EnemyManager {
     ctx.lineTo(16, -18 + bob);
     ctx.closePath();
     ctx.fill();
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.moveTo(-18, -48 + bob);
+    ctx.lineTo(18, -48 + bob);
+    ctx.lineTo(16, -32 + bob);
+    ctx.lineTo(-16, -32 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-16, -18 + bob);
+    ctx.lineTo(-19, -49 + bob);
+    ctx.lineTo(19, -49 + bob);
+    ctx.lineTo(16, -18 + bob);
+    ctx.closePath();
     ctx.stroke();
 
     // Angular Diamond Shoulder Pauldrons
@@ -5593,68 +6615,32 @@ class EnemyManager {
     // Only display floating health bar if damaged or if boss/elite
     if (!e.isBoss && !e.isElite && e.hp >= e.maxHp) return;
 
-    ctx.save();
-    // Un-flip so health bar always depletes left-to-right regardless of enemy facing direction
-    if (e.facing < 0) {
-      ctx.scale(-1, 1);
-    }
-
     const barWidth = e.isBoss ? 76 : 36;
     const barHeight = e.isBoss ? 5 : 4;
-    const yOff = e.isBoss ? -e.height - 16 : -e.height - 8;
+    const bx = (e.x + (e.hitRecoilX || 0)) - barWidth * 0.5;
+    const by = e.y - e.height - (e.isBoss ? 16 : 8);
     const pct = Math.max(0, Math.min(1, e.hp / e.maxHp));
-    const radius = barHeight / 2;
 
-    // Dark slate capsule background
+    // Streamlined 3-call HP bar (bg fillRect + health fillRect + border strokeRect, zero save/restore/roundRect!)
     ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    if (typeof ctx.roundRect === 'function') {
-      ctx.roundRect(-barWidth / 2, yOff, barWidth, barHeight, radius);
-    } else {
-      ctx.rect(-barWidth / 2, yOff, barWidth, barHeight);
-    }
-    ctx.fill();
-    ctx.stroke();
+    ctx.fillRect(bx, by, barWidth, barHeight);
 
-    // Smooth health fill
     if (pct > 0) {
-      if (e.isBoss) {
-        ctx.fillStyle = '#f43f5e';
-      } else if (pct > 0.5) {
-        ctx.fillStyle = '#22c55e';
-      } else if (pct > 0.25) {
-        ctx.fillStyle = '#eab308';
-      } else {
-        ctx.fillStyle = '#ef4444';
-      }
-      ctx.beginPath();
-      const fillW = Math.max(barHeight, barWidth * pct);
-      if (typeof ctx.roundRect === 'function') {
-        ctx.roundRect(-barWidth / 2, yOff, fillW, barHeight, radius);
-      } else {
-        ctx.rect(-barWidth / 2, yOff, barWidth * pct, barHeight);
-      }
-      ctx.fill();
+      ctx.fillStyle = e.isBoss ? '#f43f5e' : (pct > 0.5 ? '#22c55e' : (pct > 0.25 ? '#eab308' : '#ef4444'));
+      ctx.fillRect(bx, by, Math.max(barHeight, barWidth * pct), barHeight);
     }
 
-    // Active Elemental Status & Trait indicator dots beside health bar
-    let dotX = barWidth / 2 + 6;
-    const dotY = yOff + barHeight / 2;
-    const dots = [];
-    if (e.scorchTimer > 0) dots.push('#f97316');
-    if (e.soakTimer > 0) dots.push('#38bdf8');
-    if (e.stunTimer > 0) dots.push('#facc15');
-    if (e.vulnTimer > 0) dots.push('#c084fc');
-    for (const dCol of dots) {
-      ctx.fillStyle = dCol;
-      ctx.beginPath();
-      ctx.arc(dotX, dotY, 3, 0, Math.PI * 2);
-      ctx.fill();
-      dotX += 7;
-    }
-    ctx.restore();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.20)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx, by, barWidth, barHeight);
+
+    // Zero-alloc Active Elemental Status & Trait indicator pips beside health bar
+    let dotX = bx + barWidth + 4;
+    const dotY = by + (barHeight - 5) * 0.5;
+    if (e.scorchTimer > 0) { ctx.fillStyle = '#f97316'; ctx.fillRect(dotX, dotY, 5, 5); dotX += 7; }
+    if (e.soakTimer > 0) { ctx.fillStyle = '#38bdf8'; ctx.fillRect(dotX, dotY, 5, 5); dotX += 7; }
+    if (e.stunTimer > 0) { ctx.fillStyle = '#facc15'; ctx.fillRect(dotX, dotY, 5, 5); dotX += 7; }
+    if (e.vulnTimer > 0) { ctx.fillStyle = '#c084fc'; ctx.fillRect(dotX, dotY, 5, 5); }
   }
 }
 
